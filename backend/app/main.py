@@ -22,7 +22,7 @@ from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, Document
 from .services import assets, hooks
 from .services.documents import parse_document
 from .services import locate as locate_service
-from .services.library import Library, language_options
+from .services.library import Library, language_key, language_options
 from .progress import router as progress_router
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
@@ -201,8 +201,9 @@ def create_app(settings=None, *, agents=None, renderer=None):
         document = await run_in_threadpool(database.document, str(document_id))
         if not any(s["id"] == section_id for s in document["sections"]):
             raise ServiceError(404, "Section not found.")
-        if not prefs.regenerate and prefs.output_language == "auto":  # chapter cache has no language key
-            cached = await run_in_threadpool(library.cached, str(document_id), section_id, prefs.genre, prefs.difficulty)
+        if not prefs.regenerate:
+            lang = language_key(language_options(prefs.output_language, prefs.keep_terms_in_source_language))
+            cached = await run_in_threadpool(library.cached, str(document_id), section_id, prefs.genre, prefs.difficulty, lang)
             if cached:
                 return SectionGenerateResponse(status="ready", chapter=public_chapter(cached, library.figure_index(document)))
         key = f"{document_id}:{section_id}:{hashlib.sha1(f'{prefs.genre}|{prefs.difficulty}|{prefs.output_language}|{prefs.keep_terms_in_source_language}'.encode()).hexdigest()[:8]}"
@@ -215,9 +216,11 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return SectionGenerateResponse(status=job["status"], job_id=job_id)
 
     @app.get("/api/documents/{document_id}/sections/{section_id}/generate", response_model=Chapter)
-    async def get_generated_section(document_id: UUID, section_id: str, genre: str | None = None, difficulty: str | None = None):
+    async def get_generated_section(document_id: UUID, section_id: str, genre: str | None = None, difficulty: str | None = None,
+                                    output_language: str | None = None, keep_terms_in_source_language: bool = True):
         document = await run_in_threadpool(database.document, str(document_id))
-        cached = await run_in_threadpool(library.cached, str(document_id), section_id, genre, difficulty)
+        lang = language_key(language_options(output_language, keep_terms_in_source_language)) if output_language else None
+        cached = await run_in_threadpool(library.cached, str(document_id), section_id, genre, difficulty, lang)
         if cached is None:
             raise ServiceError(404, "This section has not been generated for these preferences.")
         return public_chapter(cached, library.figure_index(document))
