@@ -193,6 +193,7 @@ class Pipeline:
                 await self.story_service.record(document, draft)
         for panel in draft["panels"]:
             panel["image_url"] = visual["images"].get(panel["id"])
+            panel["visual_mode"] = (visual.get("panel_modes") or {}).get(panel["id"])
         log.info("pipeline chapter=%s output_ready validation=%s", chapter_id, validation["status"])
         return {"id": chapter_id, "document_id": document["id"], "genre": genre, "difficulty": difficulty,
                 "concepts": concepts, "draft": draft, "validation": validation,

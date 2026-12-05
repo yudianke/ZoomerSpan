@@ -121,42 +121,59 @@ class VisualGateway:
         self.settings, self.renderer = settings, renderer
 
     async def render(self, draft, chapter_id):
+        """Render the chapter's panels. Timeouts are per panel (inside the renderer); the whole call only has a
+        generous ceiling of `visual_timeout_seconds` per panel. Panels already drawn are kept on any failure and
+        only the missing ones get SVG sketches. Result: images, panel_modes and visual_mode (live, cached,
+        placeholder or partial)."""
+        panels = draft["panels"]
+        started = time.monotonic()
+        result, failure = None, None
         try:
             function = self.renderer or getattr(importlib.import_module("app.visuals.generator"), "render_panels")
             # Task 3 already supports this optional kwarg; keep its files and public API intact.
             kwargs = {"media_root": self.settings.media_dir} if "media_root" in inspect.signature(function).parameters else {}
-            log.info("visual chapter=%s model_call", chapter_id)
-            started = time.monotonic()
-            result = await asyncio.wait_for(function(draft, chapter_id, **kwargs), self.settings.visual_timeout_seconds)
+            log.info("visual chapter=%s model_call panels=%d", chapter_id, len(panels))
+            ceiling = self.settings.visual_timeout_seconds * max(1, len(panels))
+            result = await asyncio.wait_for(function(draft, chapter_id, **kwargs), ceiling)
             if not isinstance(result, dict) or not isinstance(result.get("images"), dict):
                 raise ValueError("Invalid visual output")
-            mode = result.get("visual_mode")
-            if mode == "mixed":
-                # v1 has no mixed enum: conservatively report any missing art as placeholder.
-                modes = set(result.get("panel_modes", {}).values())
-                mode = "placeholder" if not modes or "placeholder" in modes else "live" if "live" in modes else "cached"
-            if mode not in {"live", "cached", "placeholder"}:
-                raise ValueError("Invalid visual mode")
-            images = {}
-            for panel in draft["panels"]:
-                url = result["images"].get(panel["id"])
-                valid = False
-                if isinstance(url, str) and url.startswith(f"/media/{chapter_id}/"):
-                    path = (self.settings.media_dir / url.removeprefix("/media/")).resolve()
-                    valid = (path.is_relative_to(self.settings.media_dir / chapter_id)
-                             and path.suffix.lower() in {".webp", ".png", ".jpg", ".jpeg", ".svg"}
-                             and await run_in_threadpool(path.is_file))
-                images[panel["id"]] = url if valid else None
-                if not valid:
-                    mode = "placeholder"
-            missing = {panel_id for panel_id, url in images.items() if url is None}
-            if missing:  # no art for these panels: hand-drawn SVG sketches instead of an empty slot
-                images.update((await self.sketch(draft, chapter_id, only=missing))["images"])
-            log.info("visual chapter=%s output=%s sketched=%d elapsed=%.1fs", chapter_id, mode, len(missing), time.monotonic() - started)
-            return {"images": images, "visual_mode": mode}
         except Exception as exc:
-            log.warning("visual chapter=%s fallback=placeholder error_type=%s", chapter_id, type(exc).__name__)
-            return await self.sketch(draft, chapter_id)
+            failure, result = type(exc).__name__, None
+            log.warning("visual chapter=%s render_failed error_type=%s elapsed=%.1fs", chapter_id, failure, time.monotonic() - started)
+        images, modes = {}, {}
+        reported = (result or {}).get("panel_modes") or {}
+        overall = (result or {}).get("visual_mode")
+        for panel in panels:
+            pid = panel["id"]
+            url = (result or {}).get("images", {}).get(pid)
+            if not (isinstance(url, str) and url.startswith(f"/media/{chapter_id}/")):
+                # Failed run: recover panels the renderer already wrote to disk.
+                url = f"/media/{chapter_id}/{pid}.webp" if result is None else None
+            valid = False
+            if url:
+                path = (self.settings.media_dir / url.removeprefix("/media/")).resolve()
+                valid = (path.is_relative_to(self.settings.media_dir / chapter_id)
+                         and path.suffix.lower() in {".webp", ".png", ".jpg", ".jpeg", ".svg"}
+                         and await run_in_threadpool(path.is_file))
+            if not valid:
+                images[pid], modes[pid] = None, "placeholder"
+                continue
+            images[pid] = url
+            mode = reported.get(pid) or (overall if overall in {"live", "cached"} else None)
+            modes[pid] = mode if mode in {"live", "cached", "placeholder"} else ("placeholder" if url.endswith(".svg") else "live")
+        missing = {pid for pid, url in images.items() if url is None}
+        if missing:  # no art for these panels: hand-drawn SVG sketches instead of an empty slot
+            images.update((await self.sketch(draft, chapter_id, only=missing))["images"])
+        kinds = set(modes.values())
+        if kinds == {"placeholder"}:
+            mode = "placeholder"
+        elif "placeholder" in kinds:
+            mode = "partial"
+        else:
+            mode = "live" if "live" in kinds else "cached"
+        log.info("visual chapter=%s output=%s real=%d sketched=%d failure=%s elapsed=%.1fs", chapter_id, mode,
+                 sum(1 for m in modes.values() if m != "placeholder"), len(missing), failure, time.monotonic() - started)
+        return {"images": images, "visual_mode": mode, "panel_modes": modes}
 
     async def sketch(self, draft, chapter_id, only=None):
         """Write deterministic hand-drawn SVG placeholders for the chapter's panels (never raises)."""
