@@ -21,6 +21,30 @@ MODULES = {
 }
 
 
+def normalize_agent_result(name, result):
+    """Accept v1 plus the already-shipped Task 2 envelopes, without editing agents/."""
+    if name == "extract_knowledge" and isinstance(result, dict) and "concepts" in result:
+        return result["concepts"]
+    if name == "validate_chapter" and isinstance(result, dict) and "status" not in result and type(result.get("passed")) is bool:
+        issues = result.get("issues")
+        instructions = result.get("correction_instructions")
+        uncovered = result.get("uncovered_concept_ids")
+        if (not isinstance(issues, list) or not all(isinstance(issue, dict) for issue in issues)
+                or not isinstance(instructions, list) or not all(isinstance(note, str) for note in instructions)
+                or not isinstance(uncovered, list) or type(result.get("answer_correct")) is not bool):
+            raise ServiceError(502, "Academic validation returned an invalid Task 2 report.")
+        passed = (result["passed"] and result["answer_correct"] and not uncovered
+                  and not any(issue.get("severity") == "error" for issue in issues))
+        notes = [f"{issue.get('location', 'chapter')}: {issue.get('message', '')}" for issue in issues]
+        notes.extend(note for note in instructions if note not in notes)
+        if not result["answer_correct"]:
+            notes.append("Correct the quiz answer and ensure exactly one option is correct.")
+        if uncovered:
+            notes.append("Teach all uncovered concepts: " + ", ".join(str(cid) for cid in uncovered))
+        return {"status": "passed" if passed else "failed", "notes": notes}
+    return result
+
+
 def atomic_json(path: Path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(dir=path.parent)
@@ -53,7 +77,7 @@ class AgentGateway:
             cached = await run_in_threadpool(read_cache, path)
             if cached is not None:
                 log.info("agent step=%s output=cache", name)
-                return cached
+                return normalize_agent_result(name, cached)
         try:
             function = self.implementations.get(name)
             if function is None:
@@ -68,7 +92,7 @@ class AgentGateway:
             if self.settings.agent_cache_enabled:
                 await run_in_threadpool(atomic_json, path, result)
             log.info("agent step=%s output_received", name)
-            return result
+            return normalize_agent_result(name, result)
         except ServiceError:
             raise
         except (ImportError, AttributeError):

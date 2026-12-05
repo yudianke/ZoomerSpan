@@ -11,3 +11,4 @@ All notable changes to this project are documented here. The format follows [Kee
 - Task ownership and feature-branch workflow in AGENTS.md, matching issues #1–#4.
 - Task 1 backend: persistent uploads, safe public chapter API, no-key energy demo, server-graded adaptive continuations, and live agent/visual adapters with bounded validation and timeouts.
 - AI agents for knowledge extraction, story generation, academic validation and personalized follow-ups.
+- Backend services accept Task 2's shipped knowledge/validation envelopes while preserving the public v1 API and honest live failure behavior.
