@@ -111,6 +111,8 @@ class DocumentOut(BaseModel):
     warnings: list[str] = []
     outline_source: str | None = None
     created_at: datetime | None = None
+    cover_url: str | None = None  # GET /api/documents/{id}/cover; null = no real cover, keep the generated one
+    cover_color: str | None = None  # "#rrggbb" main colour of the cover (placeholder/background); null until the cover was first rendered
     sections: list[SectionOut]
     figures: list[FigureOut]
 
@@ -121,6 +123,8 @@ class DocumentSummary(BaseModel):
     page_count: int
     created_at: datetime | None = None
     section_count: int
+    cover_url: str | None = None
+    cover_color: str | None = None
 
 
 class BlockOut(BaseModel):

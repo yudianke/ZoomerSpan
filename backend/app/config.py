@@ -30,6 +30,7 @@ class Settings:
     max_upload_bytes: int = 50 * 1024 * 1024
     max_pdf_pages: int = 600
     extract_timeout_seconds: float = 90
+    cover_timeout_seconds: float = 20  # picking and rendering one cover; a slower file answers 504 and keeps rendering in the background
     max_figures: int = 600
     chunk_max_chars: int = 20_000  # one LLM call; Task 2 rejects >60,000 chars
     min_section_words: int = 80
@@ -70,7 +71,7 @@ class Settings:
         self.media_dir = absolute_path(self.media_dir)
         self.agent_cache_dir = absolute_path(self.agent_cache_dir)
         self.assets_dir = absolute_path(self.assets_dir)
-        if min(self.max_upload_bytes, self.max_pdf_pages, self.extract_timeout_seconds, self.max_figures,
+        if min(self.max_upload_bytes, self.max_pdf_pages, self.extract_timeout_seconds, self.cover_timeout_seconds, self.max_figures,
                self.chunk_max_chars, self.min_section_words, self.max_section_words) <= 0 or self.chunk_max_chars > 55_000:
             raise ValueError("Document limits must be positive and CHUNK_MAX_CHARS at most 55000")
         url = make_url(self.database_url)
@@ -107,6 +108,7 @@ class Settings:
             max_upload_bytes=int(float(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024),
             max_pdf_pages=int(os.getenv("MAX_PDF_PAGES", "600")),
             extract_timeout_seconds=float(os.getenv("EXTRACT_TIMEOUT_SECONDS", "90")),
+            cover_timeout_seconds=float(os.getenv("COVER_TIMEOUT_SECONDS", "20")),
             max_figures=int(os.getenv("MAX_FIGURES", "600")),
             chunk_max_chars=int(os.getenv("CHUNK_MAX_CHARS", "20000")),
             min_section_words=int(os.getenv("MIN_SECTION_WORDS", "80")),
