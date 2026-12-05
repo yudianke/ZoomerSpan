@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Story agent grounds every panel in the textbook: verbatim `source`/`sources` quotes (page, section_id) that are verified and repaired in code, `emphasis` key terms, `role`, concept `segments`, 1-2 concepts per panel and `story_summary`; the validator re-checks quotes on the cited page. Public API fields are additive; `AGENT_CACHE_NAMESPACE` default is now `v2-story`.
+- Background jobs (`/api/jobs`): generate a chapter in the background with step progress, panels as they finish, polling and SSE, cancel, retry with backoff and restart resume.
+- Knowledge API: canonical relation types with direction, `/api/concepts?section_id=` filter, and local-deployable embeddings via `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` / `EMBEDDING_API_KEY` (Ollama, LM Studio, llama.cpp).
+- Per-document cast: fixed 2-4 characters with a reference portrait per character attached to every panel render, art-style (B&W manga, color manhwa, American comic) and genre presets, `GET/PUT /api/documents/{id}/cast`, `POST .../cast/regenerate`, and a `CastPicker` component.
+- Bookshelf home with generated covers, series page (Module > Lesson list with lock/status, free vs challenge mode, XP, streak, continue card), immersive comic reader (vertical scroll or paged, tap zones with guide, per-panel source links, resume at the exact panel, end page with quiz, results and next lesson) and original-text reader with virtualized contents/page list, zoom, keyboard paging and clickable figure references.
+- Document API client with an in-browser mock (`NEXT_PUBLIC_MOCK_BACKEND=auto|on|off`) for `/api/documents...` until the backend lands.
+- Knowledge layer (`backend/app/knowledge/`): concept wiki + relation graph with evidence sentences, hybrid BM25 + embedding retrieval (RRF), and `/api/search`, `/api/concepts`, `/api/concepts/{id}`, `/api/documents/{id}/graph`; works offline in demo mode.
+- Progress API (`/api/documents/{id}/progress`, mode switch, per-lesson progress, `/api/me/stats`): free vs mandatory unlocking, XP, levels, streaks with freezes, concept mastery, badges and module results.
+- Multi-page PageReader (page image + selectable text layer, zoom, thumbnails, search, figure hotspots, citation highlight) with a mock pages API and a `/dev/page-reader` demo.
+- Knowledge search (`/search`), concept wiki (`/wiki/[conceptId]`) and zoomable concept map (`/graph/[documentId]`), plus `ConceptLink` / `ConceptChips` for the reader; runs on mock data until the knowledge API lands (`NEXT_PUBLIC_KNOWLEDGE_MOCK=0` switches to the real API).
+- Knowledge search (`/search`), concept wiki (`/wiki/[conceptId]`) and zoomable concept map (`/graph/[documentId]`), plus `ConceptLink` / `ConceptChips` for the reader; uses the real knowledge API and falls back to sample data when it is unavailable (`NEXT_PUBLIC_KNOWLEDGE_MOCK=1/0` forces mock/real).
 - Visual engine with character references, web-sized panel storage, caching, labeled fallbacks, and four demo illustrations.
 
 - Initial README describing the ZoomerSpan idea, with hero banner.

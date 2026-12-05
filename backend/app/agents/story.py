@@ -5,7 +5,7 @@ from .grounding import (MAX_CONCEPTS_PER_PANEL, MAX_PANEL_LINES, MAX_PANEL_WORDS
                         clean_emphasis, panel_words, repair_sources, segments_valid,
                         source_paragraphs)
 from .llm import ask
-from .prompts import STORY
+from .prompts import CAST_RULES, STORY
 from .schemas import Chapter
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ def structure_errors(chapter, concept_ids):
 
 
 async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, feedback=None,
-                           *, client=None, pages=None, document_id=None, retrieve=None):
+                           *, client=None, cast=None, pages=None, document_id=None, retrieve=None):
     """Return a chapter shaped like assets/demo/chapter.json (includes the private answer).
 
     pages: the source pages ([{page, text, section_id?}]); panels cite verbatim quotes from them.
@@ -82,9 +82,14 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
     if feedback:
         payload['feedback'] = feedback
     log.info('story: %d concepts, %d source paragraphs, genre=%s', len(concepts), len(paragraphs), genre)
+    if cast:  # fixed per-document cast: characters, style and dialogue voices
+        payload['cast'] = cast
+        style = cast.get('style') or style
 
     def check(data):
-        if previous.get('characters'):
+        if cast:
+            data['characters'] = [{k: c[k] for k in ('id', 'name', 'description')} for c in cast['characters']]
+        elif previous.get('characters'):
             # Identity continuity is enforced in code, not trusted to the model.
             data['characters'] = [dict(c) for c in previous['characters']]
         # Grounding is repaired in code (never rejected): quotes become verbatim, terms real.
@@ -99,7 +104,7 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
         if errors:
             raise ValueError('; '.join(errors))
 
-    chapter = await ask('story', STORY, payload, Chapter, client=client, check=check)
+    chapter = await ask('story', STORY + CAST_RULES if cast else STORY, payload, Chapter, client=client, check=check)
     chapter['visual_style'] = style
     chapter['concepts'] = concepts
     return chapter

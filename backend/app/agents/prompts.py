@@ -32,6 +32,11 @@ One quiz (id q1) with 3-4 distinct options and exactly one correct answer.
 If previous_chapter is given, continue its story with the same characters. Follow any feedback;
 if it contains draft_to_revise, return a corrected version of that draft."""
 
+CAST_RULES = """
+A fixed cast is given in `cast`. Use exactly those characters (no new ones) and put them in the story.
+Write each character's dialogue in their personality and let them use their catchphrase now and then,
+but only where it fits. image_prompt names the characters in the picture by their cast name only."""
+
 REVIEW = f"""You are a strict academic reviewer. {GUARD}
 Compare every educational claim in the draft (dialogue, quiz, explanation) with the source pages.
 Factual errors, unsupported claims, wrong formulas and wrong or ambiguous quiz answers are severity
