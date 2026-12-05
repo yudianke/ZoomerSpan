@@ -50,6 +50,7 @@ export default function PageView({ data, width, height, src, page, query, highli
   const [loaded, setLoaded] = useState(false);
   const [shownSrc, setShownSrc] = useState<string | null>(null);
   const focusRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
 
   // Swap in a new (sharper) image only once it has loaded, so zooming never flashes blank.
   useEffect(() => {
@@ -97,6 +98,28 @@ export default function PageView({ data, width, height, src, page, query, highli
     return fig?.box ?? hlBoxes[0];
   }, [figures, activeFigureId, hlBoxes]);
 
+  // Fit each block's invisible text to its bbox so selection and link hit-areas line up with the image.
+  useEffect(() => {
+    const layer = textRef.current;
+    if (!layer) return;
+    layer.querySelectorAll<HTMLElement>("[data-block]").forEach((el) => {
+      let lo = 3;
+      let hi = Math.max(4, el.clientHeight);
+      for (let i = 0; i < 9; i++) {
+        const mid = (lo + hi) / 2;
+        el.style.fontSize = `${mid}px`;
+        if (el.scrollHeight <= el.clientHeight + 1) lo = mid;
+        else hi = mid;
+      }
+      el.style.fontSize = `${lo}px`;
+    });
+  }, [blocks, width, height, query]);
+
+  useEffect(() => {
+    if (!query) return;
+    textRef.current?.querySelector("[data-testid=pr-mark]")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [query, blocks]);
+
   useEffect(() => {
     if (!focusBox || !loaded) return;
     focusRef.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
@@ -123,7 +146,7 @@ export default function PageView({ data, width, height, src, page, query, highli
       {focusBox && <div ref={focusRef} className="pointer-events-none absolute" style={pct(focusBox)} aria-hidden />}
 
       {/* Transparent text layer: selectable, copyable, searchable. */}
-      <div className="absolute inset-0 select-text" data-testid="pr-textlayer">
+      <div ref={textRef} className="absolute inset-0 select-text" data-testid="pr-textlayer">
         {blocks.map((b, i) => {
           const w = (b.box[2] - b.box[0]) * width;
           const h = (b.box[3] - b.box[1]) * height;
@@ -133,7 +156,7 @@ export default function PageView({ data, width, height, src, page, query, highli
             <div
               key={i}
               className="absolute overflow-hidden text-transparent selection:bg-brand/30 selection:text-transparent"
-              style={{ ...pct(b.box), fontSize: fs, lineHeight: 1.25, textAlign: "justify" }}
+              style={{ ...pct(b.box), fontSize: fs, lineHeight: 1.4, textAlign: "justify", fontFamily: "Helvetica, Arial, sans-serif" }}
               data-block={b.type}
             >
               {segments(b.text, refs, query).map((s, j) =>

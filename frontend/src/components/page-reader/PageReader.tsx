@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { figureImageUrl, pageImageUrl, type DocumentMeta, type PageData, type PageFigure } from "@/lib/api/pages";
 import { findFigure, loadDoc, loadPage, peekPage, prefetchAround, searchPages } from "./pageCache";
 import PageView from "./PageView";
@@ -13,6 +13,13 @@ const MIN_ZOOM = 0.3; // relative to fit-width
 const MAX_ZOOM = 5;
 const SCALES = [1, 1.5, 2, 3, 4];
 
+const DESKTOP = "(min-width: 768px)";
+const subscribeDesktop = (cb: () => void) => {
+  const m = window.matchMedia(DESKTOP);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+};
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 type Mode = "width" | "page" | "custom";
 
@@ -23,7 +30,9 @@ export default function PageReader({ documentId, page, onPageChange, highlight, 
   const [mode, setMode] = useState<Mode>("page");
   const [zoom, setZoom] = useState(1); // custom zoom, 1 = fit width
   const [vp, setVp] = useState({ w: 800, h: 600 });
-  const [thumbsOpen, setThumbsOpen] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches);
+  const isDesktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => false);
+  const [thumbsPref, setThumbsOpen] = useState<boolean | null>(null); // null = follow screen size
+  const thumbsOpen = thumbsPref ?? isDesktop;
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [notFound, setNotFound] = useState(false);
@@ -284,7 +293,7 @@ export default function PageReader({ documentId, page, onPageChange, highlight, 
     <div className={`flex h-full min-h-96 w-full flex-col overflow-hidden rounded-2xl border border-line bg-white ${className}`} data-testid="page-reader">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-white px-3 py-2">
-        <button type="button" className={`${btn} md:hidden`} onClick={() => setThumbsOpen((v) => !v)} aria-pressed={thumbsOpen} aria-label="Toggle thumbnails">
+        <button type="button" className={`${btn} md:hidden`} onClick={() => setThumbsOpen(!thumbsOpen)} aria-pressed={thumbsOpen} aria-label="Toggle thumbnails">
           Pages
         </button>
         <div className="flex items-center gap-1">
@@ -372,7 +381,7 @@ export default function PageReader({ documentId, page, onPageChange, highlight, 
               page={page}
               onSelect={(n) => {
                 go(n);
-                if (!window.matchMedia("(min-width: 768px)").matches) setThumbsOpen(false);
+                if (!window.matchMedia(DESKTOP).matches) setThumbsOpen(false);
               }}
             />
           </aside>
