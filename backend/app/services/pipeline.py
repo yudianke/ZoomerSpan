@@ -94,7 +94,7 @@ class Pipeline:
                 draft = validate_draft(demo.generic_draft(concepts, document.get("title"), document["pages"], prior_draft, feedback),
                                        concepts, prior_draft)
                 validation = {"status": "not_run", "notes": ["Demo mode: templated placeholder chapter, not AI-generated or validated."]}
-            visual = {"images": {}, "visual_mode": "placeholder"}
+            visual = await self.visuals.sketch(draft, chapter_id)  # demo mode: hand-drawn SVG placeholders, no provider call
         else:
             await notify("extract", message="Extracting concepts")
             cast_enabled = self.cast_service is not None and os.getenv("CAST_ENABLED", "true").lower() in ("1", "true", "yes")
