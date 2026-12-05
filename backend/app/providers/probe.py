@@ -1,0 +1,142 @@
+"""Connectivity checks for the configured providers. Never returns or logs keys."""
+import asyncio
+import logging
+import time
+
+import httpx
+
+from .resolve import Resolved
+
+log = logging.getLogger("app.providers.probe")
+TIMEOUT = 8.0
+TRANSPORT: httpx.AsyncBaseTransport | None = None  # tests inject httpx.MockTransport
+
+
+def _result(status: str, started: float | None, detail: str, **extra) -> dict:
+    latency = round((time.perf_counter() - started) * 1000) if started is not None else None
+    return {"status": status, "latency_ms": latency, "detail": detail, **extra}
+
+
+def _skipped(detail: str) -> dict:
+    return _result("skipped", None, detail)
+
+
+def _explain(exc: Exception) -> str:
+    if isinstance(exc, httpx.ConnectError):
+        return "cannot connect (is the server running? inside Docker use host.docker.internal instead of localhost)"
+    if isinstance(exc, httpx.TimeoutException):
+        return f"timed out after {TIMEOUT:g}s"
+    if isinstance(exc, httpx.InvalidURL | httpx.UnsupportedProtocol):
+        return "invalid URL"
+    return type(exc).__name__
+
+
+def _http_error(response: httpx.Response) -> str:
+    hint = {401: "key rejected", 403: "forbidden", 404: "not found (check the base URL path, usually ends in /v1)"}
+    return f"HTTP {response.status_code}: {hint.get(response.status_code, response.reason_phrase)}"
+
+
+def _headers(key: str) -> dict:
+    return {"Authorization": f"Bearer {key}"} if key else {}
+
+
+async def _models(client, base: str, key: str, model: str, what: str) -> dict:
+    started = time.perf_counter()
+    try:
+        response = await client.get(base.rstrip("/") + "/models", headers=_headers(key))
+    except Exception as exc:
+        log.warning("probe %s GET /models failed: %s", what, type(exc).__name__)
+        return _result("error", started, _explain(exc))
+    if response.status_code >= 400:
+        return _result("error", started, _http_error(response))
+    try:
+        data = response.json()
+        items = data.get("data", data.get("models", [])) if isinstance(data, dict) else []
+        ids = sorted({str(m.get("id") or m.get("name")) for m in items if isinstance(m, dict)})
+    except ValueError:
+        return _result("error", started, "reachable, but /models did not return JSON (is this an OpenAI-compatible URL?)")
+    # Ollama lists "qwen3:8b" and also accepts "qwen3" for "qwen3:latest".
+    found = bool(model) and any(i == model or i.split(":")[0] == model or i == model + ":latest" for i in ids)
+    if model and ids and not found:
+        return _result("warning", started, f"reachable, but model {model!r} is not listed (Ollama: ollama pull {model})",
+                       models=ids[:30])
+    return _result("ok", started, f"{len(ids)} models available", models=ids[:30])
+
+
+async def _llm(client, r: Resolved) -> dict:
+    base = r.get("OPENAI_BASE_URL")
+    if r.preset == "demo" or r.app_mode.value == "demo":
+        return _skipped("demo mode: no model calls")
+    if not base:
+        return _result("error", None, "no base URL configured")
+    result = await _models(client, base, r.get("OPENAI_API_KEY"), r.get("OPENAI_TEXT_MODEL"), "llm")
+    result["model"] = r.get("OPENAI_TEXT_MODEL")
+    return result
+
+
+async def _embedding(client, r: Resolved) -> dict:
+    base, model = r.get("EMBEDDING_BASE_URL"), r.get("EMBEDDING_MODEL")
+    if not base:
+        return _skipped("no embedding server configured: keyword (BM25) search is used")
+    started = time.perf_counter()
+    try:
+        response = await client.post(base.rstrip("/") + "/embeddings", headers=_headers(r.get("EMBEDDING_API_KEY")),
+                                     json={"model": model, "input": "ping"})
+    except Exception as exc:
+        log.warning("probe embedding failed: %s", type(exc).__name__)
+        return _result("error", started, _explain(exc))
+    if response.status_code >= 400:
+        return _result("error", started, _http_error(response) + f" (model {model!r})")
+    try:
+        dims = len(response.json()["data"][0]["embedding"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        return _result("error", started, "reachable, but /embeddings returned an unexpected body")
+    return _result("ok", started, f"{dims}-dimensional vectors from {model}", model=model, dimensions=dims)
+
+
+async def _image(client, r: Resolved) -> dict:
+    if r.preset == "demo" or r.app_mode.value == "demo":
+        return _skipped("demo mode: placeholder art")
+    provider = r.get("IMAGE_PROVIDER") or "openai"
+    if provider == "comfyui":
+        url = r.get("COMFYUI_URL")
+        if not url:
+            return _result("error", None, "no ComfyUI URL configured")
+        started = time.perf_counter()
+        try:
+            response = await client.get(url.rstrip("/") + "/system_stats")
+        except Exception as exc:
+            log.warning("probe comfyui failed: %s", type(exc).__name__)
+            return _result("error", started, _explain(exc))
+        if response.status_code >= 400:
+            return _result("error", started, _http_error(response))
+        try:
+            stats = response.json()
+            devices = [d.get("name", "?") for d in stats.get("devices", [])]
+            version = stats.get("system", {}).get("comfyui_version")
+        except (ValueError, AttributeError):
+            return _result("error", started, "reachable, but /system_stats did not return JSON (is this ComfyUI?)")
+        return _result("ok", started, "ComfyUI " + (version or "reachable") + (f", device: {', '.join(devices)}" if devices else ""),
+                       provider="comfyui")
+    base = r.get("OPENAI_BASE_URL")
+    if not base:
+        return _result("error", None, "no base URL configured (images use the LLM endpoint)")
+    result = await _models(client, base, r.get("OPENAI_API_KEY"), r.get("OPENAI_IMAGE_MODEL"), "image")
+    result["provider"] = "openai"
+    return result
+
+
+async def run(resolved: Resolved, targets=("llm", "embedding", "image")) -> dict:
+    """Probe each requested provider concurrently; one failure never hides the others."""
+    probes = {"llm": _llm, "embedding": _embedding, "image": _image}
+    async with httpx.AsyncClient(timeout=TIMEOUT, transport=TRANSPORT, follow_redirects=False, trust_env=False) as client:
+        names = [t for t in probes if t in targets]
+        outcomes = await asyncio.gather(*(probes[n](client, resolved) for n in names), return_exceptions=True)
+    results = {}
+    for name, outcome in zip(names, outcomes):
+        if isinstance(outcome, Exception):
+            log.error("probe %s crashed: %s", name, type(outcome).__name__)
+            outcome = _result("error", None, "probe failed: " + type(outcome).__name__)
+        results[name] = outcome
+        log.info("probe %s status=%s latency_ms=%s", name, outcome["status"], outcome["latency_ms"])
+    return results

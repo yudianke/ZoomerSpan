@@ -54,6 +54,9 @@ class Settings:
     @classmethod
     def from_env(cls):
         load_dotenv(BACKEND_ROOT / ".env", override=False)
+        # environment > data/settings.json > preset: fills os.environ (incl. APP_MODE) for the provider modules.
+        from .providers import apply_environment, store
+        apply_environment(store.load())
         return cls(
             app_mode=os.getenv("APP_MODE", "demo"),
             database_url=os.getenv("DATABASE_URL", "sqlite:///data/zoomerspan.db"),

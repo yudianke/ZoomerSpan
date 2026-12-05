@@ -13,6 +13,7 @@ from .config import Settings
 from .db import Database
 from .knowledge import install as install_knowledge
 from .progress import router as progress_router
+from .providers import install as install_providers
 from .schemas import AnswerRequest, AnswerResponse, Chapter, ErrorResponse, GenerateRequest, HealthResponse, UploadResponse, public_chapter
 from .services.documents import MAX_UPLOAD_BYTES, parse_document
 from .services.errors import ServiceError
@@ -38,8 +39,9 @@ def create_app(settings=None, *, agents=None, renderer=None):
                   responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 500, 502, 503, 504)})
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
+                       allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "Authorization", "X-Admin-Token", "X-Learner-Id", "X-Timezone"])
     app.include_router(progress_router)
+    install_providers(app)
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")
 
     @app.exception_handler(ServiceError)

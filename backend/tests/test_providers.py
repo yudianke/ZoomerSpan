@@ -1,0 +1,250 @@
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+from app.providers import probe, store
+from app.providers.resolve import apply_environment, mask_secret, reset_applied, resolve
+
+SECRET = "sk-test-0123456789abcdef"
+MANAGED = ["APP_MODE", "PROVIDER_PRESET", "VISUAL_MODE", "ADMIN_TOKEN", "SETTINGS_ALLOW_PRIVATE", "OPENAI_BASE_URL", "OPENAI_API_KEY",
+           "OPENAI_TEXT_MODEL", "LLM_API_STYLE", "EMBEDDING_BASE_URL", "EMBEDDING_API_KEY", "EMBEDDING_MODEL",
+           "IMAGE_PROVIDER", "OPENAI_IMAGE_MODEL", "COMFYUI_URL"]
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch, tmp_path):
+    for name in MANAGED:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SETTINGS_FILE", str(tmp_path / "settings.json"))
+    reset_applied()
+    yield
+    reset_applied()
+
+
+@pytest.fixture
+def api(tmp_path):
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'app.db'}", media_dir=tmp_path / "media",
+                        agent_cache_dir=tmp_path / "cache", agent_cache_enabled=False)
+    with TestClient(create_app(settings)) as client:
+        client.settings = settings
+        yield client
+
+
+def field(view, provider, key):
+    return next(f for f in view["providers"][provider]["fields"] if f["key"] == key)
+
+
+# --- precedence -----------------------------------------------------------------------------------
+
+def test_default_is_demo_without_models():
+    r = resolve({}, {})
+    assert (r.preset, r.app_mode.value, r.visual_mode.value) == ("demo", "demo", "demo")
+    assert r.get("OPENAI_BASE_URL") == "" and r.get("EMBEDDING_BASE_URL") == ""
+
+
+def test_preset_defaults_then_file_then_env():
+    assert resolve({}, {"preset": "local"}).get("OPENAI_BASE_URL") == "http://localhost:11434/v1"
+    file_data = {"preset": "local", "llm": {"base_url": "http://box:1234/v1", "model": "from-file"}}
+    r = resolve({"OPENAI_TEXT_MODEL": "from-env"}, file_data)
+    assert (r.fields["OPENAI_BASE_URL"].value, r.fields["OPENAI_BASE_URL"].source) == ("http://box:1234/v1", "file")
+    assert (r.fields["OPENAI_TEXT_MODEL"].value, r.fields["OPENAI_TEXT_MODEL"].source) == ("from-env", "env")
+    assert r.fields["LLM_API_STYLE"].source == "preset"
+
+
+def test_env_preset_beats_file_and_empty_env_counts_as_unset():
+    r = resolve({"PROVIDER_PRESET": "gateway", "OPENAI_API_KEY": ""}, {"preset": "local", "llm": {"api_key": "k"}})
+    assert (r.preset, r.preset_source) == ("gateway", "env")
+    assert r.fields["OPENAI_API_KEY"].source == "file"
+
+
+def test_legacy_app_mode_live_means_cloud_and_explicit_app_mode_wins():
+    r = resolve({"APP_MODE": "live"}, {})
+    assert (r.preset, r.app_mode.value) == ("cloud", "live")
+    r = resolve({"APP_MODE": "demo"}, {"preset": "local"})
+    assert (r.preset, r.app_mode.value, r.app_mode.source) == ("local", "demo", "env")
+
+
+def test_embedding_inherits_llm_in_hosted_presets_but_local_defaults_to_bm25():
+    cloud = resolve({"OPENAI_API_KEY": SECRET}, {"preset": "cloud"})
+    assert cloud.fields["EMBEDDING_BASE_URL"].source == "inherited"
+    assert cloud.get("EMBEDDING_API_KEY") == SECRET
+    assert resolve({}, {"preset": "local"}).get("EMBEDDING_BASE_URL") == ""
+    explicit_off = resolve({"OPENAI_API_KEY": SECRET}, {"preset": "cloud", "embedding": {"base_url": ""}})
+    assert explicit_off.get("EMBEDDING_BASE_URL") == ""
+
+
+def test_apply_environment_sets_missing_vars_only_and_cleans_up(monkeypatch):
+    monkeypatch.setenv("OPENAI_TEXT_MODEL", "real-env-model")
+    apply_environment({"preset": "local"})
+    import os
+    assert os.environ["OPENAI_TEXT_MODEL"] == "real-env-model"
+    assert os.environ["OPENAI_BASE_URL"] == "http://localhost:11434/v1" and os.environ["APP_MODE"] == "live"
+    apply_environment({"preset": "demo"})
+    assert "OPENAI_BASE_URL" not in os.environ and os.environ["APP_MODE"] == "demo"
+    assert os.environ["OPENAI_TEXT_MODEL"] == "real-env-model"
+
+
+def test_settings_from_env_uses_settings_file(monkeypatch, tmp_path):
+    store.save({"preset": "local"})
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'x.db'}")
+    monkeypatch.setenv("MEDIA_DIR", str(tmp_path / "media"))
+    assert Settings.from_env().app_mode == "live"
+
+
+def test_corrupt_settings_file_is_ignored(tmp_path):
+    (tmp_path / "settings.json").write_text("{not json")
+    assert store.load() == {}
+    (tmp_path / "settings.json").write_text(json.dumps({"preset": "bogus", "llm": {"nope": "x", "model": "m"}}))
+    assert store.load() == {"llm": {"model": "m"}}
+
+
+# --- masking --------------------------------------------------------------------------------------
+
+def test_mask_secret():
+    assert mask_secret("") == {"configured": False, "last4": None}
+    assert mask_secret("short") == {"configured": True, "last4": None}
+    assert mask_secret(SECRET) == {"configured": True, "last4": "cdef"}
+
+
+def test_api_never_returns_plaintext_key(api):
+    response = api.put("/api/settings", json={"preset": "gateway", "llm": {"api_key": SECRET, "base_url": "https://gw.example/v1"}})
+    assert response.status_code == 200
+    assert SECRET not in response.text and SECRET not in api.get("/api/settings").text
+    key = field(response.json(), "llm", "api_key")
+    assert key["configured"] is True and key["last4"] == "cdef" and "value" not in key
+    saved = json.loads(store.settings_path().read_text())
+    assert saved["llm"]["api_key"] == SECRET  # persisted for the server, 0600
+    assert oct(store.settings_path().stat().st_mode & 0o777) == "0o600"
+
+
+# --- settings API ---------------------------------------------------------------------------------
+
+def test_get_lists_presets_and_fields(api):
+    view = api.get("/api/settings").json()
+    assert view["preset"] == "demo" and view["app_mode"] == "demo" and view["access"] == "local"
+    assert [p["id"] for p in view["presets"]] == ["cloud", "gateway", "local", "demo"]
+    assert field(view, "image", "comfyui_url")["env"] == "COMFYUI_URL"
+    assert all("OPENAI_API_KEY" not in p["defaults"] for p in view["presets"])
+
+
+def test_put_switches_preset_updates_runtime_mode_and_env(api):
+    import os
+    view = api.put("/api/settings", json={"preset": "local", "llm": {"model": "qwen3:4b"}}).json()
+    assert view["app_mode"] == "live" and api.app.state.settings.app_mode == "live"
+    assert field(view, "llm", "model")["value"] == "qwen3:4b" and field(view, "llm", "model")["saved"]
+    assert os.environ["OPENAI_TEXT_MODEL"] == "qwen3:4b"
+    view = api.put("/api/settings", json={"llm": {"model": None}}).json()
+    assert field(view, "llm", "model")["value"] == "qwen3:8b" and not field(view, "llm", "model")["saved"]
+    view = api.put("/api/settings", json={"preset": "demo"}).json()
+    assert api.app.state.settings.app_mode == "demo"
+
+
+def test_env_locked_field_is_reported(api, monkeypatch):
+    monkeypatch.setenv("OPENAI_TEXT_MODEL", "pinned")
+    api.put("/api/settings", json={"preset": "local", "llm": {"model": "ignored"}})
+    model = field(api.get("/api/settings").json(), "llm", "model")
+    assert (model["value"], model["source"], model["locked"]) == ("pinned", "env", True)
+
+
+@pytest.mark.parametrize("body", [
+    {"preset": "nope"}, {"llm": {"base_url": "ftp://x"}}, {"llm": {"base_url": "javascript:alert(1)"}},
+    {"llm": {"api_style": "soap"}}, {"image": {"provider": "dalle"}}, {"llm": {"bogus": "x"}},
+    {"llm": {"model": "a\nb"}}, {"unknown": {}}, {"llm": {"model": "x" * 2001}},
+])
+def test_put_rejects_invalid_values(api, body):
+    assert api.put("/api/settings", json=body).status_code == 422
+    assert not store.settings_path().exists()
+
+
+# --- access control -------------------------------------------------------------------------------
+
+def test_remote_clients_are_refused_without_token(api):
+    remote = TestClient(api.app, client=("203.0.113.9", 5000))
+    for call in (lambda c: c.get("/api/settings"), lambda c: c.put("/api/settings", json={"preset": "local"}),
+                 lambda c: c.post("/api/settings/test")):
+        assert call(remote).status_code == 403
+    assert not store.settings_path().exists()
+
+
+def test_proxied_and_cross_site_requests_are_refused(api):
+    assert api.get("/api/settings", headers={"X-Forwarded-For": "8.8.8.8"}).status_code == 403
+    assert api.put("/api/settings", json={"preset": "local"}, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert api.get("/api/settings", headers={"Origin": "http://localhost:3000"}).status_code == 200
+
+
+def test_private_network_requires_opt_in(api, monkeypatch):
+    docker = TestClient(api.app, client=("172.18.0.1", 5000))
+    assert docker.get("/api/settings").status_code == 403
+    monkeypatch.setenv("SETTINGS_ALLOW_PRIVATE", "true")
+    assert docker.get("/api/settings").status_code == 200
+
+
+def test_admin_token_gates_everything(api, monkeypatch):
+    monkeypatch.setenv("ADMIN_TOKEN", "s3cret-token")
+    remote = TestClient(api.app, client=("203.0.113.9", 5000))
+    assert remote.get("/api/settings").status_code == 401
+    assert remote.get("/api/settings", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert api.get("/api/settings").status_code == 401  # local is not special once a token exists
+    ok = remote.put("/api/settings", json={"preset": "gateway"}, headers={"Authorization": "Bearer s3cret-token"})
+    assert ok.status_code == 200 and ok.json()["access"] == "token"
+    assert remote.get("/api/settings", headers={"X-Admin-Token": "s3cret-token"}).status_code == 200
+    assert "s3cret-token" not in ok.text
+
+
+# --- connectivity test (mocked transport) ---------------------------------------------------------
+
+def mock_transport(handler):
+    return httpx.MockTransport(handler)
+
+
+def test_test_endpoint_probes_each_provider(api, monkeypatch):
+    seen = []
+
+    def handler(request: httpx.Request):
+        seen.append((request.method, str(request.url), request.headers.get("authorization")))
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "qwen3:8b"}, {"id": "other"}]})
+        if request.url.path == "/v1/embeddings":
+            return httpx.Response(200, json={"data": [{"embedding": [0.1, 0.2, 0.3]}]})
+        if request.url.path == "/system_stats":
+            return httpx.Response(200, json={"system": {"comfyui_version": "0.9"}, "devices": [{"name": "cuda:0 RTX"}]})
+        return httpx.Response(404)
+
+    monkeypatch.setattr(probe, "TRANSPORT", mock_transport(handler))
+    api.put("/api/settings", json={"preset": "local", "embedding": {"base_url": "http://localhost:11434/v1"}})
+    body = api.post("/api/settings/test").json()
+    results = body["results"]
+    assert results["llm"]["status"] == "ok" and results["llm"]["latency_ms"] is not None and "qwen3:8b" in results["llm"]["models"]
+    assert results["embedding"]["status"] == "ok" and results["embedding"]["dimensions"] == 3
+    assert results["image"]["status"] == "ok" and "0.9" in results["image"]["detail"]
+    assert ("GET", "http://127.0.0.1:8188/system_stats", None) in seen
+    assert SECRET not in json.dumps(body)
+
+
+def test_test_endpoint_reports_failures_and_skips(api, monkeypatch):
+    def handler(request: httpx.Request):
+        if request.url.path.endswith("/models"):
+            return httpx.Response(401)
+        raise httpx.ConnectError("boom", request=request)
+
+    monkeypatch.setattr(probe, "TRANSPORT", mock_transport(handler))
+    api.put("/api/settings", json={"preset": "local", "llm": {"api_key": SECRET}})
+    results = api.post("/api/settings/test").json()["results"]
+    assert results["llm"]["status"] == "error" and "key rejected" in results["llm"]["detail"]
+    assert results["embedding"]["status"] == "skipped"
+    assert results["image"]["status"] == "error" and "cannot connect" in results["image"]["detail"]
+    assert SECRET not in json.dumps(results)
+
+
+def test_test_endpoint_warns_when_model_missing_and_demo_skips(api, monkeypatch):
+    monkeypatch.setattr(probe, "TRANSPORT", mock_transport(lambda r: httpx.Response(200, json={"data": [{"id": "llama3.2:3b"}]})))
+    assert all(r["status"] == "skipped" for r in api.post("/api/settings/test").json()["results"].values())
+    api.put("/api/settings", json={"preset": "local", "image": {"provider": "openai"}})
+    results = api.post("/api/settings/test", json={"targets": ["llm", "image"]}).json()["results"]
+    assert results["llm"]["status"] == "warning" and "ollama pull qwen3:8b" in results["llm"]["detail"]
+    assert set(results) == {"llm", "image"}
+    assert api.post("/api/settings/test", json={"targets": ["x"]}).status_code == 422
