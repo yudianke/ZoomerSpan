@@ -11,6 +11,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Panels render as landscape yonkoma frames (`PANEL_WIDTH`/`PANEL_HEIGHT`, size in the cache key) with a per-beat composition hint.
+- A chapter's genre is the request's genre (the cast genre is only the default), and it is stored as used.
 - Cast art-style and genre labels are English (Manga (B&W), Manhwa / Webtoon (color), Western comic; Adventure, Mystery, School, Sci-fi, Fantasy).
 
 ### Added
