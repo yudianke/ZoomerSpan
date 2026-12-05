@@ -54,3 +54,7 @@ Engagement, accessibility, comprehension and long-term retention. These are hypo
 | Accessibility | Comics are visual: how do we serve screen-reader, low-vision and dyslexic users? |
 | Cost and speed | Image generation per chapter is expensive and slow. What can be cached, reused or generated on demand? |
 | Privacy and safety | If minors use it, what data do we keep and how is content moderated? |
+
+## AI agents
+
+Setup and integration: [backend/app/agents](backend/app/agents/README.md).
