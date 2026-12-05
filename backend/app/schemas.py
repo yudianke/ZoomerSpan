@@ -17,7 +17,7 @@ class Preferences(RequestModel):
     genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
     difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
     regenerate: bool = False  # section generation only: ignore the cached chapter
-    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "auto"  # "auto" = language of the source; else e.g. "zh-CN", "en"
+    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "en"  # kept for compatibility: only "en" is supported, other values are treated as "en"
     keep_terms_in_source_language: bool = True  # keep key terms in the source wording (for exams) inside translated text
 
 
@@ -26,7 +26,7 @@ class GenerateRequest(RequestModel):
     genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
     difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
     section_id: Identifier | None = None
-    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "auto"
+    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "en"
     keep_terms_in_source_language: bool = True
 
 
