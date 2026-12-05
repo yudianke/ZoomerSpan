@@ -34,7 +34,7 @@ def blocked_reason(ip) -> str:
         return ""
     if (ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved
             or any(ip in net for net in _METADATA if net.version == ip.version)):
-        return f"{ip} is a link-local, metadata or otherwise reserved address"
+        return "a link-local, metadata or otherwise reserved address"
     return ""
 
 
@@ -65,7 +65,7 @@ async def _request(client: httpx.AsyncClient, method: str, url: str, **kwargs) -
     for address in addresses:
         if reason := blocked_reason(address):
             log.warning("probe blocked host=%s reason=%s", host, reason)
-            raise BlockedTarget(f"refused: {host} resolves to {reason}")
+            raise BlockedTarget(f"refused: {host} is {reason}" if host == address else f"refused: {host} resolves to {address}, {reason}")
     pinned = addresses[0]
     netloc = (f"[{pinned}]" if ":" in pinned else pinned) + (f":{parts.port}" if parts.port else "")
     headers = dict(kwargs.pop("headers", None) or {})

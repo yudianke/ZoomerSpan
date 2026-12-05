@@ -23,8 +23,8 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
         draft = draft.model_dump(mode='json')
     chapter_id = identifier(chapter_id)
     panels = draft.get('panels', [])
-    if not isinstance(panels, list) or not 1 <= len(panels) <= 6:
-        raise ValueError('A chapter must contain 1-6 panels')
+    if not isinstance(panels, list) or not 1 <= len(panels) <= 16:
+        raise ValueError('A chapter must contain 1-16 panels')
     ids = [identifier(p['id']) for p in panels]
     if len(set(ids)) != len(ids):
         raise ValueError('Panel IDs must be unique')

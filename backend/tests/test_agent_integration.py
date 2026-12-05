@@ -27,7 +27,9 @@ def test_real_agent_exports_through_backend_with_fake_provider(settings, lesson,
     def output_draft(feedback=None):
         draft = demo.chapter_draft(feedback=feedback)
         draft.pop("visual_style")
+        draft.pop("segments")  # derived from strips by the story agent
         for panel in draft["panels"]:
+            panel.pop("beat")  # derived from arc_beat by the story agent
             panel.pop("image_url")
             panel["concept_ids"] = [concept_id]
             # "verified" is added by the story agent, never produced by the model.

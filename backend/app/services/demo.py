@@ -2,6 +2,7 @@
 from copy import deepcopy
 from pathlib import Path
 
+from ..agents.grounding import build_strips, repair_sources, source_paragraphs
 from .errors import ServiceError
 
 SOURCE_PATH = Path(__file__).resolve().parents[2] / "tests/fixtures/renewable_energy.txt"
@@ -45,56 +46,67 @@ def concepts_for(pages):
 
 def chapter_draft(previous_chapter=None, feedback=None):
     kind = (feedback or {}).get("kind")
+    # Two four-panel strips (ki, sho, ten, ketsu each); one (scene, speaker, line, source key, key terms) per panel.
     if kind == "remediation":
         title = "One Hour at a Time"
-        scenes = [
-            ("The lantern bridge is still dark.", "Nova", "Let's rebuild the calculation one hour at a time."),
-            ("Pip places four hour tokens beside the solar crystal.", "Pip", "At constant 200 W, each hour supplies 200 Wh, assuming no losses."),
-            ("Nova stacks four glowing energy blocks.", "Nova", "200 + 200 + 200 + 200 = 800 Wh. We multiply power by time."),
-            ("The four blocks illuminate the first bridge arch.", "Pip", "Power is the rate. Energy is the total transferred over time. Let's try again!"),
+        titles = ["One hour of energy", "Adding the hours"]
+        beats = [
+            ("The lantern bridge is still dark.", "Nova", "Still dark. Let's rebuild the calculation one hour at a time.", "formula", ["one hour at a time"]),
+            ("Pip frowns at the 200 W crystal label.", "Pip", "Wait, does 200 W mean 200 Wh right away?", "units", ["200 W"]),
+            ("Pip places an hour token beside the solar crystal.", "Pip", "Each hour supplies 200 Wh, assuming no losses.", "example", ["200 Wh"]),
+            ("Nova taps the first token.", "Nova", "One hour, 200 Wh. Hours add up.", "example", ["200 Wh"]),
+            ("Nova stacks four glowing energy blocks.", "Nova", "Now stack four hours of energy.", "example", ["four hours"]),
+            ("Pip counts on his fingers.", "Pip", "Do we add them up or multiply?", "formula", ["multiply"]),
+            ("The blocks flash 800 on the map.", "Nova", "200 + 200 + 200 + 200 = 800 Wh, so power times time.", "example", ["800 Wh"]),
+            ("The four blocks illuminate the first bridge arch.", "Pip", "Power is the rate, energy the total. Try again!", "power", ["Power", "energy"]),
         ]
-        meta = [("formula", ["one hour at a time"]), ("example", ["200 Wh"]), ("example", ["800 Wh"]), ("power", ["Power", "Energy"])]
         question = "At constant 200 W with no losses, how much energy is supplied in 4 hours?"
         options, correct = ["50 Wh", "800 Wh", "200 Wh"], 1
         explanation = "Energy = power x time. At constant power with no losses, 200 W x 4 h = 800 Wh."
     elif kind == "advancement":
         title = "Beyond the Lantern Bridge"
-        scenes = [
-            ("The lantern bridge opens toward a second tower.", "Nova", "Your 800 Wh calculation lit the way. Now we can plan a longer journey."),
-            ("Pip compares four hour tokens with eight hour tokens.", "Pip", "What happens if the same solar crystal runs for twice as long?"),
-            ("Nova arranges eight equal energy blocks by the tower.", "Nova", "At the same constant power, twice the time means twice the energy, assuming no losses."),
-            ("A new gate waits at the top of the tower.", "Pip", "Use E = P x t to calculate energy for eight hours and unlock the next gate!"),
+        titles = ["Twice as long", "One-step energy"]
+        beats = [
+            ("The lantern bridge opens toward a second tower.", "Nova", "Your 800 Wh lit the way to a second tower.", "example", ["800 Wh"]),
+            ("Pip compares four hour tokens with eight.", "Pip", "What if the crystal runs twice as long?", "double", ["twice as long"]),
+            ("Nova arranges eight equal energy blocks by the tower.", "Nova", "Same constant power, twice the time means twice the energy.", "double", ["twice the time", "twice the energy"]),
+            ("Eight blocks glow in a row.", "Pip", "Double the time, double the energy. No losses assumed!", "double", ["double the energy"]),
+            ("A new gate waits at the top of the tower.", "Nova", "Eight hours at 200 W. Let's plan it.", "example", ["200 W"]),
+            ("Pip starts drawing tokens again.", "Pip", "Do we count every hour by hand?", "formula", ["by hand"]),
+            ("Nova writes one line on the gate.", "Nova", "No! E = P x t does it in one step.", "formula", ["E = P x t"]),
+            ("The gate lights up.", "Pip", "Use E = P x t for eight hours and unlock the gate!", "formula", ["E = P x t"]),
         ]
-        meta = [("example", ["800 Wh"]), ("double", ["twice as long"]), ("double", ["twice the time", "twice the energy"]), ("formula", ["E = P x t"])]
         question = "At constant 200 W with no losses, how much energy is supplied in 8 hours?"
         options, correct = ["1600 Wh", "800 Wh", "25 Wh"], 0
         explanation = "Energy = power x time. At constant power with no losses, 200 W x 8 h = 1600 Wh."
     else:
         title = "The Last Light"
-        scenes = [
-            ("Nova and Pip reach an unlit lantern bridge at sunset.", "Nova", "We need energy to light the bridge. Our solar crystal can help!"),
-            ("Pip reads a 200 W label on a rooftop solar crystal.", "Pip", "Power tells us how quickly energy is transferred. This crystal delivers constant power of 200 W."),
-            ("Nova draws four hour tokens on a map.", "Nova", "Assuming no losses, energy equals power multiplied by time: E = P x t."),
-            ("Four glowing tokens lead toward the bridge.", "Pip", "Multiply watts by hours to get watt-hours. Can you calculate our total for four hours?"),
+        titles = ["What is power?", "Energy = P x t"]
+        beats = [
+            ("Nova and Pip reach an unlit lantern bridge at sunset.", "Nova", "The bridge is dark. Our solar crystal might help!", "power", ["solar crystal"]),
+            ("Pip reads a 200 W label on a rooftop solar crystal.", "Pip", "200 W! Is that how much energy it holds?", "power", ["200 W"]),
+            ("Nova points at the label.", "Nova", "Power is how quickly energy is transferred, measured in watts.", "power", ["Power", "watts"]),
+            ("Pip nods as the label glows.", "Pip", "So watts tell speed, not stored energy. Got it!", "power", ["watts"]),
+            ("Nova draws four hour tokens on a map.", "Nova", "The crystal shines at 200 W for four hours.", "example", ["200 W"]),
+            ("Pip scratches his head.", "Pip", "So how much energy is that in total?", "formula", ["energy"]),
+            ("Nova writes a formula across the map.", "Nova", "Constant power, no losses: energy equals power times time, E = P x t.", "formula", ["E = P x t"]),
+            ("Four glowing tokens lead toward the bridge.", "Pip", "Watts times hours gives watt-hours. Can you work out our total?", "units", ["watt-hours"]),
         ]
-        meta = [("power", ["energy"]), ("power", ["Power", "constant power"]), ("formula", ["E = P x t"]), ("units", ["watt-hours"])]
         question = "Assuming constant power and no losses, 200 W for 4 hours produces how much energy?"
         options, correct = ["50 Wh", "800 Wh", "200 Wh"], 1
         explanation = "Energy = power x time. At constant power with no losses, 200 W x 4 h = 800 Wh."
     panels = []
-    for i, ((scene, speaker, text), (key, terms)) in enumerate(zip(scenes, meta), 1):
+    for i, (scene, speaker, text, key, terms) in enumerate(beats, 1):
         source = _source(key)
         panels.append({"id": f"p{i}", "scene": scene, "image_prompt": scene,
                        "dialogue": [{"speaker": speaker, "text": text}], "alt_text": scene,
                        "concept_ids": ["concept_1"], "image_url": None,
                        "source": source, "sources": [source], "emphasis": terms,
-                       "role": "summary" if i == len(scenes) else "teach",
-                       "arc_beat": ARC_BEATS[min(i - 1, 3)]})
+                       "role": "summary" if i % 4 == 0 else "teach"})
+    strips = build_strips(panels, [{"id": "concept_1", "name": "Energy and power"}], {"s1": titles[0], "s2": titles[1]})
     return {
         "title": title, "characters": deepcopy(previous_chapter["characters"] if previous_chapter else CHARACTERS),
-        "panels": panels,
-        "segments": [{"id": "s1", "title": "Energy and power", "concept_ids": ["concept_1"],
-                      "panel_ids": [p["id"] for p in panels]}],
+        "panels": panels, "strips": strips, "segments": deepcopy(strips),
         "story_summary": f"{title}: Nova and Pip use power and time to calculate the energy that lights the bridge.",
         "arc": {"module_arc_title": "The Lantern Bridge", "beat_summary": "Multiplying power by time tells Nova and Pip how much energy the bridge needs.",
                 "hook": "The bridge is lit, but how do they store energy for the night? Next: batteries and stored energy.",
@@ -187,20 +199,30 @@ def generic_draft(concepts, title, pages, previous_chapter=None, feedback=None):
     else:
         question, options, correct, answer = f"True or false: \"{focus['source_excerpt']}\"", ["True", "False"], 0, "True"
     prefix = {"remediation": "Review: ", "advancement": "Next: "}.get(kind, "")
-    lines = [("Nova", f"Today's lesson is {title}. Let's read what the text says."),
-             *[("Pip" if i % 2 else "Nova", c["source_excerpt"][:230]) for i, c in enumerate(concepts, 1)]]
-    while len(lines) < 4:
-        lines.append(("Pip", f"Remember: {focus['source_excerpt'][:200]}"))
-    lines = lines[:4]
+    # Two to four strips of four panels: ki setup, sho question, ten the source sentence, ketsu recap.
+    count = max(2, min(4, len(concepts)))
     panels = []
-    for i, (speaker, text) in enumerate(lines, 1):
-        concept = concepts[min(max(i - 2, 0), len(concepts) - 1)]
-        scene = f"Panel {i}: {speaker} explains {concept['name']}."
-        panels.append({"id": f"p{i}", "scene": scene, "image_prompt": scene, "dialogue": [{"speaker": speaker, "text": text}],
-                       "alt_text": scene, "concept_ids": [concept["id"]], "image_url": None})
+    for j in range(count):
+        concept = concepts[j % len(concepts)]
+        words = concept["source_excerpt"].split()
+        excerpt = " ".join(words[:15]) + ("..." if len(words) > 15 else "")
+        beats = [("Nova", f"Next up: {concept['name'][:60]}."), ("Pip", f"What does the text say about {concept['name'][:50]}?"),
+                 ("Nova", excerpt), ("Pip", f"So remember {concept['name'][:50]}!")]
+        for k, (speaker, text) in enumerate(beats):
+            i = len(panels) + 1
+            scene = f"Strip {j + 1}, panel {k + 1}: {speaker} talks about {concept['name']}."
+            panels.append({"id": f"p{i}", "scene": scene, "image_prompt": scene, "dialogue": [{"speaker": speaker, "text": text}],
+                           "alt_text": scene, "concept_ids": [concept["id"]], "image_url": None, "emphasis": [concept["name"][:40]],
+                           "role": "summary" if k == 3 else "teach"})
+    repair_sources(panels, concepts, source_paragraphs(pages, concepts))  # every panel cites a verbatim quote
+    for panel in panels:
+        if panel["emphasis"][0].casefold() not in panel["dialogue"][0]["text"].casefold():
+            panel["emphasis"] = []
+        panel["sources"] = [panel["source"]]
+    strips = build_strips(panels, concepts)
     return {"title": f"{prefix}{title}"[:120],
             "characters": deepcopy(previous_chapter["characters"] if previous_chapter else CHARACTERS),
-            "panels": panels,
+            "panels": panels, "strips": strips, "segments": deepcopy(strips),
             "quiz": {"id": "q1", "concept_id": focus["id"], "question": question, "options": options, "correct_index": correct,
                      "explanation": f"The source says: \"{focus['source_excerpt']}\" (answer: {answer})."},
             "visual_style": "manhwa"}

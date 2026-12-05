@@ -89,7 +89,7 @@ def _validate(update: SettingsUpdate) -> tuple[str | None, dict[str, dict[str, s
             if value and spec.url and not re.fullmatch(r"https?://[^\s/]+(/\S*)?", value):
                 raise HTTPException(422, f"{provider}.{key} must be an http(s) URL.")
             if value and spec.url and (reason := _literal_ip_blocked(value)):
-                raise HTTPException(422, f"{provider}.{key}: {reason}.")
+                raise HTTPException(422, f"{provider}.{key}: this is {reason} and cannot be used.")
             if value and spec.number:
                 try:
                     number = (int if spec.number == "int" else float)(value)
