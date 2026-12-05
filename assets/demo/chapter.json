@@ -1,0 +1,115 @@
+{
+  "chapter_id": "demo_food_chain",
+  "title": "The Meadow Mystery",
+  "visual_style": "manhwa",
+  "characters": [
+    {
+      "id": "nova",
+      "name": "Nova",
+      "description": "Brown skin, short dark bob hair, green jacket, cream shirt."
+    },
+    {
+      "id": "pip",
+      "name": "Pip",
+      "description": "Pale skin, curly orange hair, round glasses, blue overalls, cream shirt."
+    }
+  ],
+  "panels": [
+    {
+      "id": "p1",
+      "scene": "Nova and Pip kneel beside sunlit grass in a meadow.",
+      "image_prompt": "Nova and Pip kneel beside sunlit grass in a meadow.",
+      "alt_text": "Nova and Pip kneel beside sunlit grass in a meadow.",
+      "dialogue": [
+        {
+          "speaker": "Nova",
+          "text": "Our mystery starts here! Green plants make their own food using energy from sunlight."
+        }
+      ],
+      "concept_ids": [
+        "food_chain"
+      ]
+    },
+    {
+      "id": "p2",
+      "scene": "Nova and Pip watch a grasshopper chewing a blade of grass.",
+      "image_prompt": "Nova and Pip watch a grasshopper chewing a blade of grass.",
+      "alt_text": "Nova and Pip watch a grasshopper chewing a blade of grass.",
+      "dialogue": [
+        {
+          "speaker": "Pip",
+          "text": "The grasshopper eats the grass. It is a consumer: it gets energy by eating."
+        }
+      ],
+      "concept_ids": [
+        "food_chain"
+      ]
+    },
+    {
+      "id": "p3",
+      "scene": "Nova and Pip watch a frog catching a grasshopper beside a pond.",
+      "image_prompt": "Nova and Pip watch a frog catching a grasshopper beside a pond.",
+      "alt_text": "Nova and Pip watch a frog catching a grasshopper beside a pond.",
+      "dialogue": [
+        {
+          "speaker": "Nova",
+          "text": "The frog eats the grasshopper. Energy passes from the grasshopper to the frog."
+        }
+      ],
+      "concept_ids": [
+        "food_chain"
+      ]
+    },
+    {
+      "id": "p4",
+      "scene": "Nova and Pip watch a heron hunting a frog beside the same pond.",
+      "image_prompt": "Nova and Pip watch a heron hunting a frog beside the same pond.",
+      "alt_text": "Nova and Pip watch a heron hunting a frog beside the same pond.",
+      "dialogue": [
+        {
+          "speaker": "Pip",
+          "text": "The heron can eat the frog. We followed a food chain: grass, grasshopper, frog, heron!"
+        }
+      ],
+      "concept_ids": [
+        "food_chain"
+      ]
+    }
+  ],
+  "quiz": {
+    "id": "q1",
+    "concept_id": "food_chain",
+    "question": "Which organism is the producer in our meadow food chain?",
+    "options": [
+      "Grass",
+      "Grasshopper",
+      "Frog"
+    ],
+    "correct_index": 0,
+    "explanation": "Grass is a plant that makes its own food. The animals are consumers."
+  },
+  "reference": {
+    "title": "Natural Sciences and Technology Grade 5-A",
+    "pdf_url": "https://www.siyavula.com/downloads/books/science/Gr5A_NaturalSciences_Learner_Eng.pdf",
+    "section": "4.2 Food chains",
+    "source_pdf_pages": [
+      97,
+      105
+    ],
+    "source_printed_pages": [
+      86,
+      94
+    ],
+    "adaptable_source_url": "https://www.siyavula.com/downloads/books/science/Gr5_NaturalSciences_Learner_Eng_CC-BY.epub",
+    "adaptable_source_license": "CC-BY-4.0"
+  },
+  "concepts": [
+    {
+      "id": "food_chain",
+      "name": "Food chains",
+      "explanation": "Plants are producers. Animals are consumers. Feeding relationships transfer energy between organisms.",
+      "source_page": 86,
+      "source_excerpt": "Plants are the producers."
+    }
+  ]
+}
