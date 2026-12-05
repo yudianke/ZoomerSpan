@@ -9,6 +9,12 @@ All notable changes to this project are documented here. The format follows [Kee
 - Quiz calls send the learner id (shared with progress and review) instead of the default `demo` user; reopening a lesson loads the latest generated chapter instead of 404ing on a different genre; generation labels (Story/Art/Fact check) only show with `?debug=1`; the audio capsule shrinks to an icon on phones.
 - Page reader: server locate is only disabled on network/5xx errors (404 falls back to fuzzy match per quote), search hits highlight the whole text block instead of drifting character boxes, and the thumbnail strip stays windowed (about 3 pages beyond the viewport) even in an unbounded parent.
 
+### Changed
+
+- Panels render as landscape yonkoma frames (`PANEL_WIDTH`/`PANEL_HEIGHT`, size in the cache key) with a per-beat composition hint.
+- A chapter's genre is the request's genre (the cast genre is only the default), and it is stored as used.
+- Cast art-style and genre labels are English (Manga (B&W), Manhwa / Webtoon (color), Western comic; Adventure, Mystery, School, Sci-fi, Fantasy).
+
 ### Added
 
 - Live mode extracts concepts, definitions (with a verbatim evidence sentence and page) and relations with the LLM, one batch per section in a background task; the fast heuristic index serves requests meanwhile.
