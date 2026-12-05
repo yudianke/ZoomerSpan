@@ -1,0 +1,27 @@
+/* Light, quick motion. Everything collapses to a plain fade/instant under prefers-reduced-motion. */
+@keyframes zs-pop { 0% { transform: scale(0.85); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes zs-rise { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes zs-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes zs-shackle { 0% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(-18deg); } 100% { transform: translateY(-3px) rotate(-18deg); } }
+@keyframes zs-confetti { 0% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0.4); opacity: 0; } }
+@keyframes zs-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.zs-pop { animation: zs-pop 0.35s ease-out both; }
+.zs-rise { animation: zs-rise 0.28s ease-out both; }
+.zs-fade { animation: zs-fade 0.2s ease-out both; }
+.zs-unlock-shackle { transform-origin: 80% 100%; animation: zs-shackle 0.45s ease-out 0.15s both; }
+.zs-confetti { position: absolute; width: 8px; height: 8px; border-radius: 2px; animation: zs-confetti 0.9s ease-out forwards; }
+.zs-bar-fill { transform-origin: left; transition: width 0.5s ease-out; }
+.zs-star { animation: zs-pop 0.4s ease-out both; }
+
+.zs-tip { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: max-content; max-width: 16rem; z-index: 20;
+  padding: 0.4rem 0.6rem; border-radius: 0.5rem; background: var(--color-ink); color: white; font-size: 0.8rem; line-height: 1.25; pointer-events: none;
+  opacity: 0; transition: opacity 0.12s; }
+.zs-has-tip:hover .zs-tip, .zs-has-tip:focus-visible .zs-tip { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .zs-pop, .zs-rise, .zs-unlock-shackle, .zs-star { animation: zs-fade 0.15s linear both; }
+  .zs-unlock-shackle { transform: translateY(-3px) rotate(-18deg); animation: none; }
+  .zs-confetti { display: none; }
+  .zs-bar-fill { transition: none; }
+}
