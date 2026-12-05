@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { conceptsBySection, type ConceptSummary } from "@/lib/api/knowledge";
+import { conceptsInSection, type ConceptSummary } from "@/lib/api/knowledge";
 import ConceptLink from "./ConceptLink";
 
 /** "Concepts in this section" strip. Renders nothing while loading or when the section has none. */
@@ -9,8 +9,8 @@ export default function ConceptChips({ documentId, sectionId }: { documentId: st
   const [concepts, setConcepts] = useState<ConceptSummary[]>([]);
   useEffect(() => {
     let live = true;
-    conceptsBySection(documentId)
-      .then((m) => live && setConcepts(m.get(sectionId) ?? []))
+    conceptsInSection(documentId, sectionId)
+      .then((list) => live && setConcepts(list))
       .catch((e) => console.warn("[zs] ConceptChips failed", documentId, sectionId, e));
     return () => {
       live = false;

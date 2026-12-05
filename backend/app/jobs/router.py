@@ -22,6 +22,8 @@ class GenerateJobRequest(BaseModel):
     document_id: UUID
     genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
     difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
+    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "auto"
+    keep_terms_in_source_language: bool = True
     section_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$")] | None = None
 
 
@@ -46,10 +48,11 @@ async def submit_generate(body: GenerateJobRequest, request: Request):
     """Start chapter generation in the background. Returns at once with the job id."""
     manager = request.app.state.jobs
     await asyncio.to_thread(request.app.state.database.document, str(body.document_id))  # 404 early
-    key = f"generate_chapter:{body.document_id}:{body.section_id}:{body.genre}:{body.difficulty}"
+    key = f"generate_chapter:{body.document_id}:{body.section_id}:{body.genre}:{body.difficulty}:{body.output_language}:{body.keep_terms_in_source_language}"
     job_id, created = await manager.enqueue_ex("generate_chapter", {
         "document_id": str(body.document_id), "section_id": body.section_id, "genre": body.genre,
-        "difficulty": body.difficulty}, key)
+        "difficulty": body.difficulty,
+        "output_language": body.output_language, "keep_terms_in_source_language": body.keep_terms_in_source_language}, key)
     job = await manager.get(job_id)
     return {"job_id": job_id, "status": job["status"], "deduped": not created}
 

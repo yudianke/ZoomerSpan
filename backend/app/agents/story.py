@@ -5,7 +5,7 @@ from .grounding import (MAX_CONCEPTS_PER_PANEL, MAX_PANEL_LINES, MAX_PANEL_WORDS
                         clean_emphasis, panel_words, repair_sources, segments_valid,
                         source_paragraphs)
 from .llm import ask
-from .prompts import CAST_RULES, STORY
+from .prompts import CAST_RULES, LANGUAGE_RULES, STORY
 from .schemas import Chapter
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,8 @@ def structure_errors(chapter, concept_ids):
 
 
 async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, feedback=None,
-                           *, client=None, cast=None, pages=None, document_id=None, retrieve=None):
+                           *, client=None, cast=None, pages=None, document_id=None, retrieve=None,
+                           output_language=None, keep_terms_in_source_language=True):
     """Return a chapter shaped like assets/demo/chapter.json (includes the private answer).
 
     pages: the source pages ([{page, text, section_id?}]); panels cite verbatim quotes from them.
@@ -81,6 +82,9 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
                                        ('title', 'characters', 'panels', 'story_summary')}
     if feedback:
         payload['feedback'] = feedback
+    if output_language and output_language != 'auto':  # the quiz is part of the chapter, so it follows
+        payload['output_language'] = output_language
+        payload['keep_terms_in_source_language'] = bool(keep_terms_in_source_language)
     log.info('story: %d concepts, %d source paragraphs, genre=%s', len(concepts), len(paragraphs), genre)
     if cast:  # fixed per-document cast: characters, style and dialogue voices
         payload['cast'] = cast
@@ -104,7 +108,7 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
         if errors:
             raise ValueError('; '.join(errors))
 
-    chapter = await ask('story', STORY + CAST_RULES if cast else STORY, payload, Chapter, client=client, check=check)
+    chapter = await ask('story', STORY + (CAST_RULES if cast else '') + (LANGUAGE_RULES if 'output_language' in payload else ''), payload, Chapter, client=client, check=check)
     chapter['visual_style'] = style
     chapter['concepts'] = concepts
     return chapter

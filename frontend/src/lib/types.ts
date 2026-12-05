@@ -49,6 +49,8 @@ export type Section = {
   figure_ids: string[];
   status?: SectionStatus;
   error?: string | null;
+  chapter_id?: string | null;
+  job_id?: string | null;
 };
 export type DocSummary = { id: string; title: string; page_count: number; created_at: string; section_count: number };
 export type DocumentDetail = {
@@ -71,6 +73,6 @@ export type SectionChapter = Chapter & {
   source_pages?: number[];
   figure_ids?: string[];
 };
-export type GeneratePrefs = { genre: string; difficulty: string };
+export type GeneratePrefs = { genre: string; difficulty: string; output_language?: string; keep_terms_in_source_language?: boolean };
 /** POST generate may answer with a chapter (synchronous) or just a status (asynchronous). */
 export type GenerateResult = { chapter: SectionChapter | null; status: SectionStatus; jobId?: string };

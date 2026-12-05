@@ -22,7 +22,7 @@ from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, Document
 from .services import assets, hooks
 from .services.documents import parse_document
 from .services import locate as locate_service
-from .services.library import Library
+from .services.library import Library, language_options
 from .progress import router as progress_router
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
@@ -206,13 +206,15 @@ def create_app(settings=None, *, agents=None, renderer=None):
         document = await run_in_threadpool(database.document, str(document_id))
         if not any(s["id"] == section_id for s in document["sections"]):
             raise ServiceError(404, "Section not found.")
-        if not prefs.regenerate:
+        if not prefs.regenerate and prefs.output_language == "auto":  # chapter cache has no language key
             cached = await run_in_threadpool(library.cached, str(document_id), section_id, prefs.genre, prefs.difficulty)
             if cached:
                 return SectionGenerateResponse(status="ready", chapter=public_chapter(cached, library.figure_index(document)))
-        key = f"{document_id}:{section_id}:{hashlib.sha1(f'{prefs.genre}|{prefs.difficulty}'.encode()).hexdigest()[:8]}"
+        key = f"{document_id}:{section_id}:{hashlib.sha1(f'{prefs.genre}|{prefs.difficulty}|{prefs.output_language}|{prefs.keep_terms_in_source_language}'.encode()).hexdigest()[:8]}"
         payload = {"document_id": str(document_id), "section_id": section_id, "genre": prefs.genre,
-                   "difficulty": prefs.difficulty, "regenerate": prefs.regenerate}
+                   "difficulty": prefs.difficulty, "regenerate": prefs.regenerate,
+                   "output_language": prefs.output_language,
+                   "keep_terms_in_source_language": prefs.keep_terms_in_source_language}
         job_id = await app.state.jobs.enqueue("generate_section", payload, key)
         job = await app.state.jobs.get(job_id)
         return SectionGenerateResponse(status=job["status"], job_id=job_id)
@@ -228,7 +230,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     @app.post("/api/generate", response_model=Chapter)
     async def generate(request: GenerateRequest):
         # Legacy entry point: always generates; defaults to the first section.
-        return await library.generate(str(request.document_id), request.section_id, request.genre, request.difficulty)
+        return await library.generate(str(request.document_id), request.section_id, request.genre, request.difficulty,
+                                      language=language_options(request.output_language, request.keep_terms_in_source_language))
 
     @app.post("/api/answer", response_model=AnswerResponse)
     async def answer(request: AnswerRequest):
