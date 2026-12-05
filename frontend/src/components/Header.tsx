@@ -3,6 +3,7 @@
 import Link from "next/link";
 import LangSwitch from "@/i18n/LangSwitch";
 import { useT } from "@/i18n/useI18n";
+import AccountMenu from "./auth/AccountMenu";
 import ModeBadge from "./ModeBadge";
 
 export default function Header() {
@@ -25,6 +26,7 @@ export default function Header() {
             <LangSwitch />
             <ModeBadge />
             <Link href="/library#upload" className="btn btn-primary max-sm:px-3">{t("nav.upload")}</Link>
+            <AccountMenu />
           </div>
         </div>
       </header>

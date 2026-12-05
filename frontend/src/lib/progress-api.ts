@@ -44,7 +44,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T 
   if ((await getMode()) !== "real") return null;
   const started = performance.now();
   try {
-    const res = await fetch(`${API_URL}${path}`, { method, headers: headers(), body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch(`${API_URL}${path}`, { method, credentials: "include", headers: headers(), body: body === undefined ? undefined : JSON.stringify(body) });
     log(`${method} ${path} -> ${res.status} in ${Math.round(performance.now() - started)}ms`);
     if (!res.ok) return null;
     return (await res.json()) as T;
