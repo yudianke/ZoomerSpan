@@ -39,7 +39,8 @@ class Fake:
 class AgentTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.env = patch.dict(os.environ, {'AGENT_RAW_DIR': self.tmp.name, 'OPENAI_API_KEY': ''})
+        self.env = patch.dict(os.environ, {'AGENT_RAW_DIR': self.tmp.name, 'OPENAI_API_KEY': '', 'LLM_API_KEY': '',
+                                                 'LLM_BASE_URL': '', 'LLM_TEXT_MODEL': '', 'LLM_API_STYLE': ''})
         self.env.start()
 
     def tearDown(self):
