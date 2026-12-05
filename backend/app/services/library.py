@@ -7,6 +7,13 @@ from app.schemas import public_chapter
 from .errors import ServiceError
 from .sections import concept_figures, section_pages
 
+
+def language_options(output_language="auto", keep_terms=True):
+    """Agent kwargs for a language choice; None for the default (source language) so existing caches stay valid."""
+    if not output_language or output_language == "auto":
+        return None
+    return {"output_language": output_language, "keep_terms_in_source_language": bool(keep_terms)}
+
 log = logging.getLogger(__name__)
 
 
@@ -62,17 +69,20 @@ class Library:
 
         `prefs`: genre, difficulty, regenerate. `progress(step, ...)` reports extract/story/validate/visuals/save."""
         return await self.generate(document_id, section_id, prefs.genre, prefs.difficulty, regenerate=prefs.regenerate,
-                                   progress=progress)
+                                   progress=progress,
+                                   language=language_options(prefs.output_language, prefs.keep_terms_in_source_language))
 
     def cached(self, document_id, section_id, genre, difficulty):
         return self.database.cached_chapter(document_id, section_id, genre, difficulty)
 
     async def generate(self, document_id, section_id, genre, difficulty, *, regenerate=True, previous=None,
-                       feedback=None, origin="generate", progress=None):
+                       feedback=None, origin="generate", progress=None, language=None):
         document = await run_in_threadpool(self.database.document, document_id)
         entry, pages, records = await self.source(document, section_id)
         section_id = entry["id"] if entry else None
         figures = self.figure_index(document)
+        if language:  # chapter cache is keyed by genre/difficulty only: a custom language always regenerates
+            regenerate = True
         if not regenerate and section_id:
             cached = await run_in_threadpool(self.database.cached_chapter, document_id, section_id, genre, difficulty)
             if cached:
@@ -93,7 +103,7 @@ class Library:
                     earlier = await run_in_threadpool(self.database.section_summaries, document_id, ids[:ids.index(section_id)])
             log.info("library document=%s section=%s earlier_story=%d", document_id, section_id, len(earlier))
             record = await self.pipeline.generate({"id": document_id, "pages": pages, "earlier_story": earlier,
-                                                  "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, **extra)
+                                                  "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, language=language, **extra)
             self.link(record, entry, records, figures)
             record["section_id"], record["origin"] = section_id, origin
             chapter = public_chapter(record, figures)

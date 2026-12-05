@@ -42,7 +42,9 @@ result = await personalize(draft, selected_index)  # keep draft server-side
 `emphasis` (terms found verbatim in the dialogue), `role` (`pretraining|teach|summary`),
 chapter `segments` and `story_summary`. At most 2 concepts, 4 lines and 80 words per panel.
 `validate_chapter` re-checks every quote against its page (error) and emphasis terms (warning).
-Helpers live in `grounding.py`. Changing the story prompt or schema: bump `AGENT_CACHE_NAMESPACE`.
+Helpers live in `grounding.py`. Changing the story prompt or schema: bump `AGENT_CACHE_NAMESPACE` (now `v3-story-lang`: `LANGUAGE_RULES` appended when `output_language` is set).
+`generate_chapter(..., output_language='zh-CN', keep_terms_in_source_language=True)`: dialogue, captions and quiz follow `output_language`; `source.quote` stays in the source language.
+
 
 Context and fact check: `context.py` retrieves earlier-section passages and prerequisite concepts
 (`app.knowledge`, optional; failures are logged and ignored) and `generate_chapter(..., earlier_story=[{section_id,

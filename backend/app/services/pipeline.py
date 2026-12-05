@@ -52,7 +52,7 @@ class Pipeline:
         self.visuals = VisualGateway(settings, renderer)
         self.cast_service = None  # set by visuals.cast_router.install
 
-    async def generate(self, document, genre, difficulty, previous=None, feedback=None, progress=None):
+    async def generate(self, document, genre, difficulty, previous=None, feedback=None, progress=None, language=None):
         """`progress(step, current=, total=, message=, partial=)` is optional and never affects the result."""
         async def notify(step, **info):
             if progress is None:
@@ -99,6 +99,8 @@ class Pipeline:
             # pages/document_id let the story agent cite verbatim source quotes (older agents ignore them).
             extras = {"pages": document["pages"], "document_id": str(document["id"]),
                       "earlier_story": document.get("earlier_story") or []}
+            if language:  # only non-default language settings reach the agent (and its cache key)
+                extras.update(language)
             raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
                                          previous_chapter=prior_draft, feedback=feedback, optional=extras, **cast_kwargs)
             draft = validate_draft(raw, concepts, prior_draft)
