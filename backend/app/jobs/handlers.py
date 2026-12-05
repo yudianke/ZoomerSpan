@@ -59,7 +59,7 @@ def make_section_handler(library):
             await ctx.progress(step, current=current, total=total, message=message, percent=percent, partial=partial)
 
         prefs = Preferences(genre=payload["genre"], difficulty=payload["difficulty"], regenerate=bool(payload.get("regenerate")),
-                           output_language=payload.get("output_language", "auto"),
+                           output_language=payload.get("output_language", "en"),
                            keep_terms_in_source_language=payload.get("keep_terms_in_source_language", True))
         chapter = await library.generate_section(payload["document_id"], payload["section_id"], prefs, progress=progress)
         await progress("save", message="Saved chapter")

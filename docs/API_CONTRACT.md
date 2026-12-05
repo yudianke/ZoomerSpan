@@ -155,7 +155,7 @@ Extraction results are available as soon as the upload returns. bbox values are 
 | GET | `/api/documents/{id}/pages/{n}/image?scale=1.5` | PNG of the page (scale 0.5-3, cached) |
 | GET | `/api/figures/{figure_id}` | figure image (WebP for photos, PNG for vector figures/tables), rendered lazily and cached |
 | GET | `/api/documents/{id}/locate?quote=&page=&section_id=` | `{page, method: exact|normalized|windows|block|fuzzy, width, height, bboxes, bboxes_pt}`; 404 if the quote is not found. Without `page`, searches the section's pages (or the whole document) |
-| POST | `/api/documents/{id}/sections/{sid}/generate` | body `{genre?, difficulty?, regenerate?, output_language?, keep_terms_in_source_language?}`. Cached -> `{status:"ready", chapter}`; else queues a `generate_section` job -> `{status, job_id}` (poll `/api/jobs/{job_id}`; `result` is the Chapter). `?wait=true` returns the Chapter inline |
+| POST | `/api/documents/{id}/sections/{sid}/generate` | body `{genre?, difficulty?, regenerate?, output_language?, keep_terms_in_source_language?}` (`output_language` defaults to and only supports `"en"`; other values are treated as `en` and logged). Cached -> `{status:"ready", chapter}`; else queues a `generate_section` job -> `{status, job_id}` (poll `/api/jobs/{job_id}`; `result` is the Chapter). `?wait=true` returns the Chapter inline |
 | GET | `/api/documents/{id}/sections/{sid}/generate` | latest cached Chapter (optionally filtered by `genre`, `difficulty`, `output_language`), else 404 |
 
 ```json
