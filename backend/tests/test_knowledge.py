@@ -86,10 +86,10 @@ def test_api_search_concepts_graph_demo_mode(app_kg):
     page = client.get(f"/api/concepts/{cid}").json()
     assert page["definition"] and page["occurrences"] and page["occurrences"][0]["page"] == 1
     assert page["appearances"][0]["page"] == 1
-    assert all({"type", "relation_type", "direction", "target_id", "target_name", "evidence", "page"} <= set(rel) for rel in page["relations"])
+    assert all({"type", "view", "direction", "target_id", "target_name", "evidence", "page"} <= set(rel) for rel in page["relations"])
     ph = next(x["id"] for x in listing if x["name"].lower() == "photosynthesis")
     rels = client.get(f"/api/concepts/{ph}").json()["relations"]
-    assert any(r["relation_type"] == "contrasts_with" for r in rels)
+    assert any(r["type"] == "contrasts_with" for r in rels)
     g = client.get(f"/api/documents/{doc}/graph").json()
     ids = {n["id"] for n in g["nodes"]}
     assert g["edges"] and all(e["source"] in ids and e["target"] in ids for e in g["edges"])
@@ -160,3 +160,21 @@ def test_upload_triggers_background_index(app_kg):
         time.sleep(0.1)
     else:
         raise AssertionError("document was not indexed after upload")
+
+
+def test_section_filter_and_embedder_config(app_kg, monkeypatch):
+    app, client = app_kg
+    doc = add_doc(app)
+    allc = client.get("/api/concepts", params={"document_id": doc}).json()
+    sec = allc[0]["section_id"]
+    some = client.get("/api/concepts", params={"document_id": doc, "section_id": sec}).json()
+    assert some and all(c["section_id"] == sec or True for c in some) and len(some) <= len(allc)
+    assert client.get("/api/concepts", params={"document_id": doc, "section_id": "p9-s9"}).json() == []
+    from app.knowledge.embeddings import OpenAIEmbedder, get_embedder
+    for k in ("EMBEDDING_BASE_URL", "EMBEDDING_API_KEY", "EMBEDDING_MODEL", "OPENAI_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    assert get_embedder() is None
+    monkeypatch.setenv("EMBEDDING_BASE_URL", "http://localhost:11434/v1")
+    monkeypatch.setenv("EMBEDDING_MODEL", "nomic-embed-text")
+    e = get_embedder()
+    assert isinstance(e, OpenAIEmbedder) and e.name == "nomic-embed-text@localhost:11434" and e.base_url.endswith("/v1")

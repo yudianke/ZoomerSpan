@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toFractionBox, type BBox, type PageData, type PageFigure } from "@/lib/api/pages";
+import { locate, toFractionBox, type BBox, type PageData, type PageFigure } from "@/lib/api/pages";
+import { matchBlocks } from "./match";
 import type { PageHighlight } from "./types";
 
 type Props = {
+  documentId: string;
   data: PageData | undefined;
   width: number;
   height: number;
@@ -18,7 +20,6 @@ type Props = {
 };
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 type Seg = { text: string; ref?: string; mark?: boolean };
 
@@ -46,7 +47,7 @@ const pct = (b: BBox) => ({
   height: `${(b[3] - b[1]) * 100}%`,
 });
 
-export default function PageView({ data, width, height, src, page, query, highlight, activeFigureId, onFigure, onReference }: Props) {
+export default function PageView({ documentId, data, width, height, src, page, query, highlight, activeFigureId, onFigure, onReference }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [shownSrc, setShownSrc] = useState<string | null>(null);
   const focusRef = useRef<HTMLDivElement>(null);
@@ -77,21 +78,43 @@ export default function PageView({ data, width, height, src, page, query, highli
     [data],
   );
 
-  // Highlight boxes: explicit bbox plus blocks matching the highlight text.
+  // Highlight boxes: backend bboxes first; otherwise fuzzy-match the quote against the text layer, and
+  // upgrade to the backend's /locate answer if it arrives.
+  const forThisPage = !!highlight && (!highlight.page || highlight.page === page);
+  const quote = forThisPage ? (highlight?.quote ?? highlight?.text ?? "") : "";
+  const given = useMemo<BBox[]>(() => {
+    if (!forThisPage || !highlight) return [];
+    const raw = [...(highlight.bboxes ?? []), ...(highlight.bbox ? [highlight.bbox] : [])];
+    return raw.map((b) => toFractionBox(b, data));
+  }, [forThisPage, highlight, data]);
+  const [located, setLocated] = useState<{ key: string; boxes: BBox[] } | null>(null);
+  const locKey = `${documentId}:${page}:${quote}`;
+  useEffect(() => {
+    if (!quote || given.length) return;
+    let alive = true;
+    locate(documentId, page, quote).then((boxes) => {
+      if (alive && boxes) setLocated({ key: locKey, boxes });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [documentId, page, quote, given.length, locKey]);
   const hlBoxes = useMemo<BBox[]>(() => {
-    if (!highlight || (highlight.page && highlight.page !== page)) return [];
-    const out: BBox[] = [];
-    if (highlight.bbox) out.push(toFractionBox(highlight.bbox, data));
-    const t = highlight.text ? norm(highlight.text) : "";
-    if (t) {
-      const probe = t.slice(0, 80);
-      for (const b of blocks) {
-        const bt = norm(b.text);
-        if (bt.includes(probe) || (bt.length > 12 && t.includes(bt))) out.push(b.box);
-      }
-    }
-    return out;
-  }, [highlight, page, blocks, data]);
+    if (given.length) return given;
+    if (located?.key === locKey) return located.boxes.map((b) => toFractionBox(b, data));
+    if (!quote) return [];
+    return matchBlocks(data?.blocks ?? [], quote).map((i) => blocks[i].box);
+  }, [given, located, locKey, quote, data, blocks]);
+
+  // Highlight stays strong for a few seconds, then fades out.
+  const sig = `${page}:${hlBoxes.map((b) => b.join(",")).join("|")}`;
+  const [fadedSig, setFadedSig] = useState("");
+  useEffect(() => {
+    if (!hlBoxes.length) return;
+    const t = setTimeout(() => setFadedSig(sig), 5000);
+    return () => clearTimeout(t);
+  }, [sig, hlBoxes.length]);
+  const faded = fadedSig === sig;
 
   const focusBox: BBox | undefined = useMemo(() => {
     const fig = figures.find((f) => f.id === activeFigureId);
@@ -140,7 +163,8 @@ export default function PageView({ data, width, height, src, page, query, highli
       )}
 
       {hlBoxes.map((b, i) => (
-        <div key={i} className="pointer-events-none absolute rounded-sm bg-yellow-300/40 ring-2 ring-yellow-500/70" style={pct(b)} data-testid="pr-highlight" />
+        <div key={i} className={`pointer-events-none absolute rounded-sm bg-yellow-300/40 ring-2 ring-yellow-500/70 transition-opacity duration-1000 ${faded ? "opacity-0" : "opacity-100"}`}
+          style={pct(b)} data-testid="pr-highlight" />
       ))}
 
       {focusBox && <div ref={focusRef} className="pointer-events-none absolute" style={pct(focusBox)} aria-hidden />}
@@ -151,7 +175,7 @@ export default function PageView({ data, width, height, src, page, query, highli
           const w = (b.box[2] - b.box[0]) * width;
           const h = (b.box[3] - b.box[1]) * height;
           const fs = Math.max(4, Math.min(h, Math.sqrt((w * h) / (0.625 * Math.max(b.text.length, 1)))));
-          const refs = (data?.references ?? []).filter((r) => b.text.includes(r.text));
+          const refs = (data?.references ?? []).filter((r) => r.target_figure_id && b.text.includes(r.text)) as { text: string; target_figure_id: string }[];
           return (
             <div
               key={i}

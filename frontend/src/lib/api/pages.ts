@@ -10,7 +10,7 @@ import { API_URL } from "../api";
 export type BBox = [number, number, number, number];
 export type PageBlock = { type: "heading" | "paragraph" | "caption"; text: string; bbox: BBox };
 export type PageFigure = { id: string; bbox: BBox; caption?: string; url?: string; page?: number };
-export type PageReference = { text: string; target_figure_id: string };
+export type PageReference = { text: string; target_figure_id: string | null; label?: string };
 export type PageData = {
   page: number;
   width?: number;
@@ -19,7 +19,7 @@ export type PageData = {
   figures: PageFigure[];
   references: PageReference[];
 };
-export type DocumentMeta = { id: string; title: string; page_count: number; sections?: unknown[] };
+export type DocumentMeta = { id: string; title: string; page_count: number; sections?: unknown[]; figures?: PageFigure[] };
 
 const MOCK_ALL = process.env.NEXT_PUBLIC_ZS_MOCK_PAGES === "1";
 const MOCK_FIXTURES = 6;
@@ -70,4 +70,23 @@ export function toFractionBox(b: BBox, page?: { width?: number; height?: number 
   const w = page?.width || 612;
   const h = page?.height || 792;
   return [b[0] / w, b[1] / h, b[2] / w, b[3] / h];
+}
+
+let locateBroken = false; // set after the first failure so a backend without /locate is not hammered
+
+/** Ask the backend where `quote` sits on `page`. Returns null when unsupported or not found. */
+export async function locate(id: string, page: number, quote: string): Promise<BBox[] | null> {
+  if (isMockDoc(id) || locateBroken || !quote.trim()) return null;
+  try {
+    const q = new URLSearchParams({ page: String(page), quote: quote.slice(0, 500) });
+    const res = await getJson<{ page?: number; bboxes?: BBox[] }>(
+      `${API_URL}/api/documents/${encodeURIComponent(id)}/locate?${q}`,
+      `locate p${page}`,
+    );
+    return res.bboxes?.length ? res.bboxes : null;
+  } catch (e) {
+    locateBroken = true;
+    console.warn("[zs] page-reader locate unavailable, using client-side fuzzy match", e);
+    return null;
+  }
 }

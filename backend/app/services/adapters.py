@@ -68,9 +68,11 @@ class AgentGateway:
         self.settings = settings
         self.implementations = implementations or {}
 
-    async def call(self, name, *args, **kwargs):
+    async def call(self, name, *args, optional=None, **kwargs):
+        """optional kwargs are passed only to implementations that declare them (or **kwargs)."""
         log.info("agent step=%s input_ready", name)
-        payload = json.dumps([self.settings.agent_cache_namespace, name, args, kwargs], sort_keys=True)
+        optional = optional or {}
+        payload = json.dumps([self.settings.agent_cache_namespace, name, args, kwargs, optional], sort_keys=True)
         key = hashlib.sha256(payload.encode()).hexdigest()
         path = self.settings.agent_cache_dir / name / f"{key}.json"
         if self.settings.agent_cache_enabled:
@@ -85,6 +87,11 @@ class AgentGateway:
                 function = getattr(module, name)
             if not inspect.iscoroutinefunction(function):
                 raise ServiceError(503, f"Live module {name} must export an async function.")
+            params = inspect.signature(function).parameters
+            if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()):
+                kwargs = {**kwargs, **optional}
+            else:
+                kwargs = {**kwargs, **{k: v for k, v in optional.items() if k in params}}
             log.info("agent step=%s model_call", name)
             result = await asyncio.wait_for(function(*args, **kwargs), timeout=self.settings.generation_timeout_seconds)
             # Save the unvalidated module result before applying backend schema parsing.

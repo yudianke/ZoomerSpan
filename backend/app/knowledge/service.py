@@ -59,7 +59,7 @@ class Knowledge:
 
     # ----- input adapter
     def _pages_source(self, document_id):
-        doc = self.database.document(document_id)
+        doc = self.database.document(document_id, with_pages=True)  # pages live in document_pages
         return chunks_from_pages(document_id, doc["pages"])
 
     def all_document_ids(self):
@@ -196,9 +196,16 @@ class Knowledge:
         with connect(self.engine) as conn:
             return fn(conn, query, document_id, k, self.embedder)
 
-    def list_concepts(self, document_id=None):
+    def list_concepts(self, document_id=None, section_id=None):
         with connect(self.engine) as conn:
-            where, args = (" WHERE c.document_id=?", [document_id]) if document_id else ("", [])
+            clauses, args = [], []
+            if document_id:
+                clauses.append("c.document_id=?")
+                args.append(document_id)
+            if section_id:  # concept is defined in, or mentioned in, this section
+                clauses.append("(c.section_id=? OR EXISTS (SELECT 1 FROM kg_mentions m2 WHERE m2.concept_id=c.id AND m2.section_id=?))")
+                args += [section_id, section_id]
+            where = " WHERE " + " AND ".join(clauses) if clauses else ""
             rows = conn.execute(
                 "SELECT c.*, (SELECT COUNT(*) FROM kg_mentions m WHERE m.concept_id=c.id) AS mentions,"
                 " (SELECT COUNT(*) FROM kg_relations r WHERE r.source_id=c.id OR r.target_id=c.id) AS relations"
@@ -222,7 +229,7 @@ class Knowledge:
             for r in rels:
                 out = r["source_id"] == cid
                 other = (r["target_id"], r["tname"]) if out else (r["source_id"], r["sname"])
-                relations.append({"id": r["id"], "type": _view_type(r["type"], out), "relation_type": r["type"],
+                relations.append({"id": r["id"], "type": r["type"], "view": _view_type(r["type"], out),
                                   "direction": "out" if out else "in", "target_id": other[0], "target_name": other[1],
                                   "concept": {"id": other[0], "name": other[1]}, "evidence": r["evidence"],
                                   "page": r["page"], "section_id": r["section_id"]})
