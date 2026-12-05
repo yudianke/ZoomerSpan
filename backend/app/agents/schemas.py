@@ -53,6 +53,7 @@ class Panel(Strict):
     sources: List[Source]
     emphasis: List[str]
     role: Literal['pretraining', 'teach', 'summary']
+    arc_beat: Literal['ki', 'sho', 'ten', 'ketsu']
 
 
 class Segment(Strict):
@@ -71,12 +72,23 @@ class Quiz(Strict):
     explanation: str
 
 
+class Arc(Strict):
+    """This lesson's place in the series: its module arc, what happens and the hook to the next lesson."""
+    module_arc_title: str
+    beat_summary: str
+    hook: str
+    planted_foreshadowing: List[str]
+    resolved_foreshadowing: List[str]
+    character_growth: List[str]
+
+
 class Chapter(Strict):
     title: str
     characters: List[Character]
     panels: List[Panel]
     segments: List[Segment]
     story_summary: str
+    arc: Arc
     quiz: Quiz
 
 
@@ -104,3 +116,36 @@ class Review(Strict):
 
 class Feedback(Strict):
     feedback: str
+
+
+class ModuleArc(Strict):
+    module_id: str
+    arc_title: str
+    summary: str
+    conflict: str
+    resolution: str
+
+
+class CharacterArc(Strict):
+    name: str
+    role: str
+    start: str
+    growth: str
+    end: str
+
+
+class Foreshadow(Strict):
+    id: str
+    text: str
+    pays_off_in_module: str
+
+
+class Bible(Strict):
+    """Series-level story plan, generated once per document."""
+    logline: str
+    protagonist_goal: str
+    central_conflict: str
+    climax: str
+    modules: List[ModuleArc]
+    character_arcs: List[CharacterArc]
+    foreshadowing: List[Foreshadow]

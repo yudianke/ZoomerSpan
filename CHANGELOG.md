@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Story arcs: a per-document story bible (main plot, module arcs, character arcs, foreshadowing) planned once and stored, every lesson told in ki-sho-ten-ketsu beats (`arc_beat`) with a concept-driven twist and a hook to the next lesson (`arc`), the bible updated after each lesson, and `GET /api/documents/{id}/story` for the series page.
 - Titles skip garbled font text and fall back to the file name; upload limit documented as `MAX_UPLOAD_MB` (default 50 MiB).
 - `/review` page: flip cards, four self-grades (Again, Hard, Good, Easy; keys 1-4), end-of-session settlement with "N more tomorrow", and a Header "Review" link with a red due-count dot.
 - OCR for scanned and garbled-font PDF pages (`OCR_PROVIDER=llm|tesseract|off`, `OCR_MODEL`, `OCR_MAX_PAGES`): pages with no text layer or low `text_quality` get bbox text blocks that flow into sections, references, page highlights and citation lookup; results are cached per file hash and page, raw LLM responses are saved to disk.

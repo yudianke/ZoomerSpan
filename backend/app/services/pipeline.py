@@ -51,6 +51,7 @@ class Pipeline:
         self.agents = AgentGateway(settings, agents)
         self.visuals = VisualGateway(settings, renderer)
         self.cast_service = None  # set by visuals.cast_router.install
+        self.story_service = None  # set by main.create_app: the per-document story bible
 
     async def generate(self, document, genre, difficulty, previous=None, feedback=None, progress=None, language=None):
         """`progress(step, current=, total=, message=, partial=)` is optional and never affects the result."""
@@ -96,9 +97,14 @@ class Pipeline:
                 if prior_draft:
                     prior_draft = {**prior_draft, "characters": cast["characters"]}
                 log.info("pipeline chapter=%s cast style=%s genre=%s", chapter_id, cast["style"], cast["genre"])
+            bible_view = None
+            if self.story_service is not None and os.getenv("STORY_BIBLE_ENABLED", "true").lower() in ("1", "true", "yes"):
+                bible_view = await self.story_service.prepare(document, cast)
             # pages/document_id let the story agent cite verbatim source quotes (older agents ignore them).
             extras = {"pages": document["pages"], "document_id": str(document["id"]),
                       "earlier_story": document.get("earlier_story") or []}
+            if bible_view:
+                extras["story_bible"] = bible_view
             if language:  # only non-default language settings reach the agent (and its cache key)
                 extras.update(language)
             raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
@@ -136,6 +142,8 @@ class Pipeline:
                     visual = await self.visuals.render(visual_draft, chapter_id)
                     await watcher.scan()
                     await watcher.finish(visual["images"])
+            if bible_view:  # fold this lesson into the series bible (plants, payoffs, character growth)
+                await self.story_service.record(document, draft)
         for panel in draft["panels"]:
             panel["image_url"] = visual["images"].get(panel["id"])
         log.info("pipeline chapter=%s output_ready validation=%s", chapter_id, validation["status"])

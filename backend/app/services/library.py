@@ -5,6 +5,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.schemas import public_chapter
 from .errors import ServiceError
+from .story_bible import outline as story_outline
 from .sections import concept_figures, section_pages
 
 
@@ -107,6 +108,8 @@ class Library:
                     earlier = await run_in_threadpool(self.database.section_summaries, document_id, ids[:ids.index(section_id)])
             log.info("library document=%s section=%s earlier_story=%d", document_id, section_id, len(earlier))
             record = await self.pipeline.generate({"id": document_id, "pages": pages, "earlier_story": earlier,
+                                                  "sections": story_outline(document), "section_id": section_id,
+                                                  "update_bible": origin == "generate",
                                                   "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, language=language, **extra)
             self.link(record, entry, records, figures)
             record["section_id"], record["origin"], record["language"] = section_id, origin, lang_key
