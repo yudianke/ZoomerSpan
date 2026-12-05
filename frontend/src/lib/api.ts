@@ -42,4 +42,25 @@ export const answer = (chapter_id: string, quiz_id: string, selected_index: numb
   request<AnswerResponse>("/api/answer", json({ chapter_id, quiz_id, selected_index }));
 
 // Image URLs are relative to the backend, not to this app.
-export const mediaUrl = (url: string) => new URL(url, API_URL).href;
+// API_URL may be "" (same-origin proxy deployment), where `new URL(url, "")` throws "Invalid base URL"
+// and white-screens the page. Fall back to plain string joining whenever the base is not absolute.
+export function resolveApiUrl(url: string): string {
+  if (!url) return url;
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  try {
+    if (/^https?:\/\//i.test(API_URL)) return new URL(url, API_URL).href;
+  } catch (e) {
+    console.error("[zs] resolveApiUrl failed", { url, API_URL, e });
+  }
+  const base = API_URL.replace(/\/+$/, "");
+  const joined = url.startsWith("/") ? base + url : `${base}/${url}`;
+  // Same-origin deployment: make it absolute in the browser, keep it relative during SSR.
+  if (typeof window === "undefined") return joined;
+  try {
+    return new URL(joined, window.location.origin).href;
+  } catch (e) {
+    console.error("[zs] resolveApiUrl origin join failed", { joined, e });
+    return joined;
+  }
+}
+export const mediaUrl = (url: string) => resolveApiUrl(url);

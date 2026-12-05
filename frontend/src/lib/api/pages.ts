@@ -3,7 +3,7 @@
 //   GET /api/documents/{id}/pages/{n}            -> PageData
 //   GET /api/documents/{id}/pages/{n}/image?scale= -> PNG
 // Ids starting with "mock" (or NEXT_PUBLIC_ZS_MOCK_PAGES=1) are served from /public/mock/pages.
-import { API_URL } from "../api";
+import { API_URL, resolveApiUrl } from "../api";
 
 /** [x0, y0, x1, y1], fractions (0..1) of page width/height, origin top-left. Absolute units are
  *  also accepted when the page reports width/height (see toFractionBox). */
@@ -66,7 +66,7 @@ export function pageImageUrl(id: string, n: number, scale = 1): string {
 export function figureImageUrl(id: string, url: string | undefined): string | undefined {
   if (!url) return undefined;
   if (isMockDoc(id) || /^https?:/.test(url)) return url;
-  return new URL(url, API_URL).href;
+  return resolveApiUrl(url);
 }
 
 /** Normalise a bbox to fractions of the page, whatever unit the backend used. */

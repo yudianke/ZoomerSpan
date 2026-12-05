@@ -16,8 +16,17 @@ import { useDocProgress, type LearnMode } from "@/lib/progress";
 import type { Character, Section, StoryOut } from "@/lib/types";
 import { CastPicker } from "@/components/cast";
 import { modeSnapshot, subscribeMode } from "@/lib/mode";
+import SectionBoundary from "@/components/SectionBoundary";
 
 export default function WorkPage() {
+  return (
+    <SectionBoundary name="work-page">
+      <WorkPageInner />
+    </SectionBoundary>
+  );
+}
+
+function WorkPageInner() {
   const { id } = useParams<{ id: string }>();
   const { doc } = useDoc();
   const p = useDocProgress(id);
@@ -64,7 +73,7 @@ export default function WorkPage() {
   return (
     <div className="wrap my-8">
       <section className="grid gap-6 rounded-3xl bg-sky p-6 md:grid-cols-[12rem_1fr] md:p-8">
-        <Cover title={doc.title} src={doc.cover_url} color={doc.cover_color} eager className="w-40 md:w-full" />
+        <SectionBoundary name="cover"><Cover title={doc.title} src={doc.cover_url} color={doc.cover_color} eager className="w-40 md:w-full" /></SectionBoundary>
         <div>
           <p className="text-sm font-bold uppercase tracking-wide text-brand">{t("work.series")}</p>
           <h1 className="text-3xl font-bold sm:text-4xl">{doc.title}</h1>
@@ -81,17 +90,19 @@ export default function WorkPage() {
             <Link href={`/doc/${id}/read?page=${p?.lastPage ?? 1}`} className="btn btn-outline">{t("gen.readOriginal")}</Link>
           </div>
           {story && (
+            <SectionBoundary name="story">
             <div className="mt-5 max-w-2xl rounded-2xl bg-white/70 p-4" aria-label={t("work.story")}>
               <p className="text-xs font-bold uppercase tracking-wide text-muted">{t("work.story")}</p>
               {story.logline && <p className="mt-1 text-lg font-semibold">{story.logline}</p>}
               {story.protagonist_goal && <p className="mt-1 text-sm text-muted">{story.protagonist_goal}</p>}
             </div>
+            </SectionBoundary>
           )}
         </div>
       </section>
 
       {view.modeChosen && (resume || done === lessons.length) && (
-        <div className="mt-6">
+        <div className="mt-6"><SectionBoundary name="continue">
           <ContinueLearning
             documentTitle={doc.title}
             sectionTitle={resume?.title}
@@ -100,7 +111,7 @@ export default function WorkPage() {
             done={!resume}
             href={`/doc/${id}/${resume ? `section/${resume.id}` : "read"}`}
           />
-        </div>
+        </SectionBoundary></div>
       )}
 
       {!view.modeChosen ? (
@@ -123,7 +134,7 @@ export default function WorkPage() {
         </div>
       )}
 
-      {backend === "real" && <section aria-label={t("work.cast")} className="mt-6"><CastPicker documentId={id} /></section>}
+      {backend === "real" && <section aria-label={t("work.cast")} className="mt-6"><SectionBoundary name="cast"><CastPicker documentId={id} /></SectionBoundary></section>}
 
       {backend !== "real" && cast.length > 0 && (
         <section aria-label={t("work.characters")} className="mt-6">
@@ -142,7 +153,8 @@ export default function WorkPage() {
           const mp = view.modules.find((x) => x.id === m.id) ?? { completed: 0, total: m.lessons.length };
           const expanded = isOpen(m.id);
           return (
-            <article key={m.id} className="card p-5 [content-visibility:auto]">
+            <SectionBoundary key={m.id} name={`module:${m.id}`}>
+            <article className="card p-5 [content-visibility:auto]">
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" aria-expanded={expanded} aria-controls={`mod-${m.id}`} onClick={() => toggle(m.id)} className="min-w-0 flex-1 text-left">
                   <h3 className="text-xl font-bold"><span aria-hidden className="mr-2 text-muted">{expanded ? "▾" : "▸"}</span>{m.title}</h3>
@@ -162,6 +174,7 @@ export default function WorkPage() {
                 </ol>
               )}
             </article>
+            </SectionBoundary>
           );
         })}
       </section>
