@@ -24,24 +24,27 @@ export default function SettingsView() {
   const [token, setTokenInput] = useState(getToken);
   const [notice, setNotice] = useState("");
 
-  const load = useCallback(async () => {
-    try {
-      const data = await getSettings();
-      setError("");
-      setView(data);
-      setPreset(data.preset);
-      setDraft({});
-      setDenied(0);
-    } catch (e) {
-      logError("settings load failed", e);
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setDenied(e.status);
-      else setError(e instanceof Error ? e.message : "Could not load settings.");
-    }
+  const applyView = useCallback((data: View) => {
+    setView(data);
+    setPreset(data.preset);
+    setDraft({});
+    setDenied(0);
+    setError("");
   }, []);
 
+  const fail = useCallback((e: unknown) => {
+    logError("settings load failed", e);
+    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setDenied(e.status);
+    else setError(e instanceof Error ? e.message : "Could not load settings.");
+  }, []);
+
+  const load = useCallback(() => getSettings().then(applyView, fail), [applyView, fail]);
+
   useEffect(() => {
-    void load();
-  }, [load]);
+    let alive = true;
+    getSettings().then((data) => alive && applyView(data), (e) => alive && fail(e));
+    return () => { alive = false; };
+  }, [applyView, fail]);
 
   const dirty = view !== null && (preset !== view.preset || Object.keys(draft).length > 0);
 
