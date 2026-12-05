@@ -23,7 +23,7 @@ class Preferences(RequestModel):
     genre: Slug = "fantasy"
     difficulty: Slug = "beginner"
     regenerate: bool = False  # section generation only: ignore the cached chapter
-    output_language: Lang = "auto"  # "auto" = language of the source; else e.g. "zh-CN", "en"
+    output_language: Lang = "en"  # "auto" = language of the source; else e.g. "zh-CN", "en"
     keep_terms_in_source_language: bool = True  # keep key terms in the source wording (for exams) inside translated text
 
 
@@ -32,7 +32,7 @@ class GenerateRequest(RequestModel):
     genre: Slug = "fantasy"
     difficulty: Slug = "beginner"
     section_id: Identifier | None = None
-    output_language: Lang = "auto"
+    output_language: Lang = "en"
     keep_terms_in_source_language: bool = True
 
 
