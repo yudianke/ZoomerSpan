@@ -20,9 +20,12 @@ test("a learner can upload a lesson, read its comic and answer the quiz", async 
   await test.step("series page: pick a learning mode and start", async () => {
     // Challenge mode: the lesson only counts as done after its quiz is passed, so reaching the end page does not
     // open the "Module cleared" overlay over the quiz (Free mode shows it as soon as the last panel is read).
-    const challenge = page.getByRole("button", { name: /Challenge mode/ });
-    if (await challenge.isVisible().catch(() => false)) await challenge.click();
-    await page.getByRole("link", { name: /^(Start|Continue) learning/ }).click();
+    // A freshly uploaded document always asks for a mode first (wait for the page to load; "Start learning" only shows after).
+    await page.getByRole("radio", { name: /Challenge mode/ }).click();
+    // Confirm the mode if the page asks for it, then follow the "Continue learning" card into the lesson.
+    const confirm = page.getByRole("button", { name: /^Start learning/ });
+    if (await confirm.isVisible()) await confirm.click();
+    await page.getByRole("region", { name: "Continue learning" }).getByRole("link").first().click();
     await page.waitForURL(/\/doc\/[^/]+\/section\/[^/]+$/);
   });
 
