@@ -61,7 +61,10 @@ export default function SectionQuiz({
       if (res.done && res.summary) {
         setSummary(res.summary);
         setStage("summary");
-        onComplete?.({ score: res.summary.score, passed: res.summary.passed, attempts: res.summary.attempts, concepts: res.summary.concepts });
+        onComplete?.({
+          score: Math.round(res.summary.score * 100), passed: res.summary.passed, attempts: res.summary.attempts,
+          concepts: res.summary.concepts.map((c) => ({ id: c.concept_id, name: c.concept_name, correct: c.mastered, right: c.correct, total: c.total })),
+        });
       } else if (res.item) {
         setItem(res.item);
         setAnswer(res.item.type === "ordering" ? orderingDefault(res.item) : null);
@@ -89,7 +92,7 @@ export default function SectionQuiz({
     try {
       const res = await gradeAnswer(chapterId, item.id, answer, { sessionId: sessionRef.current, userId });
       setGraded(res);
-      if (res.progress) setProgress(res.progress);
+      if (res.progress) setProgress((prev) => ({ ...res.progress!, total: prev?.total ?? res.progress!.total }));
       setFlash((n) => n + 1);
       setStage("feedback");
     } catch (e) {
@@ -137,7 +140,7 @@ export default function SectionQuiz({
             {item.variant_of && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-amber-800">Another angle on a missed idea</span>}
             {item.id.startsWith("r_") && <span className="ml-2 rounded bg-white px-2 py-0.5">Review</span>}
           </p>
-          <div key={item.id + flash} className={stage === "feedback" ? (graded?.correct ? "quiz-pop" : "quiz-shake") : ""}>
+          <div key={item.id}>
             <h3 className="mt-1 text-lg font-bold">{item.prompt}</h3>
             <QuestionInput key={item.id} item={item} disabled={stage === "feedback" || busy} onChange={setAnswer} />
           </div>
@@ -147,7 +150,7 @@ export default function SectionQuiz({
           )}
 
           {stage === "feedback" && graded && (
-            <div role="status" className={`card relative mt-4 p-4 ${graded.correct ? "border-green-500" : "border-red-400"}`} data-testid="feedback">
+            <div role="status" key={flash} className={`card relative mt-4 p-4 ${graded.correct ? "quiz-pop border-green-500" : "quiz-shake border-red-400"}`} data-testid="feedback">
               {graded.points_earned > 0 && <span key={flash} className="quiz-float absolute right-4 top-2 text-xl font-bold text-green-700">+{graded.points_earned}</span>}
               <p className={`text-2xl font-bold ${graded.correct ? "text-green-700" : "text-red-700"}`}>{graded.correct ? "Correct!" : "Not quite"}</p>
               <p className="mt-1">{graded.feedback}</p>

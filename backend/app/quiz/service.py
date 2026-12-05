@@ -97,6 +97,11 @@ def choose(bank, history, earlier_seen):
     done_by_concept = {}
     for h in history:
         done_by_concept[h["concept"]] = done_by_concept.get(h["concept"], 0) + 1
+    types_used = {}
+    for h in history:
+        q0 = next((x for x in bank if x["id"] == h["question_id"]), None)
+        if q0:
+            types_used[q0["type"]] = types_used.get(q0["type"], 0) + 1
     variant_of = None
     if last_wrong is not None:
         same = [q for q in pool if q["concept_id"] == last_wrong["concept"]]
@@ -104,7 +109,7 @@ def choose(bank, history, earlier_seen):
             pool, variant_of = same, last_wrong["question_id"]
 
     def key(q):
-        return (q["id"] in earlier_seen, abs(q["difficulty"] - level), q["type"] == last_type,
+        return (q["id"] in earlier_seen, abs(q["difficulty"] - level), types_used.get(q["type"], 0), q["type"] == last_type,
                 done_by_concept.get(q["concept_id"], 0), q["id"])
     return min(pool, key=key), variant_of
 

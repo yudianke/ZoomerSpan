@@ -72,8 +72,14 @@ export type QuizAnswer = {
   text?: string;
 };
 
-/** Payload passed to the Quiz `onComplete` callback. */
-export type QuizCompletion = { score: number; passed: boolean; attempts: number; concepts: ConceptResult[] };
+/** Payload passed to the Quiz `onComplete` callback. `score` is 0-100 (send it as quiz_score). */
+export type QuizCompletion = {
+  score: number;
+  passed: boolean;
+  attempts: number;
+  /** `correct` = every question on that concept was right; right/total give the counts. */
+  concepts: { id: string; name: string; correct: boolean; right: number; total: number }[];
+};
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const started = performance.now();

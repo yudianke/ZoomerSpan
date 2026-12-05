@@ -90,7 +90,8 @@ Default `APP_MODE=demo` requires **no API key** and never calls the AI or visual
 | `VISUAL_TIMEOUT_SECONDS` | `120` | Timeout for the whole renderer call |
 | `AGENT_CACHE_DIR` | `data/agent_cache` | Private unvalidated agent-result cache |
 | `AGENT_CACHE_ENABLED` | `true` | Enable replay for identical calls |
-| `AGENT_CACHE_NAMESPACE` | `v1` | Change after agent prompt/model updates |
+| `AGENT_CACHE_NAMESPACE` | `v1` | Change after agent prompt/model updates (also bump after changing the quiz prompts in `agents/quiz.py`) |
+| `QUIZ_PASS_THRESHOLD` | `0.7` | Section quiz pass mark (0-1) |
 
 ## Complete no-key demo
 
