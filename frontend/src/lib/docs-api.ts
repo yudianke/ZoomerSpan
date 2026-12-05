@@ -13,15 +13,21 @@ export async function listDocuments(): Promise<DocSummary[]> {
   return (await getMode()) === "mock" ? mock.listDocuments() : request<DocSummary[]>("/api/documents", {});
 }
 
+// The backend names the per-section generation state `generation`; the UI uses `status`.
+const normalize = (d: DocumentDetail): DocumentDetail => ({
+  ...d,
+  sections: d.sections.map((s) => ({ ...s, status: s.status ?? (s as unknown as { generation?: SectionStatus }).generation ?? "none" })),
+});
+
 export async function getDocument(id: string): Promise<DocumentDetail> {
-  return (await getMode()) === "mock" ? mock.getDocument(id) : request<DocumentDetail>(base(id), {});
+  return (await getMode()) === "mock" ? mock.getDocument(id) : normalize(await request<DocumentDetail>(base(id), {}));
 }
 
 export async function uploadDocument(file: File): Promise<DocumentDetail> {
   if ((await getMode()) === "mock") return mock.uploadDocument(file);
   const form = new FormData();
   form.append("file", file);
-  return request<DocumentDetail>("/api/documents", { method: "POST", body: form });
+  return normalize(await request<DocumentDetail>("/api/documents", { method: "POST", body: form }));
 }
 
 const pageCache = new Map<string, Promise<PageData & { image?: string }>>();
@@ -62,13 +68,16 @@ const isChapter = (x: unknown): x is SectionChapter => !!x && typeof x === "obje
 
 function toResult(body: unknown): GenerateResult {
   if (isChapter(body)) return { chapter: body, status: "ready" };
-  const status = (body as { status?: SectionStatus } | null)?.status;
-  return { chapter: null, status: status ?? "generating" };
+  const b = body as { status?: string; job_id?: string; chapter?: SectionChapter } | null;
+  if (b?.chapter && isChapter(b.chapter)) return { chapter: b.chapter, status: "ready" };
+  if (b?.status === "ready" || b?.status === "succeeded") return { chapter: null, status: "ready" };
+  return { chapter: null, status: "generating", jobId: b?.job_id };
 }
 
 /** Start generating one section. Resolves with the chapter when the backend answers synchronously, else a status. */
 export async function generateSection(id: string, sid: string, prefs: GeneratePrefs): Promise<GenerateResult> {
   log("generate section", id, sid, prefs);
+  localStorage.setItem(`zs.prefs.${id}.${sid}`, JSON.stringify(prefs));
   if ((await getMode()) === "mock") return mock.generate(id, sid, prefs);
   return toResult(await request<unknown>(`${base(id)}/sections/${encodeURIComponent(sid)}/generate`, json(prefs)));
 }
@@ -77,7 +86,10 @@ export async function generateSection(id: string, sid: string, prefs: GeneratePr
 export async function getSectionChapter(id: string, sid: string): Promise<SectionChapter | null> {
   if ((await getMode()) === "mock") return mock.getSectionChapter(id, sid);
   try {
-    const body = await request<unknown>(`${base(id)}/sections/${encodeURIComponent(sid)}/generate`, {});
+    let prefs: GeneratePrefs = { genre: "fantasy", difficulty: "beginner" };
+    try { prefs = JSON.parse(localStorage.getItem(`zs.prefs.${id}.${sid}`) ?? "") ?? prefs; } catch { /* defaults */ }
+    const q = new URLSearchParams({ genre: prefs.genre, difficulty: prefs.difficulty });
+    const body = await request<unknown>(`${base(id)}/sections/${encodeURIComponent(sid)}/generate?${q}`, {});
     return isChapter(body) ? body : null;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
