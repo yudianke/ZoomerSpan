@@ -6,7 +6,16 @@
 
 An AI-powered platform that transforms textbook chapters and lecture material into manga / manhwa-style stories, built for [UN SDG 4: Quality Education](https://sdgs.un.org/goals/goal4).
 
-> **Status:** idea stage. This README describes what we plan to build; no code exists yet.
+> **Status:** Task 3 visual engine is implemented; other application modules are being integrated.
+
+## Run the visual engine
+
+See [visual-engine setup and integration](backend/app/visuals/README.md). Offline demo:
+
+```sh
+pip install -r backend/app/visuals/requirements.txt
+python -m backend.app.visuals.demo
+```
 
 ## The problem
 
