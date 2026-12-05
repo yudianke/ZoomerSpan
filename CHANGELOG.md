@@ -6,9 +6,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+<<<<<<< HEAD
+- Library API: whole-textbook PDF extraction (ordered text, figures, captions, references), Module/Lesson sections, page images and on-demand per-section generation with caching.
+=======
 - Frontend now mounts the PageReader for original text, the ConceptChips on lesson end pages, and syncs lesson progress, quiz results and mode with the progress API (X-Learner-Id) when the document API is real, falling back to local progress.
 - CitationPeek drawer and citation highlights (bbox, backend /locate or fuzzy quote match, fade-out) for jumping from a comic panel to its source page.
 - Background jobs (`/api/jobs`): generate a chapter in the background with step progress, panels as they finish, polling and SSE, cancel, retry with backoff and restart resume.
+>>>>>>> origin/main
 - Knowledge API: canonical relation types with direction, `/api/concepts?section_id=` filter, and local-deployable embeddings via `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` / `EMBEDDING_API_KEY` (Ollama, LM Studio, llama.cpp).
 - Per-document cast: fixed 2-4 characters with a reference portrait per character attached to every panel render, art-style (B&W manga, color manhwa, American comic) and genre presets, `GET/PUT /api/documents/{id}/cast`, `POST .../cast/regenerate`, and a `CastPicker` component.
 - Bookshelf home with generated covers, series page (Module > Lesson list with lock/status, free vs challenge mode, XP, streak, continue card), immersive comic reader (vertical scroll or paged, tap zones with guide, per-panel source links, resume at the exact panel, end page with quiz, results and next lesson) and original-text reader with virtualized contents/page list, zoom, keyboard paging and clickable figure references.

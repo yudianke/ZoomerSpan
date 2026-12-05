@@ -1,10 +1,12 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, File, UploadFile
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI, File, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
@@ -13,9 +15,13 @@ from .config import Settings
 from .db import Database
 from . import jobs
 from .knowledge import install as install_knowledge
+from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, DocumentOut, DocumentSummary, ErrorResponse,
+                      GenerateRequest, HealthResponse, PageOut, Preferences, ReferenceOut, SectionOut, UploadResponse,
+                      figure_out, public_chapter)
+from .services import assets, hooks
+from .services.documents import parse_document
+from .services.library import Library
 from .progress import router as progress_router
-from .schemas import AnswerRequest, AnswerResponse, Chapter, ErrorResponse, GenerateRequest, HealthResponse, UploadResponse, public_chapter
-from .services.documents import MAX_UPLOAD_BYTES, parse_document
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
 from .visuals.cast_router import install as install_cast
@@ -29,6 +35,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
     settings.media_dir.mkdir(parents=True, exist_ok=True)
     database = Database(settings.database_url)
     pipeline = Pipeline(settings, agents, renderer)
+    library = Library(database, pipeline)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -41,7 +48,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app = FastAPI(title="ZoomerSpan API", version="1.0.0", lifespan=lifespan,
                   responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 500, 502, 503, 504)})
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
-    jobs.setup(app, database=database, pipeline=pipeline)
+    app.state.library = library
+    jobs.setup(app, database=database, pipeline=pipeline, library=library)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
                        allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
@@ -73,43 +81,122 @@ def create_app(settings=None, *, agents=None, renderer=None):
     async def health():
         return HealthResponse()
 
-    @app.post("/api/upload", response_model=UploadResponse)
-    async def upload(file: UploadFile = File(...)):
+    async def ingest(file: UploadFile) -> dict:
         try:
-            content = await file.read(MAX_UPLOAD_BYTES + 1)
+            content = await file.read(settings.max_upload_bytes + 1)
             log.info("upload input_bytes=%s", len(content))
-            parsed = await run_in_threadpool(parse_document, file.filename or "", content)
+            document_id = str(uuid4())
+            parsed = await run_in_threadpool(parse_document, file.filename or "", content, settings, document_id)
             document = await run_in_threadpool(database.add_document, parsed)
-            log.info("upload document=%s output_pages=%s truncated=%s", document["id"], len(document["pages"]), document["truncated"])
-            return UploadResponse(document_id=document["id"], title=document["title"],
-                                  page_count=document["page_count"], truncated=document["truncated"])
+            log.info("upload document=%s output_pages=%s figures=%s sections=%s truncated=%s", document["id"],
+                     len(document["pages"]), len(document["figures"]), len(document["sections"]), document["truncated"])
+            summary = {k: v for k, v in document.items() if k != "pages"}
+            await hooks.run_post_extract({"document": summary, "pages": document["pages"]})
+            return document
         finally:
             await file.close()
 
+    def document_out(document):
+        status = library.statuses(document["id"], document["sections"])
+        sections = [SectionOut(**{k: v for k, v in s.items() if k not in ("start_pos", "end_pos")},
+                               generation=status[s["id"]][0], chapter_id=status[s["id"]][1]) for s in document["sections"]]
+        return DocumentOut(id=document["id"], document_id=document["id"], title=document["title"],
+                           page_count=document["page_count"], processed_page_count=document.get("processed_pages") or document["page_count"],
+                           truncated=document["truncated"], warnings=document["warnings"], outline_source=document["outline_source"],
+                           created_at=document["created_at"], sections=sections,
+                           figures=[figure_out(f) for f in document["figures"]])
+
+    @app.post("/api/upload", response_model=UploadResponse)
+    async def upload(file: UploadFile = File(...)):
+        document = await ingest(file)
+        return UploadResponse(document_id=document["id"], title=document["title"],
+                              page_count=document["page_count"], truncated=document["truncated"])
+
+    @app.post("/api/documents", response_model=DocumentOut)
+    async def create_document(file: UploadFile = File(...)):
+        document = await ingest(file)
+        return document_out(await run_in_threadpool(database.document, document["id"]))
+
+    @app.get("/api/documents", response_model=list[DocumentSummary])
+    async def list_documents():
+        return await run_in_threadpool(database.documents)
+
+    @app.get("/api/documents/{document_id}", response_model=DocumentOut)
+    async def get_document(document_id: UUID):
+        return document_out(await run_in_threadpool(database.document, str(document_id)))
+
+    @app.get("/api/documents/{document_id}/pages/{number}", response_model=PageOut)
+    async def get_page(document_id: UUID, number: int):
+        document = await run_in_threadpool(database.document, str(document_id))
+        page = await run_in_threadpool(database.page, str(document_id), number)
+        w, h = page.get("width"), page.get("height")
+        frac = (lambda b: [round(b[0] / w, 4), round(b[1] / h, 4), round(b[2] / w, 4), round(b[3] / h, 4)]) if w and h else (lambda b: b)
+        return PageOut(
+            page=number, width=w, height=h,
+            image_url=f"/api/documents/{document_id}/pages/{number}/image" if document["asset_key"] else None,
+            blocks=[BlockOut(type=b["type"], text=b["text"], bbox=frac(b["bbox"]), level=b.get("level"), figure_id=b.get("figure_id"))
+                    for b in page["blocks"]],
+            figures=[figure_out(f) for f in document["figures"] if f["page"] == number],
+            references=[ReferenceOut(text=r["text"], label=r["label"], target_figure_id=r["target_figure_id"], context=r["context"])
+                        for r in page["references"]])
+
+    def file_response(path, media_type):
+        return FileResponse(path, media_type=media_type, headers={
+            "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+    @app.get("/api/documents/{document_id}/pages/{number}/image")
+    async def page_image(document_id: UUID, number: int, scale: float = Query(1.5, ge=0.5, le=3.0)):
+        document = await run_in_threadpool(database.document, str(document_id))
+        if not document["asset_key"]:
+            raise ServiceError(404, "This document has no page images.")
+        path = await run_in_threadpool(assets.page_image, settings, document["asset_key"], number, scale)
+        return file_response(path, "image/png")
+
+    @app.get("/api/figures/{figure_id}")
+    async def get_figure(figure_id: str):
+        # Ids are "<document uuid>-<local id>": the figure is looked up in that document's own list, never by path.
+        try:
+            document_id = str(UUID(figure_id[:36]))
+        except ValueError:
+            raise ServiceError(404, "Figure not found.") from None
+        document = await run_in_threadpool(database.document, document_id)
+        figure = next((f for f in document["figures"] if f["id"] == figure_id), None)
+        if figure is None or not document["asset_key"]:
+            raise ServiceError(404, "Figure not found.")
+        path, media = await run_in_threadpool(assets.figure_image, settings, document["asset_key"], figure)
+        return file_response(path, media)
+
+    @app.post("/api/documents/{document_id}/sections/{section_id}/generate", response_model=Chapter)
+    async def generate_section(document_id: UUID, section_id: str, prefs: Preferences | None = None):
+        return await library.generate_section(str(document_id), section_id, prefs or Preferences())
+
+    @app.get("/api/documents/{document_id}/sections/{section_id}/generate", response_model=Chapter)
+    async def get_generated_section(document_id: UUID, section_id: str, genre: str = "fantasy", difficulty: str = "beginner"):
+        document = await run_in_threadpool(database.document, str(document_id))
+        cached = await run_in_threadpool(library.cached, str(document_id), section_id, genre, difficulty)
+        if cached is None:
+            raise ServiceError(404, "This section has not been generated for these preferences.")
+        return public_chapter(cached, library.figure_index(document))
+
     @app.post("/api/generate", response_model=Chapter)
     async def generate(request: GenerateRequest):
-        document = await run_in_threadpool(database.document, str(request.document_id))
-        record = await pipeline.generate(document, request.genre, request.difficulty)
-        chapter = public_chapter(record)
-        await run_in_threadpool(database.add_chapter, record)
-        return chapter
+        # Legacy entry point: always generates; defaults to the first section.
+        return await library.generate(str(request.document_id), request.section_id, request.genre, request.difficulty)
 
     @app.post("/api/answer", response_model=AnswerResponse)
     async def answer(request: AnswerRequest):
         # Commit before any external generation. A failed continuation must not lose the attempt.
         result = await run_in_threadpool(database.record_answer, str(request.chapter_id), request.quiz_id, request.selected_index)
         previous = result["chapter"]
-        document = await run_in_threadpool(database.document, previous["document_id"])
         feedback = {"kind": "advancement" if result["correct"] else "remediation",
                     "concept_id": previous["draft"]["quiz"]["concept_id"], "quiz_id": request.quiz_id,
                     "selected_index": request.selected_index, "correct": result["correct"],
                     "explanation": result["feedback"], "mastery": result["mastery"]}
         try:
-            record = await pipeline.generate(document, previous["genre"], previous["difficulty"], previous, feedback)
+            chapter = await library.generate(previous["document_id"], previous.get("section_id"), previous["genre"],
+                                             previous["difficulty"], previous=previous, feedback=feedback, origin="answer")
         except ServiceError as error:
             raise ServiceError(error.status_code, "Your answer was saved, but continuation generation failed. " + error.detail) from None
-        chapter = public_chapter(record)
-        await run_in_threadpool(database.add_chapter, record)
         mastery = await run_in_threadpool(database.mastery, previous["document_id"])
         return AnswerResponse(correct=result["correct"], feedback=result["feedback"], mastery=mastery, next_chapter=chapter)
 
