@@ -22,6 +22,7 @@ class AnswerRequest(RequestModel):
     chapter_id: UUID
     quiz_id: Identifier
     selected_index: Annotated[StrictInt, Field(ge=0)]
+    user_id: Identifier | None = None  # optional, recorded in quiz_attempts (default "demo")
 
 
 class ErrorResponse(BaseModel):
@@ -97,6 +98,13 @@ class AnswerResponse(BaseModel):
     feedback: str
     mastery: dict[str, Literal[0, 1]]
     next_chapter: Chapter
+    # Added for the quiz overhaul (all optional, old clients ignore them):
+    concept_id: str | None = None
+    explanation: str | None = None
+    source_page: int | None = None
+    section_id: str | None = None
+    source_excerpt: str | None = None
+    panel_id: str | None = None
 
 
 class PrivatePanel(Panel):

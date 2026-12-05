@@ -15,6 +15,8 @@ from .schemas import AnswerRequest, AnswerResponse, Chapter, ErrorResponse, Gene
 from .services.documents import MAX_UPLOAD_BYTES, parse_document
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
+from .quiz import create_router as create_quiz_router
+from .quiz.bank import pick_panel
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 log = logging.getLogger(__name__)
@@ -35,6 +37,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app = FastAPI(title="ZoomerSpan API", version="1.0.0", lifespan=lifespan,
                   responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 500, 502, 503, 504)})
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
+    quiz_router, quiz_store = create_quiz_router(database, settings)
+    app.include_router(quiz_router)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
                        allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")
@@ -88,6 +92,16 @@ def create_app(settings=None, *, agents=None, renderer=None):
         # Commit before any external generation. A failed continuation must not lose the attempt.
         result = await run_in_threadpool(database.record_answer, str(request.chapter_id), request.quiz_id, request.selected_index)
         previous = result["chapter"]
+        concept = next((c for c in previous["concepts"] if c["id"] == previous["draft"]["quiz"]["concept_id"]), None) or {}
+        try:  # quiz_attempts feeds the future review feature; never block grading on it
+            await run_in_threadpool(lambda: quiz_store.record_attempt(
+                request.user_id or "demo", previous["draft"]["quiz"]["concept_id"], result["correct"], request.quiz_id,
+                chapter_id=str(request.chapter_id), session_id="checkpoint"))
+        except Exception as exc:
+            log.warning("quiz_attempt record failed error_type=%s", type(exc).__name__)
+        source = {"concept_id": concept.get("id"), "explanation": result["feedback"], "source_page": concept.get("source_page"),
+                  "section_id": concept.get("section_id"), "source_excerpt": concept.get("source_excerpt"),
+                  "panel_id": pick_panel(previous["draft"]["panels"], {"concept_id": concept.get("id"), "prompt": previous["draft"]["quiz"]["question"], "explanation": result["feedback"]})}
         document = await run_in_threadpool(database.document, previous["document_id"])
         feedback = {"kind": "advancement" if result["correct"] else "remediation",
                     "concept_id": previous["draft"]["quiz"]["concept_id"], "quiz_id": request.quiz_id,
@@ -100,7 +114,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
         chapter = public_chapter(record)
         await run_in_threadpool(database.add_chapter, record)
         mastery = await run_in_threadpool(database.mastery, previous["document_id"])
-        return AnswerResponse(correct=result["correct"], feedback=result["feedback"], mastery=mastery, next_chapter=chapter)
+        return AnswerResponse(correct=result["correct"], feedback=result["feedback"], mastery=mastery, next_chapter=chapter, **source)
 
     return app
 
