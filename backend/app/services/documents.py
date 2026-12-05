@@ -9,6 +9,7 @@ import pymupdf
 
 from . import assets
 from .errors import ServiceError
+from .extract_proc import run_extraction
 from .pdf_extract import extract_pdf, text_quality
 from .sections import attach_reference_figures, build_sections
 
@@ -42,9 +43,17 @@ def _readable(text):
     return not any(re.search(r"[A-Za-z]", w) and re.search(r"\d", w) for w in text.split())
 
 
-def _pdf_title(pdf, pages, toc, filename):
+def _extract_in_process(content, settings, file_hash):
+    with pymupdf.open(stream=content, filetype="pdf") as pdf:
+        info = {"needs_pass": bool(pdf.needs_pass), "page_count": pdf.page_count, "is_repaired": bool(pdf.is_repaired),
+                "metadata": {k: v for k, v in (pdf.metadata or {}).items() if k == "title"}}
+        extraction = None if info["needs_pass"] or not info["page_count"] else extract_pdf(pdf, settings, file_hash)
+    return {"info": info, "extraction": extraction}
+
+
+def _pdf_title(metadata, pages, toc, filename):
     """PDF metadata title, first usable outline entry, largest text on page 1, then the file name."""
-    meta = ((pdf.metadata or {}).get("title") or "").strip() if pdf is not None else ""
+    meta = (metadata.get("title") or "").strip()
     if _readable(meta) and not re.match(r"^(untitled|microsoft word)", meta, re.I):
         return meta[:120]
     for _, title, _ in toc:
@@ -77,26 +86,29 @@ def parse_document(filename: str, content: bytes, settings, document_id: str) ->
             raise ServiceError(422, "The file is not a valid PDF.")
         key = assets.asset_key(content, settings)
         extraction = assets.load_extraction(settings, key)
-        pdf_title_source = None
         if extraction is not None:
             log.info("parse extraction=cache key=%s", key)
-        try:
-            with pymupdf.open(stream=content, filetype="pdf") as pdf:
-                if pdf.needs_pass or not pdf.page_count:
-                    raise ServiceError(422, "The PDF is encrypted, damaged beyond repair, or empty.")
-                repaired = bool(pdf.is_repaired)  # merged/exported PDFs often are: accept when pages and text can be read
-                if extraction is None:
-                    extraction = extract_pdf(pdf, settings, key.split("-")[0])
-                    if not extraction["timed_out"]:
-                        assets.store_extraction(settings, key, content, extraction)
-                pdf_title_source = pdf
-                data = bind_ids(extraction, document_id)
-                title = _pdf_title(pdf_title_source, data["pages"], data["toc"], filename)
-        except ServiceError:
-            raise
-        except Exception as exc:
-            log.warning("parse pdf_error=%s", type(exc).__name__)
-            raise ServiceError(422, "The PDF could not be parsed.") from None
+            info = extraction.get("pdf_info") or {"is_repaired": False, "metadata": {}}
+        else:
+            try:
+                if settings.extract_subprocess:
+                    result = run_extraction(content, settings, key.split("-")[0])
+                else:  # in-process (tests, or EXTRACT_SUBPROCESS=false)
+                    result = _extract_in_process(content, settings, key.split("-")[0])
+            except ServiceError:
+                raise
+            except Exception as exc:
+                log.warning("parse pdf_error=%s", type(exc).__name__)
+                raise ServiceError(422, "The PDF could not be parsed.") from None
+            info, extraction = result["info"], result["extraction"]
+            if info["needs_pass"] or not info["page_count"] or extraction is None:
+                raise ServiceError(422, "The PDF is encrypted, damaged beyond repair, or empty.")
+            extraction["pdf_info"] = info
+            if not extraction["timed_out"]:
+                assets.store_extraction(settings, key, content, extraction)
+        repaired = bool(info["is_repaired"])  # merged/exported PDFs often are: accept when pages and text can be read
+        data = bind_ids(extraction, document_id)
+        title = _pdf_title(info["metadata"], data["pages"], data["toc"], filename)
         if not any(p["text"].strip() for p in data["pages"]):
             tried = (extraction.get("ocr") or {}).get("provider")
             raise ServiceError(422, "OCR could not read any text from this scanned PDF." if tried else

@@ -13,7 +13,7 @@ from . import (AgentError, extract_knowledge, generate_chapter, personalize, pub
 from . import grounding
 from . import bible as bible_mod
 from . import context as context_mod
-from .story import revise_panels
+from .story import generate_chapter_rest, generate_opening, revise_panels
 from .schemas import Bible, Chapter, Knowledge, Review
 
 SAMPLES = Path(__file__).resolve().parent / 'samples'
@@ -281,6 +281,38 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             retrieve = await context_mod._indexed_retrieve(know)
             self.assertEqual(await retrieve('q', 'd1', 5), [])
         self.assertEqual(calls, [])  # not indexed: the index was never queried and nothing waited
+
+    async def test_staged_opening_and_rest(self):
+        opening_out = {k: copy.deepcopy(CHAPTER[k]) for k in ('title', 'characters')}
+        opening_out['panels'] = copy.deepcopy(CHAPTER['panels'][:4])
+        opening_out['strips'] = copy.deepcopy(CHAPTER['strips'][:1])
+        api = Fake({**opening_out, 'panels': opening_out['panels'][:3]}, opening_out)  # first answer has 3 panels
+        opening = await generate_opening(SAMPLE['knowledge'], 'manga', 'beginner', client=api, pages=PAGES)
+        self.assertIn('exactly 4 panels', api.calls[1]['input'])
+        self.assertIn('part 1 of 2', api.calls[0]['instructions'])
+        self.assertEqual([p['strip_id'] for p in opening['panels']], ['s1'] * 4)
+        rest_out = {'panels': copy.deepcopy(CHAPTER['panels'][4:]), 'strips': copy.deepcopy(CHAPTER['strips'][1:]),
+                    'story_summary': CHAPTER['story_summary'], 'arc': CHAPTER['arc'], 'quiz': CHAPTER['quiz']}
+        for p in rest_out['panels']:
+            p['id'] = 'p99'  # numbering is fixed by code
+        api = Fake(rest_out)
+        chapter = await generate_chapter_rest(SAMPLE['knowledge'], 'manga', 'beginner', opening, client=api, pages=PAGES)
+        self.assertEqual([p['id'] for p in chapter['panels']], [f'p{i}' for i in range(1, 9)])
+        self.assertEqual([s['panel_ids'] for s in chapter['strips']], [['p1', 'p2', 'p3', 'p4'], ['p5', 'p6', 'p7', 'p8']])
+        self.assertEqual(chapter['segments'], chapter['strips'])
+        self.assertEqual(json.loads(api.calls[0]['input'])['opening']['title'], opening['title'])
+        self.assertEqual(chapter['quiz']['id'], 'q1')
+        short = dict(rest_out, panels=rest_out['panels'][:3])
+        api = Fake(short, rest_out)
+        await generate_chapter_rest(SAMPLE['knowledge'], 'manga', 'beginner', opening, client=api, pages=PAGES)
+        self.assertIn('further strips', api.calls[1]['input'])
+
+    def test_strip_plan_allocates_concepts(self):
+        c = lambda n: [{'id': f'c{i}'} for i in range(n)]
+        self.assertEqual([x['concept_ids'] for x in grounding.strip_plan(c(1))], [['c0'], ['c0']])
+        self.assertEqual([x['concept_ids'] for x in grounding.strip_plan(c(3))], [['c0'], ['c1'], ['c2']])
+        self.assertEqual([x['concept_ids'] for x in grounding.strip_plan(c(6))], [['c0'], ['c1', 'c2'], ['c3'], ['c4', 'c5']])
+        self.assertEqual([x['concept_ids'] for x in grounding.strip_plan(c(2))], [['c0'], ['c1']])
 
     async def test_validation_accepts_grounded_sample(self):
         api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True, 'panel_checks': []})

@@ -63,3 +63,5 @@ assigns `strip_id`, `beat` and `arc_beat` (ki, sho, ten, ketsu) by position and 
 Each panel has at most 2 bubbles of about 15 words. Public panel limit is 16.
 
 Graceful validation: `revise_panels(concepts, draft, panel_ids, notes)` rewrites only the strips that contain the failing panels. The pipeline publishes after one correction round: `validation.status` is `warnings` if checks still fail, panels carry `issues`, and panels whose facts failed two rounds show only the source quote (`quote_only`, speaker "Textbook").
+
+Staged story: `generate_opening` (title, characters, strip s1; cache step `story_open`) then `generate_chapter_rest(..., opening)` (strips 2-N, `story_summary`, `arc`, quiz; step `story_rest`) return the same chapter as `generate_chapter`. The pipeline reports the opening panels as soon as the first call returns and falls back to the single call on failure.
