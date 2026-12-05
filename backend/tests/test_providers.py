@@ -335,3 +335,11 @@ def test_ocr_probe_llm_engine_needs_a_vision_model_and_skips_when_off(api, monke
     assert "OCR_MODEL" in api.post("/api/settings/test", json={"targets": ["ocr"]}).json()["results"]["ocr"]["detail"]
     api.put("/api/settings", json={"ocr": {"model": "vision-x"}})
     assert api.post("/api/settings/test", json={"targets": ["ocr"]}).json()["results"]["ocr"]["status"] == "ok"
+
+
+def test_empty_variables_are_removed_so_module_defaults_apply(monkeypatch):
+    monkeypatch.setenv("OCR_MAX_PAGES", "")  # docker compose passes unset variables as empty strings
+    monkeypatch.setenv("LLM_API_KEY", "")
+    apply_environment({})
+    assert "OCR_MAX_PAGES" not in os.environ and "LLM_API_KEY" not in os.environ
+    assert Settings.from_env().ocr_max_pages == 20

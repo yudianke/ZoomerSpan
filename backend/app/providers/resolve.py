@@ -106,6 +106,8 @@ def apply_environment(file_data: dict | None = None, environ: MutableMapping | N
     wanted[APP_MODE_ENV] = resolved.app_mode
     wanted.update(resolved.derived)
     for name in {*wanted, *IMAGE_ENDPOINT}:
+        if target.get(name) == "":
+            target.pop(name, None)  # empty means unset (docker compose passes unset variables as ""): let defaults apply
         item = wanted.get(name)
         if item is not None and item.source == "env":
             continue
