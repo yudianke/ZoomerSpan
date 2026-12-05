@@ -147,7 +147,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
         w, h = page.get("width"), page.get("height")
         frac = (lambda b: [round(b[0] / w, 4), round(b[1] / h, 4), round(b[2] / w, 4), round(b[3] / h, 4)]) if w and h else (lambda b: b)
         return PageOut(
-            page=number, width=w, height=h,
+            page=number, width=w, height=h, text_quality=page.get("text_quality"),
             image_url=f"/api/documents/{document_id}/pages/{number}/image" if document["asset_key"] else None,
             blocks=[BlockOut(type=b["type"], text=b["text"], bbox=frac(b["bbox"]), level=b.get("level"), figure_id=b.get("figure_id"))
                     for b in page["blocks"]],
@@ -213,7 +213,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return SectionGenerateResponse(status=job["status"], job_id=job_id)
 
     @app.get("/api/documents/{document_id}/sections/{section_id}/generate", response_model=Chapter)
-    async def get_generated_section(document_id: UUID, section_id: str, genre: str = "fantasy", difficulty: str = "beginner"):
+    async def get_generated_section(document_id: UUID, section_id: str, genre: str | None = None, difficulty: str | None = None):
         document = await run_in_threadpool(database.document, str(document_id))
         cached = await run_in_threadpool(library.cached, str(document_id), section_id, genre, difficulty)
         if cached is None:

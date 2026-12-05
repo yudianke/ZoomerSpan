@@ -161,12 +161,17 @@ class Database:
                 ChapterRecord.section_id.is_not(None)).order_by(ChapterRecord.created_at)).all()
         return {section: chapter for section, chapter in rows}
 
-    def cached_chapter(self, document_id: str, section_id: str, genre: str, difficulty: str) -> dict | None:
+    def cached_chapter(self, document_id: str, section_id: str, genre: str | None = None,
+                       difficulty: str | None = None) -> dict | None:
+        """Newest chapter generated for the section; genre/difficulty narrow it when given."""
+        query = select(ChapterRecord).where(ChapterRecord.document_id == document_id, ChapterRecord.section_id == section_id,
+                                            ChapterRecord.origin == "generate")
+        if genre:
+            query = query.where(ChapterRecord.genre == genre)
+        if difficulty:
+            query = query.where(ChapterRecord.difficulty == difficulty)
         with self.sessions() as session:
-            row = session.scalars(select(ChapterRecord).where(
-                ChapterRecord.document_id == document_id, ChapterRecord.section_id == section_id,
-                ChapterRecord.genre == genre, ChapterRecord.difficulty == difficulty,
-                ChapterRecord.origin == "generate").order_by(ChapterRecord.created_at.desc())).first()
+            row = session.scalars(query.order_by(ChapterRecord.created_at.desc())).first()
             return snapshot(row) if row else None
 
     def add_chapter(self, record: dict) -> dict:
