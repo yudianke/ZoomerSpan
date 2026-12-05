@@ -32,6 +32,10 @@ Run the whole product on your own machine. Every AI dependency (text, search emb
 
 With no configuration the stack starts in **demo mode**: no models, no keys, the fixed sample story and placeholder art. Data lives in the `zs-data` volume (SQLite, caches, `settings.json`) and `zs-media` (images); `docker compose down -v` deletes them. Ports bind to `127.0.0.1` only (`BIND_ADDRESS`). Without Docker, data is in `backend/data/` and `backend/media/`. In development the API accepts a frontend on any `localhost` port; with `ENV=production` only `CORS_ORIGINS` is allowed.
 
+### Same-origin deployment (behind a reverse proxy)
+
+To serve the web app and the API from one origin, put a proxy in front that sends `/api` and `/media` to the backend (port 8000) and everything else to the frontend (port 3000), then build the frontend with an empty `NEXT_PUBLIC_API_URL=` (docker: `PUBLIC_API_URL=` is not enough on its own because compose falls back to the localhost default, so set `build.args.NEXT_PUBLIC_API_URL` to an empty string). All requests then use relative paths and media URLs resolve against `window.location.origin`. `CORS_ORIGINS` is not needed for a single origin.
+
 ### Presets
 
 Pick one on the Settings page or with `PROVIDER_PRESET`. Any single item can be overridden afterwards (base URL, model, key).
