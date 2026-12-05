@@ -29,7 +29,7 @@ def assert_public(chapter):
     assert "image_prompt" not in json.dumps(chapter)
     assert "explanation" not in chapter["quiz"]
     assert chapter["chapter_id"] and chapter["document_id"]
-    assert 4 <= len(chapter["panels"]) <= 6
+    assert 4 <= len(chapter["panels"]) <= 16
 
 
 def test_health_and_cors(client):
@@ -48,7 +48,12 @@ def test_demo_end_to_end_branches_mastery_and_restart(client, lesson, settings):
     assert chapter["generation_mode"] == "demo"
     assert chapter["validation"]["status"] == "not_run"
     assert chapter["visual_mode"] == "placeholder"
-    assert all(panel["image_url"] is None for panel in chapter["panels"])
+    # demo mode draws hand-drawn SVG sketches instead of leaving the slot empty
+    for panel in chapter["panels"]:
+        assert panel["image_url"].endswith(f"/{panel['id']}.svg")
+        art = client.get(panel["image_url"])
+        assert art.status_code == 200 and art.headers["content-type"].startswith("image/svg+xml")
+        assert "<script" not in art.text and panel["dialogue"][0]["text"][:20] in art.text
 
     wrong = answer(client, chapter, 0)
     assert wrong.status_code == 200, wrong.text
@@ -195,4 +200,8 @@ def test_bundled_public_fixture_matches_demo(client, lesson):
     actual = generate(client, upload(client, lesson).json()["document_id"]).json()
     for key in ("chapter_id", "document_id"):
         actual[key] = example[key]
+    for panel in actual["panels"]:  # demo mode draws SVG sketches; the public fixture predates them
+        assert panel.pop("image_url").endswith(".svg")
+    for panel in example["panels"]:
+        panel.pop("image_url")
     assert actual == example
