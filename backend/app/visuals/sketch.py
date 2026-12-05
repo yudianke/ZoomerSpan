@@ -974,7 +974,7 @@ def _cast_style(cast, style):
 
 def _beat(p, pid, index):
     """Four-cell strip beat (ki/sho/ten/ketsu): from the panel, else from its position, else from a `p<N>` id."""
-    beat = str(p.get('beat') or '').strip().lower()
+    beat = str(p.get('beat') or p.get('arc_beat') or '').strip().lower()
     if beat in BEATS:
         return beat
     if isinstance(index, int) and index >= 0:
