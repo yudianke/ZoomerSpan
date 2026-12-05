@@ -1,0 +1,106 @@
+{
+  "chapter_id": "22222222-2222-4222-8222-222222222222",
+  "document_id": "11111111-1111-4111-8111-111111111111",
+  "title": "The Last Light",
+  "concepts": [
+    {
+      "id": "concept_1",
+      "name": "Energy and power",
+      "explanation": "For constant power and no losses, energy equals power multiplied by time: E = P x t.",
+      "source_page": 1,
+      "source_excerpt": "For constant power and no losses, energy equals power multiplied by time: E = P x t."
+    }
+  ],
+  "characters": [
+    {
+      "id": "nova",
+      "name": "Nova",
+      "description": "Short dark hair, green jacket, silver compass."
+    },
+    {
+      "id": "pip",
+      "name": "Pip",
+      "description": "Curly orange hair, blue cloak, round glasses."
+    }
+  ],
+  "panels": [
+    {
+      "id": "p1",
+      "scene": "Nova and Pip reach an unlit lantern bridge at sunset.",
+      "dialogue": [
+        {
+          "speaker": "Nova",
+          "text": "We need energy to light the bridge. Our solar crystal can help!"
+        }
+      ],
+      "image_url": null,
+      "alt_text": "Nova and Pip reach an unlit lantern bridge at sunset.",
+      "concept_ids": [
+        "concept_1"
+      ]
+    },
+    {
+      "id": "p2",
+      "scene": "Pip reads a 200 W label on a rooftop solar crystal.",
+      "dialogue": [
+        {
+          "speaker": "Pip",
+          "text": "Power tells us how quickly energy is transferred. This crystal delivers constant power of 200 W."
+        }
+      ],
+      "image_url": null,
+      "alt_text": "Pip reads a 200 W label on a rooftop solar crystal.",
+      "concept_ids": [
+        "concept_1"
+      ]
+    },
+    {
+      "id": "p3",
+      "scene": "Nova draws four hour tokens on a map.",
+      "dialogue": [
+        {
+          "speaker": "Nova",
+          "text": "Assuming no losses, energy equals power multiplied by time: E = P x t."
+        }
+      ],
+      "image_url": null,
+      "alt_text": "Nova draws four hour tokens on a map.",
+      "concept_ids": [
+        "concept_1"
+      ]
+    },
+    {
+      "id": "p4",
+      "scene": "Four glowing tokens lead toward the bridge.",
+      "dialogue": [
+        {
+          "speaker": "Pip",
+          "text": "Multiply watts by hours to get watt-hours. Can you calculate our total for four hours?"
+        }
+      ],
+      "image_url": null,
+      "alt_text": "Four glowing tokens lead toward the bridge.",
+      "concept_ids": [
+        "concept_1"
+      ]
+    }
+  ],
+  "quiz": {
+    "id": "q1",
+    "concept_id": "concept_1",
+    "question": "Assuming constant power and no losses, 200 W for 4 hours produces how much energy?",
+    "options": [
+      "50 Wh",
+      "800 Wh",
+      "200 Wh"
+    ]
+  },
+  "validation": {
+    "status": "not_run",
+    "notes": [
+      "Demo fixture; live academic validation was not run."
+    ]
+  },
+  "generation_mode": "demo",
+  "visual_mode": "placeholder"
+}

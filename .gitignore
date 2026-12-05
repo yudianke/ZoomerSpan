@@ -9,3 +9,11 @@ __pycache__/
 backend/media/
 backend/visual_raw/
 .venv/
+*.py[cod]
+.pytest_cache/
+venv/
+*.db
+*.db-*
+*.sqlite*
+backend/data/
+backend/uploads/

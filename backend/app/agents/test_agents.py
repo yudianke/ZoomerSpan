@@ -49,11 +49,11 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(set(node['required']), set(node['properties']))
 
     async def test_extract_drops_invented_excerpts_and_caches(self):
-        data = copy.deepcopy(SAMPLE['knowledge'])
+        data = {'concepts': copy.deepcopy(SAMPLE['knowledge'])}
         data['concepts'].append(dict(data['concepts'][0], name='Fake', source_excerpt='not on page'))
         api = Fake(data)
         first = await extract_knowledge(PAGES, client=api)
-        self.assertEqual([c['id'] for c in first['concepts']], ['food_chains'])
+        self.assertEqual([c['id'] for c in first], ['food_chains'])
         self.assertEqual(await extract_knowledge(PAGES), first)  # cached, no key needed
         self.assertEqual(len(api.calls), 1)
         self.assertTrue(list(Path(self.tmp.name).glob('extract-*.raw.json')))
@@ -78,6 +78,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         api = Fake({'issues': [], 'covered_concept_ids': [], 'answer_correct': False})
         report = await validate_chapter(PAGES, SAMPLE['knowledge'], SAMPLE['chapter'], client=api)
         self.assertFalse(report['passed'])
+        self.assertEqual(report['status'], 'failed')
         self.assertEqual(report['uncovered_concept_ids'], ['food_chains'])
         self.assertEqual(len(report['correction_instructions']), 2)
 
