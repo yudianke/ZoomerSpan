@@ -141,10 +141,10 @@ Key rules in this flow:
 | Progress and gamification | Mode, unlocking, XP, levels, streaks with freezes, mastery, badges, module results | `backend/app/progress/` | `zs-progress` | Shipped |
 | Quiz | Five question types, adaptive difficulty, fresh variants on retry, inline practice, server grading, short-answer grader (keyword or LLM) | `backend/app/quiz/`, `frontend/src/components/quiz/` | `zs-quiz` | Shipped |
 | Spaced review | FSRS-6 scheduler, daily queue, stats; feeds mastery, XP and streak | `backend/app/review/`, `frontend/src/components/review/` | `zs-review` | Shipped |
-| Accounts | Optional email and password (`AUTH_ENABLED`), session cookie, merge of anonymous data at login | `backend/app/auth/` | no named worker | Shipped backend; no login UI yet |
+| Accounts | Optional email and password (`AUTH_ENABLED`), session cookie, merge of anonymous data at login; `/login` and `/signup` pages | `backend/app/auth/`, `frontend/src/components/auth/` | `zs-auth` | Shipped |
 | Reading accessibility | Text mode, reading settings, fonts, read-aloud | `frontend/src/components/a11y/` | no named worker | Shipped |
 | Reader app | Bookshelf, series page, comic reader, quiz UI, original reader | `frontend/src/components/{library,work,comic,doc,reader}/`, `frontend/src/app/{(site),doc}` | `zs-reader` | Shipped |
-| Progress UI kit | `ModeSelector`, `SectionStatusBadge`, `XpToast`, `LevelUp`, `UnlockAnimation`, `ModuleResult`, `StreakBadge`, `ContinueLearning`, `RewardLayer` | `frontend/src/components/progress/` (preview `/dev/progress`) | `zs-rs-gamify` | Built; not mounted in the series page or reader yet |
+| Progress UI kit | `ModeSelector`, `SectionStatusBadge`, `XpToast`, `LevelUp`, `UnlockAnimation`, `ModuleResult`, `StreakBadge`, `ContinueLearning`, `RewardLayer` | `frontend/src/components/progress/` (preview `/dev/progress`) | `zs-rs-gamify` | `RewardLayer` and `ModuleResult` mounted in the comic reader; the rest not yet in the series page |
 | Page reader | Page image with text layer, zoom, thumbnails, search, figure hotspots, `CitationPeek` | `frontend/src/components/page-reader/` | `zs-page-reader` | Shipped |
 | LLM gateway and local providers | OpenAI-compatible base URL, key, model and API style (`LLM_*`) for text; `EMBEDDING_*` for embeddings; DeepSeek through the team gateway in the test stage | `backend/app/agents/llm.py`, `knowledge/embeddings.py` | `zs-llmgw`, `zs-local` | Shipped (environment variables). Settings API and test-connection: Planned |
 | Settings page | Provider selection, connection test | `frontend/` (not yet created) | none yet | Planned |
@@ -217,8 +217,9 @@ Next.js 16 App Router, React 19, Tailwind 4, Source Sans 3. Pages:
 | `/search`, `/wiki/[conceptId]`, `/graph/[documentId]` | Search, wiki, concept map | Shipped |
 | `/review` | Spaced-review session (flip cards, four self-grades, end settlement) and a Header link with a due-count dot | Shipped |
 | `/dev/page-reader`, `/dev/audio`, `/dev/progress` | Component playgrounds (PageReader, MiniPlayer, progress UI kit) | Shipped (dev only) |
-| Mode chooser, Module clear and reward layer mounted in the real flow | The components exist in `components/progress/`; see [mockups](design/index.html) | In progress |
-| Login and account pages, Settings (providers) | See [mockups](design/index.html) for Settings | Planned |
+| `/login`, `/signup` | Optional accounts | Shipped |
+| First-run mode chooser on the series page | `ModeSelector` exists in `components/progress/`; see [mockups](design/index.html) | In progress |
+| Settings (providers) | See [mockups](design/index.html) | Planned |
 
 The document API client (`lib/docs-api.ts`) probes `GET /api/documents` once. If the backend lacks it, it switches to an in-browser mock (the "Demo data" badge). Force with `NEXT_PUBLIC_MOCK_BACKEND=on|off`. Knowledge calls fall back to sample data with `NEXT_PUBLIC_KNOWLEDGE_MOCK=1|0`.
 
@@ -228,15 +229,14 @@ Mismatches found while writing these documents, grouped by owning module so they
 
 | Module | Gap |
 |---|---|
-| Repository (`main`) | `backend/app/config.py` contains unresolved merge-conflict markers on `main` (two places), so the backend cannot be imported. CI's conflict-marker scan will flag it |
 | Progress API | The Challenge mode value is `mandatory` in the API and in the frontend `LearnMode`; the product name is Challenge. Decide on a rename or accept an alias |
 | Progress API and Library | Lessons have no learning goals or estimated minutes (the series page mockup shows both); no leaderboard endpoint |
 | Library | `GET /api/documents` does not return cover images, progress or last-opened time, which the bookshelf mockup needs |
-| Progress UI | `components/progress/` (`ModeSelector`, `XpToast`, `RewardLayer`, `ModuleResult`, `SectionStatusBadge`) is only mounted in `/dev/progress`; `WorkPage` still uses its own `ProgressBar` and the comic reader does not show the XP toast or the Module clear screen |
+| Progress UI | The series page (`WorkPage`) still uses its own `ProgressBar` and mode toggle; `ModeSelector`, `SectionStatusBadge` and `ContinueLearning` from `components/progress/` are only mounted in `/dev/progress`. `RewardLayer` and `ModuleResult` are mounted in the comic reader |
 | Quiz and progress | `InlineCheck` grades with `POST /api/quiz/grade` (`practice: true`) but nothing posts `quiz_kind: "practice"` to the progress API, so `practice_attempts` stays 0. `QUIZ_PASS_THRESHOLD` (0.7) and `pass_score` (70) are two settings for one rule, kept in sync only by the default |
 | Quiz | The legacy `POST /api/answer` and the new `/api/quiz/*` coexist with separate mastery stores (`attempts` vs `quiz_attempts`) |
 | Providers | No settings endpoint, profile selector or connection test; the Settings page does not exist. Text agents read `LLM_*` then `OPENAI_*`, embeddings read `EMBEDDING_*`, images read `IMAGE_PROVIDER` and `COMFYUI_URL`; image generation does not fall back to the gateway key |
-| Accounts | `/api/auth/*` exists but the frontend has no login or sign-up UI; the quiz API takes a free-form `user_id` (default `demo`) instead of the resolved learner |
+| Accounts | The quiz API takes a free-form `user_id` (default `demo`) instead of the learner resolved from the session or `X-Learner-Id` |
 | Audio | Narration from self-hosted audio files has no storage or endpoint yet; read-aloud uses the browser speech engine |
 | Jobs | `POST /api/jobs/generate` (whole document, legacy) and the section endpoint (`generate_section` job) are two entry points to the same work |
 | Naming | Docs and code mix `section`, `lesson` and `chapter`; in the product a Lesson is a section and its generated comic is a Chapter. The public schema keeps `chapter_id` |
