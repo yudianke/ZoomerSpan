@@ -1,4 +1,5 @@
 """Paths are anchored to backend/, never the process working directory."""
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +25,7 @@ class Settings:
     visual_timeout_seconds: float = 120
     agent_cache_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/agent_cache")
     agent_cache_enabled: bool = True
-    agent_cache_namespace: str = "v4-arc"
+    agent_cache_namespace: str = "v5-story-en"
     # Document ingestion. A whole textbook (hundreds of pages) must be extractable; generation is per section.
     max_upload_bytes: int = 50 * 1024 * 1024
     max_pdf_pages: int = 600
@@ -59,6 +60,10 @@ class Settings:
             raise ValueError("APP_MODE must be demo or live")
         if min(self.generation_timeout_seconds, self.visual_timeout_seconds) <= 0:
             raise ValueError("Generation timeouts must be positive")
+        if "*" in self.cors_origins:
+            if self.app_mode == "live" or self.auth_enabled:  # credentials=True + '*' would reflect any origin
+                raise ValueError("CORS_ORIGINS must list explicit origins, not '*', when APP_MODE=live or AUTH_ENABLED=true")
+            logging.getLogger(__name__).warning("CORS_ORIGINS contains '*': any website can call this API from a browser")
         self.ocr_provider = (self.ocr_provider or "off").strip().lower()
         if min(self.ocr_max_pages, self.ocr_dpi, self.ocr_timeout_seconds, self.ocr_workers) <= 0 or not 0 <= self.ocr_min_text_quality <= 1:
             raise ValueError("OCR limits must be positive and OCR_MIN_TEXT_QUALITY within 0-1")
@@ -98,7 +103,7 @@ class Settings:
             visual_timeout_seconds=float(os.getenv("VISUAL_TIMEOUT_SECONDS", "120")),
             agent_cache_dir=Path(os.getenv("AGENT_CACHE_DIR", "data/agent_cache")),
             agent_cache_enabled=os.getenv("AGENT_CACHE_ENABLED", "true").lower() == "true",
-            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v4-arc"),
+            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v5-story-en"),
             max_upload_bytes=int(float(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024),
             max_pdf_pages=int(os.getenv("MAX_PDF_PAGES", "600")),
             extract_timeout_seconds=float(os.getenv("EXTRACT_TIMEOUT_SECONDS", "90")),

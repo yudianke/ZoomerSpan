@@ -178,3 +178,36 @@ def test_section_filter_and_embedder_config(app_kg, monkeypatch):
     monkeypatch.setenv("EMBEDDING_MODEL", "nomic-embed-text")
     e = get_embedder()
     assert isinstance(e, OpenAIEmbedder) and e.name == "nomic-embed-text@localhost:11434" and e.base_url.endswith("/v1")
+
+
+def test_large_document_indexing_does_not_block_requests(tmp_path):
+    """Regression: a huge upload froze the whole server because indexing ran on the event loop."""
+    import asyncio
+    import time
+
+    import httpx
+
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'big.db'}", media_dir=tmp_path / "media",
+                        agent_cache_dir=tmp_path / "cache", agent_cache_enabled=False)
+    app = create_app(settings)
+    app.state.database.initialize()
+    sentence = "Photosynthesis is the process by which plants make food from light. Chlorophyll is a pigment in leaves. "
+    doc = add_doc(app, pages=[{"page": 1, "text": sentence * 20000}])  # ~2 MB, far over the index limits
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+            indexing = asyncio.create_task(client.post(f"/api/knowledge/index/{doc}", params={"force": "true"}))
+            worst, polls = 0.0, 0
+            while not indexing.done():
+                t = time.perf_counter()
+                assert (await client.get("/api/health")).status_code == 200
+                worst = max(worst, time.perf_counter() - t)
+                polls += 1
+                await asyncio.sleep(0.02)
+            result = (await indexing).json()
+            return worst, polls, result
+
+    worst, polls, result = asyncio.run(scenario())
+    assert result["status"] == "indexed" and result["chunks"] <= 1500  # truncated, not unbounded
+    assert polls >= 1 and worst < 1.0, f"health took {worst:.2f}s while indexing"

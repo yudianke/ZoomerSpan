@@ -13,7 +13,7 @@ from sqlalchemy import text as sql
 from . import search as search_mod
 from .chunking import chunks_from_pages
 from .embeddings import get_embedder
-from .extract import heuristic_extract, llm_extract, slugify, squash
+from .extract import build_matcher, heuristic_extract, llm_extract, slugify, squash
 from .store import connect, delete_document, ensure_schema, pack
 from .types import Chunk
 
@@ -60,7 +60,7 @@ class Knowledge:
     # ----- input adapter
     def _pages_source(self, document_id):
         doc = self.database.document(document_id, with_pages=True)  # pages live in document_pages
-        return chunks_from_pages(document_id, doc["pages"])
+        return chunks_from_pages(document_id, doc["pages"], doc.get("sections"))
 
     def all_document_ids(self):
         with connect(self.engine) as conn:
@@ -118,7 +118,7 @@ class Knowledge:
                 conn.execute("INSERT INTO kg_chunks VALUES (?,?,?,?,?,?,?)",
                              (cid, document_id, c.section_id, c.page, i, c.text, sha(c.text)))
                 conn.execute("INSERT INTO kg_chunks_fts(text, chunk_id, document_id) VALUES (?,?,?)", (c.text, cid, document_id))
-            ids, texts_to_embed = {}, {}
+            ids, texts_to_embed, kept = {}, {}, []
             for rank, c in enumerate(extracted["concepts"]):
                 slug = slugify(c["name"])
                 if slug in ids:
@@ -126,22 +126,22 @@ class Knowledge:
                 cid = concept_id(document_id, slug)
                 ids[slug] = cid
                 ids[c["name"].casefold()] = cid
-                body = f'{c["name"]}: {c["definition"]}'
+                kept.append((cid, c))
+                body = f'{c["name"]}: {c["definition"]}'.strip(": ")
                 conn.execute("INSERT INTO kg_concepts VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                              (cid, document_id, slug, c["name"], json.dumps(c["aliases"]), c["definition"], c["page"],
                               c["section_id"], source, float(len(extracted["concepts"]) - rank), sha(body)))
                 conn.execute("INSERT INTO kg_concepts_fts(name, aliases, definition, concept_id, document_id) VALUES (?,?,?,?,?)",
                              (c["name"], " ".join(c["aliases"]), c["definition"], cid, document_id))
                 texts_to_embed[sha(body)] = body
-                forms = [c["name"], *c["aliases"]]
-                rx = re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(f) for f in forms if f.strip()) + r")s?(?![A-Za-z0-9])", re.I)
-                for chunk_id, chunk in rows:
-                    m = rx.search(chunk.text)
-                    if m:
-                        a = max(0, m.start() - 80)
-                        b = min(len(chunk.text), m.end() + 120)
-                        conn.execute("INSERT INTO kg_mentions VALUES (?,?,?,?,?,?)",
-                                     (cid, chunk_id, document_id, chunk.page, chunk.section_id, chunk.text[a:b]))
+            find = build_matcher([c for _, c in kept])
+            for n, (chunk_id, chunk) in enumerate(rows):
+                if n % 200 == 0:
+                    time.sleep(0.001)  # let the event loop and request threads run
+                for start, end, i in find(chunk.text):
+                    a, b = max(0, start - 80), min(len(chunk.text), end + 120)
+                    conn.execute("INSERT INTO kg_mentions VALUES (?,?,?,?,?,?)",
+                                 (kept[i][0], chunk_id, document_id, chunk.page, chunk.section_id, chunk.text[a:b]))
             n_rel = 0
             for r in extracted["relations"]:
                 s, t = ids.get(slugify(r["source"])), ids.get(slugify(r["target"]))
