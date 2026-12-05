@@ -100,7 +100,14 @@ class Library:
                  sum(len(p["text"]) for p in pages))
         try:
             extra = {"progress": progress} if progress else {}
-            record = await self.pipeline.generate({"id": document_id, "pages": pages, "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, language=language, **extra)
+            earlier = []
+            if section_id and document.get("sections"):
+                ids = [s["id"] for s in document["sections"]]
+                if section_id in ids:  # the story so far, for cross-section continuity
+                    earlier = await run_in_threadpool(self.database.section_summaries, document_id, ids[:ids.index(section_id)])
+            log.info("library document=%s section=%s earlier_story=%d", document_id, section_id, len(earlier))
+            record = await self.pipeline.generate({"id": document_id, "pages": pages, "earlier_story": earlier,
+                                                  "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, language=language, **extra)
             self.link(record, entry, records, figures)
             record["section_id"], record["origin"], record["language"] = section_id, origin, lang_key
             chapter = public_chapter(record, figures)

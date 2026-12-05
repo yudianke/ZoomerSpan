@@ -1,0 +1,265 @@
+# Advisory CI: it reports whether main is healthy but never blocks anything.
+# - No branch protection / required checks exist; nobody has to wait for this workflow to push or merge.
+# - The e2e and docker jobs have `continue-on-error: true`, so their failures show as warnings, not a red run.
+# - It needs no secrets: the backend runs with APP_MODE=demo and fake clients.
+# Pushes to main always run every job; other branches only run the parts whose files changed.
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer run on the same ref replaces an older one, except on main where every merge keeps its own result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+      docker: ${{ steps.filter.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+            e2e:
+              - 'backend/**'
+              - 'frontend/**'
+              - 'e2e/**'
+              - '.github/workflows/ci.yml'
+            docker:
+              - 'backend/**'
+              - 'frontend/**'
+              - '**/Dockerfile*'
+              - '**/docker-compose*.y*ml'
+              - '**/compose*.y*ml'
+              - '.github/workflows/ci.yml'
+
+  # Fast sanity check, always runs: leftover merge-conflict markers and Python files that do not compile.
+  lint-repo:
+    name: Repo sanity (conflict markers, compile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan for merge-conflict markers
+        run: |
+          if hits=$(git grep -nIE '^(<<<<<<<|=======$|>>>>>>>)' -- . ':!pnpm-lock.yaml' ':!*/pnpm-lock.yaml'); then
+            echo "$hits" | while IFS=: read -r file line _; do
+              echo "::error file=$file,line=$line,title=Merge conflict marker::Resolve the conflict and remove the marker."
+            done
+            {
+              echo "### Merge-conflict markers found"
+              echo '```'
+              echo "$hits"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "No conflict markers."
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile all backend Python files
+        run: python -m compileall -q backend/app
+
+  backend:
+    name: Backend tests
+    needs: changes
+    if: github.ref == 'refs/heads/main' || needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_MODE: demo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
+      - name: Install dependencies
+        run: |
+          uv venv backend/.venv
+          uv pip install -p backend/.venv/bin/python -r backend/requirements.txt
+      # `pytest backend` finds every test file under backend/, including the unittest classes in
+      # backend/app/agents and backend/app/visuals, so new tests need no workflow change.
+      - name: Run backend, agents and visuals tests
+        run: backend/.venv/bin/python -m pytest backend -q -ra
+      - name: Explain failure
+        if: failure()
+        run: |
+          echo "::error title=Backend tests failed::Reproduce with: uv pip install -r backend/requirements.txt && APP_MODE=demo python -m pytest backend -q. The failing tests are listed above; the owner of the changed module under backend/app/ should fix them."
+          {
+            echo "### Backend tests failed"
+            echo "Reproduce locally: \`APP_MODE=demo python -m pytest backend -q -ra\`"
+            echo "The short test summary in the log above names every failing test."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  frontend:
+    name: Frontend lint and build
+    needs: changes
+    if: github.ref == 'refs/heads/main' || needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: actions/cache@v4
+        with:
+          path: frontend/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}-${{ hashFiles('frontend/src/**') }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      # `next build` is the only type check, so it runs even when lint failed.
+      - name: Build
+        if: success() || failure()
+        run: pnpm build
+      - name: Explain failure
+        if: failure()
+        run: |
+          echo "::error title=Frontend failed::Reproduce with: cd frontend && pnpm install && pnpm lint && pnpm build. The failing step and file are in the log above."
+          {
+            echo "### Frontend lint/build failed"
+            echo "Reproduce locally: \`cd frontend && pnpm lint && pnpm build\`"
+            echo "The Lint or Build step above shows the file and error."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  e2e:
+    name: E2E smoke (advisory)
+    needs: changes
+    if: github.ref == 'refs/heads/main' || needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Never turns the run red: a failure is reported by the warning annotation and the uploaded report.
+    continue-on-error: true
+    env:
+      APP_MODE: demo
+      E2E_PYTHON: ${{ github.workspace }}/backend/.venv/bin/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
+      - run: |
+          uv venv backend/.venv
+          uv pip install -p backend/.venv/bin/python -r backend/requirements.txt
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: |
+            frontend/pnpm-lock.yaml
+            e2e/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - run: pnpm install --frozen-lockfile
+        working-directory: e2e
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/pnpm-lock.yaml') }}
+      - name: Install Chromium
+        working-directory: e2e
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            pnpm exec playwright install-deps chromium
+          else
+            pnpm exec playwright install --with-deps chromium
+          fi
+      # Playwright starts the backend (demo mode) and builds + starts the frontend itself; see e2e/playwright.config.ts.
+      - name: Run Playwright smoke test
+        working-directory: e2e
+        run: pnpm test
+      - name: Upload screenshots, traces and report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure
+          path: |
+            e2e/test-results/
+            e2e/playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Explain failure
+        if: failure()
+        run: |
+          echo "::warning title=E2E smoke test failed (advisory, does not block)::Download the e2e-failure artifact for screenshots and traces (npx playwright show-trace <trace.zip>). Reproduce with: cd e2e && pnpm install && pnpm test"
+          {
+            echo "### E2E smoke test failed (advisory)"
+            echo "Main path: home, upload sample lesson, generate, read comic, answer quiz."
+            echo "Open the \`e2e-failure\` artifact for the screenshot and trace of the failing step."
+            echo "Reproduce locally: \`cd e2e && pnpm install && pnpm exec playwright install chromium && pnpm test\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Builds images only (never pushes). Does nothing until the repo has a compose file or Dockerfile.
+  docker:
+    name: Docker build (advisory)
+    needs: changes
+    if: github.ref == 'refs/heads/main' || needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find Docker files
+        id: find
+        run: |
+          compose=$(find . -maxdepth 2 \( -name 'docker-compose*.y*ml' -o -name 'compose*.y*ml' \) -not -path '*/node_modules/*' | sort | head -n1)
+          dockerfiles=$(find . -maxdepth 3 -name 'Dockerfile*' -not -path '*/node_modules/*' | sort | tr '\n' ' ')
+          echo "compose=$compose" >> "$GITHUB_OUTPUT"
+          echo "dockerfiles=$dockerfiles" >> "$GITHUB_OUTPUT"
+          echo "compose file: '${compose}', Dockerfiles: '${dockerfiles}'"
+          if [ -z "$compose" ] && [ -z "$dockerfiles" ]; then
+            echo "No Dockerfile or compose file yet, nothing to build." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Build with compose
+        if: steps.find.outputs.compose != ''
+        run: docker compose -f "${{ steps.find.outputs.compose }}" build
+      - name: Build each Dockerfile
+        if: steps.find.outputs.compose == '' && steps.find.outputs.dockerfiles != ''
+        run: |
+          for f in ${{ steps.find.outputs.dockerfiles }}; do
+            echo "::group::docker build $f"
+            docker build -f "$f" "$(dirname "$f")"
+            echo "::endgroup::"
+          done
