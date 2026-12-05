@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
-  KNOWN_DOCUMENTS, USE_MOCK, pageHref, safeSnippet, searchKnowledge, sectionHref,
+  KNOWN_DOCUMENTS, isSampleData, pageHref, safeSnippet, searchKnowledge, sectionHref,
   type SearchResult, type SearchType,
 } from "@/lib/api/knowledge";
 import Highlight from "./Highlight";
@@ -95,7 +95,7 @@ export default function SearchView() {
             ))}
           </select>
           {busy && query && <span className="text-muted" role="status">Searching...</span>}
-          {USE_MOCK && <span className="ml-auto rounded-full bg-soft px-2.5 py-1 text-xs text-muted">Sample data</span>}
+          {isSampleData() && <span className="ml-auto rounded-full bg-soft px-2.5 py-1 text-xs text-muted">Sample data</span>}
         </div>
       </div>
 
