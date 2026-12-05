@@ -9,6 +9,8 @@ export type Panel = {
   image_url: string | null;
   alt_text: string;
   concept_ids: string[];
+  /** Citation into the original document (zs-story); absent on older chapters. */
+  source?: { page: number; section_id?: string; quote?: string } | null;
 };
 export type Quiz = { id: string; concept_id: string; question: string; options: string[] };
 export type Chapter = {
@@ -25,3 +27,41 @@ export type Chapter = {
 };
 export type Mastery = Record<string, 0 | 1>;
 export type AnswerResponse = { correct: boolean; feedback: string; mastery: Mastery; next_chapter: Chapter };
+
+// ---- Document library (contract: GET/POST /api/documents...) ----
+export type SectionStatus = "none" | "generating" | "ready" | "error";
+export type Section = {
+  id: string;
+  title: string;
+  level: number;
+  page_start: number;
+  page_end: number;
+  word_count: number;
+  figure_ids: string[];
+  status?: SectionStatus;
+  error?: string | null;
+};
+export type DocSummary = { id: string; title: string; page_count: number; created_at: string; section_count: number };
+export type DocumentDetail = {
+  id: string;
+  title: string;
+  page_count: number;
+  status?: string;
+  created_at?: string;
+  sections: Section[];
+};
+export type Bbox = [number, number, number, number];
+export type PageBlock = { type: "heading" | "paragraph" | "caption"; text: string; bbox?: Bbox };
+export type PageFigure = { id: string; bbox?: Bbox; caption?: string; url?: string };
+export type PageReference = { text: string; target_figure_id: string };
+export type PageData = { page: number; blocks: PageBlock[]; figures: PageFigure[]; references: PageReference[] };
+
+/** Chapter generated for one section: the existing Chapter plus optional source links. */
+export type SectionChapter = Chapter & {
+  section_id?: string;
+  source_pages?: number[];
+  figure_ids?: string[];
+};
+export type GeneratePrefs = { genre: string; difficulty: string };
+/** POST generate may answer with a chapter (synchronous) or just a status (asynchronous). */
+export type GenerateResult = { chapter: SectionChapter | null; status: SectionStatus };
