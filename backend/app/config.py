@@ -17,6 +17,7 @@ def absolute_path(value: str | Path) -> Path:
 @dataclass
 class Settings:
     app_mode: str = "demo"
+    text_provider: str = "openai"
     database_url: str = "sqlite:///data/zoomerspan.db"
     media_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "media")
     cors_origins: tuple[str, ...] = ("http://localhost:3000",)
@@ -29,6 +30,8 @@ class Settings:
     def __post_init__(self):
         if self.app_mode not in {"demo", "live"}:
             raise ValueError("APP_MODE must be demo or live")
+        if self.text_provider not in {"openai", "gemini"}:
+            raise ValueError("TEXT_PROVIDER must be openai or gemini")
         if min(self.generation_timeout_seconds, self.visual_timeout_seconds) <= 0:
             raise ValueError("Generation timeouts must be positive")
         self.media_dir = absolute_path(self.media_dir)
@@ -56,6 +59,7 @@ class Settings:
         load_dotenv(BACKEND_ROOT / ".env", override=False)
         return cls(
             app_mode=os.getenv("APP_MODE", "demo"),
+            text_provider=os.getenv("TEXT_PROVIDER", "openai"),
             database_url=os.getenv("DATABASE_URL", "sqlite:///data/zoomerspan.db"),
             media_dir=Path(os.getenv("MEDIA_DIR", "media")),
             cors_origins=tuple(s.strip() for s in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if s.strip()),

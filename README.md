@@ -85,6 +85,7 @@ Default `APP_MODE=demo` requires **no API key** and never calls the AI or visual
 | Configuration | Default | Purpose |
 | --- | --- | --- |
 | `APP_MODE` | `demo` | `demo` or `live` |
+| `TEXT_PROVIDER` | `openai` | `openai` or `gemini`; Gemini is text-only with offline visual/search extras |
 | `DATABASE_URL` | `sqlite:///data/zoomerspan.db` | SQLite location; relative path anchored to backend |
 | `MEDIA_DIR` | `media` | Dedicated image directory, never the project/upload/private-cache root |
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated frontend origins; add `http://127.0.0.1:3000` if needed |
@@ -131,6 +132,36 @@ Uploads accept UTF-8 TXT or a text-based PDF up to **5 MiB**. Only the first **f
 Tests use temporary SQLite databases, locally created PDFs and fake async agents/renderers. No paid calls or keys are used. They exercise upload → generation → both answer branches, private-field filtering, restart persistence, PDF page numbering/truncation, invalid requests, validation correction limits, saved answers after continuation failure, timeouts and fallback behavior.
 
 ## Live integration
+
+### Google Gemini Free Tier (text only)
+
+1. Open [Google AI Studio API Keys](https://aistudio.google.com/api-keys) and copy a key for a project eligible for Free Tier. Check that project's [Rate Limit](https://aistudio.google.com/rate-limit) page. Do not upgrade billing or prepay merely to test free text generation. A project showing **Set up prepay / Prepay required** may already be linked to billing and must be checked; this label does not establish usable free quota. See [Google's billing guide](https://aistudio.google.com/docs/billing). Complete project verification if Google asks for it.
+2. Create `backend/.env` from `.env.example` if absent, then edit these existing entries (do not create duplicate lines):
+
+```dotenv
+APP_MODE=live
+TEXT_PROVIDER=gemini
+GEMINI_API_KEY=your-private-google-key
+OPENAI_TEXT_MODEL=gemini-3.1-flash-lite
+OPENAI_API_KEY=
+```
+
+`OPENAI_TEXT_MODEL` is the existing shared model setting; despite its legacy name it selects the Gemini model when `TEXT_PROVIDER=gemini`. Keys stay in this gitignored backend file, never in frontend variables or chat. As checked on December 5, 2026, Google lists standard text input/output for `gemini-3.1-flash-lite` as free within eligible projects' quotas; image generation has no Free Tier. Check the [current pricing](https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite) and your actual project limits. Free-tier content may be used to improve Google's products; start with the bundled original lesson.
+
+3. Stop the previous backend, then run from the repository root in PowerShell:
+
+```powershell
+& ./backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+# Remove earlier shell overrides so backend/.env controls the provider/mode/model.
+Remove-Item Env:APP_MODE, Env:TEXT_PROVIDER, Env:OPENAI_TEXT_MODEL -ErrorAction SilentlyContinue
+& ./backend/.venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+4. Open <http://localhost:8000/docs>. Call `POST /api/upload` with `backend/tests/fixtures/renewable_energy.txt`, then `POST /api/generate` with its `document_id`, `genre: "fantasy"`, `difficulty: "beginner"`. Use the returned quiz in `POST /api/answer`; real model options/answers can differ from the fixed demo. A successful result has `generation_mode: "live"`, `validation.status: "passed"`, `visual_mode: "placeholder"` and null panel images. Frontend uses the same v1 endpoints without API keys.
+
+This profile calls Gemini for extraction, story and academic validation; it skips the panel renderer, uses offline cast portraits and keyword/heuristic knowledge search even if unrelated OpenAI/embedding keys are present. This keeps optional services from making paid OpenAI calls. It does not override Google's billing policy: use a Free Tier project and model. Each chapter makes multiple requests; a 429 means quota/rate limit was reached, so wait for the limit to reset rather than repeatedly clicking Generate. Missing key/model, access/verification failures and timeout errors are explicit. No silent demo fallback. Gemini integration is covered with fake SDK responses; actual account access and live generation require your key and have not been tested.
+
+### Existing OpenAI integration
 
 See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the HTTP contract and [`docs/BACKEND_HANDOFF.md`](docs/BACKEND_HANDOFF.md) for precise teammate interfaces and feedback payloads. Task 2 and Task 3 have now been synchronized from main; backend requirements include their dependencies. The services adapter accepts both current and earlier Task 2 return shapes. Configure keys only in server environment and then set `APP_MODE=live`:
 

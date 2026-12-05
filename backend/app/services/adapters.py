@@ -12,6 +12,7 @@ from pathlib import Path
 from starlette.concurrency import run_in_threadpool
 
 from .errors import ServiceError
+from .gemini import GeminiClient, configured_model, provider_error
 
 log = logging.getLogger(__name__)
 MODULES = {
@@ -70,7 +71,9 @@ class AgentGateway:
 
     async def call(self, name, *args, **kwargs):
         log.info("agent step=%s input_ready", name)
-        payload = json.dumps([self.settings.agent_cache_namespace, name, args, kwargs], sort_keys=True)
+        provider = self.settings.text_provider
+        model = configured_model() if provider == "gemini" else os.getenv("OPENAI_TEXT_MODEL", "gpt-6.2-sol")
+        payload = json.dumps([self.settings.agent_cache_namespace, provider, model, name, args, kwargs], sort_keys=True)
         key = hashlib.sha256(payload.encode()).hexdigest()
         path = self.settings.agent_cache_dir / name / f"{key}.json"
         if self.settings.agent_cache_enabled:
@@ -86,7 +89,14 @@ class AgentGateway:
             if not inspect.iscoroutinefunction(function):
                 raise ServiceError(503, f"Live module {name} must export an async function.")
             log.info("agent step=%s model_call", name)
-            result = await asyncio.wait_for(function(*args, **kwargs), timeout=self.settings.generation_timeout_seconds)
+            async def invoke():
+                if provider == "gemini":
+                    if "client" not in inspect.signature(function).parameters:
+                        raise ServiceError(503, f"Live module {name} must accept client= for Gemini integration.")
+                    async with GeminiClient(self.settings.generation_timeout_seconds) as client:
+                        return await function(*args, **kwargs, client=client)
+                return await function(*args, **kwargs)
+            result = await asyncio.wait_for(invoke(), timeout=self.settings.generation_timeout_seconds)
             # Save the unvalidated module result before applying backend schema parsing.
             # Provider SDK responses must additionally be saved before parsing inside agents.
             if self.settings.agent_cache_enabled:
@@ -103,6 +113,8 @@ class AgentGateway:
             raise ServiceError(504, f"AI step {name} timed out. Please retry.") from None
         except Exception as exc:
             log.warning("agent step=%s error_type=%s", name, type(exc).__name__)
+            if provider == "gemini" and (mapped := provider_error(exc)):
+                raise mapped from None
             raise ServiceError(502, f"AI step {name} failed. Please retry or check the server configuration.") from None
 
 
@@ -112,6 +124,11 @@ class VisualGateway:
 
     async def render(self, draft, chapter_id):
         fallback = {"images": {}, "visual_mode": "placeholder"}
+        if self.settings.text_provider == "gemini":
+            # This profile is for free-tier text. Never invoke a paid image provider,
+            # even when an unrelated OPENAI_API_KEY happens to exist in the environment.
+            log.info("visual chapter=%s mode=placeholder provider=gemini_text_only", chapter_id)
+            return fallback
         try:
             function = self.renderer or getattr(importlib.import_module("app.visuals.generator"), "render_panels")
             # Task 3 already supports this optional kwarg; keep its files and public API intact.

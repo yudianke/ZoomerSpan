@@ -1,5 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
 from fastapi import FastAPI, File, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -36,9 +37,12 @@ def create_app(settings=None, *, agents=None, renderer=None):
         await run_in_threadpool(database.close)
 
     app = FastAPI(title="ZoomerSpan API", version="1.0.0", lifespan=lifespan,
-                  responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 500, 502, 503, 504)})
+                  responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 429, 500, 502, 503, 504)})
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
-    install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
+    # Gemini's text-only profile retains cast editing and offline portraits, but
+    # must not activate paid reference generation even if an OpenAI key exists.
+    cast_settings = replace(settings, app_mode="demo") if settings.text_provider == "gemini" else settings
+    install_cast(app, database, cast_settings, pipeline)  # /api/documents/{id}/cast*
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
                        allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
     app.include_router(progress_router)
@@ -64,6 +68,18 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return JSONResponse(status_code=500, content={"detail": "An internal error occurred. Please retry."})
 
     install_knowledge(app)
+    if settings.text_provider == "gemini":
+        # Install does no model calls. Set the optional graph/search layer to its
+        # offline mode before accepting requests, including background autoindex.
+        # If initialization failed, fail startup rather than allow the lazy API
+        # initializer to select an unrelated paid provider later.
+        from .knowledge import Knowledge, set_default
+        kg = app.state.knowledge
+        if kg is None:
+            kg = Knowledge(database, settings, embedder=None, use_llm=False)
+            app.state.knowledge = kg
+        kg.embedder, kg.use_llm = None, False
+        set_default(kg)
 
     @app.get("/api/health", response_model=HealthResponse)
     async def health():

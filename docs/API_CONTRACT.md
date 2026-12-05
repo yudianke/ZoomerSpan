@@ -104,6 +104,8 @@ Only `MEDIA_DIR` is mounted; never the project root, upload directory or private
 
 ## Errors
 
+`TEXT_PROVIDER=gemini` uses the same live Chapter contract. Text extraction/story/validation go to Gemini; panels have null images and `visual_mode=placeholder`. Cast portraits and knowledge graph/search use offline implementations. No frontend key or request-schema change is required. See the README for Free Tier account/model setup; provider selection does not grant free quota.
+
 Every HTTP error has a string detail: `{"detail":"A clear error message."}`. Validation errors do not return FastAPI's default array. Errors do not echo keys, stack traces, full source documents or provider exception bodies.
 
 | Status | Cases |
@@ -113,9 +115,10 @@ Every HTTP error has a string detail: `{"detail":"A clear error message."}`. Val
 | 413 | File exceeds 5 MiB |
 | 415 | Unsupported file extension/type |
 | 422 | Invalid/empty/textless PDF or TXT, bad UUID/request fields/index, unsupported demo lesson/style |
+| 429 | Gemini project/model quota or rate limit reached |
 | 500 | Unexpected internal/storage failure (sanitized) |
 | 502 | Agent failure/invalid output, source mismatch, changed characters, persistent academic validation failure |
-| 503 | Required live text module unavailable or not async |
+| 503 | Required live text module unavailable/not async, missing Gemini key/model, Gemini access/verification/billing configuration failure |
 | 504 | External text generation step timed out |
 
 ## Compatibility notes
