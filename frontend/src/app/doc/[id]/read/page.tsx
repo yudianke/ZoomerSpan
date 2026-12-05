@@ -1,13 +1,12 @@
 import { Suspense } from "react";
 import ReaderShell from "@/components/doc/ReaderShell";
-import OriginalReader from "@/components/reader/OriginalReader";
+import ReadPage from "@/components/reader/ReadPage";
 
-// Mount point for the original-text reader. zs-page-reader's <PageReader> replaces OriginalReader here once merged.
-export default function ReadPage() {
+export default function ReadRoute() {
   return (
     <Suspense fallback={null}>
       <ReaderShell>
-        <OriginalReader />
+        <ReadPage />
       </ReaderShell>
     </Suspense>
   );

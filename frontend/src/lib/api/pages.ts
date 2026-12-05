@@ -10,7 +10,7 @@ import { API_URL } from "../api";
 export type BBox = [number, number, number, number];
 export type PageBlock = { type: "heading" | "paragraph" | "caption"; text: string; bbox: BBox };
 export type PageFigure = { id: string; bbox: BBox; caption?: string; url?: string; page?: number };
-export type PageReference = { text: string; target_figure_id: string };
+export type PageReference = { text: string; target_figure_id: string | null; label?: string };
 export type PageData = {
   page: number;
   width?: number;
@@ -19,7 +19,7 @@ export type PageData = {
   figures: PageFigure[];
   references: PageReference[];
 };
-export type DocumentMeta = { id: string; title: string; page_count: number; sections?: unknown[] };
+export type DocumentMeta = { id: string; title: string; page_count: number; sections?: unknown[]; figures?: PageFigure[] };
 
 const MOCK_ALL = process.env.NEXT_PUBLIC_ZS_MOCK_PAGES === "1";
 const MOCK_FIXTURES = 6;

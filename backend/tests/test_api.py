@@ -75,7 +75,7 @@ def test_demo_end_to_end_branches_mastery_and_restart(client, lesson, settings):
 
     reopened = Database(settings.database_url)
     try:
-        assert reopened.document(document["document_id"])["pages"][0]["page"] == 1
+        assert reopened.document(document["document_id"], with_pages=True)["pages"][0]["page"] == 1
         stored = reopened.chapter(chapter["chapter_id"])
         assert stored["draft"]["quiz"]["correct_index"] == 1
         assert stored["genre"] == "fantasy" and stored["difficulty"] == "beginner"
@@ -93,6 +93,7 @@ def test_demo_end_to_end_branches_mastery_and_restart(client, lesson, settings):
     ("image.png", b"abc", 415), ("too_big.txt", b"a" * (5 * 1024 * 1024 + 1), 413),
 ])
 def test_invalid_uploads(client, filename, content, status):
+    client.app.state.settings.max_upload_bytes = 5 * 1024 * 1024
     response = upload(client, content, filename)
     assert response.status_code == status
     assert isinstance(response.json()["detail"], str)
@@ -124,6 +125,7 @@ def test_demo_rejects_unrelated_material_and_unsupported_style(client):
 
 
 def test_pdf_real_pages_total_count_truncation_and_no_ocr(client):
+    client.app.state.settings.max_pdf_pages = 5
     with pymupdf.open() as pdf:
         for i in range(7):
             page = pdf.new_page()
@@ -134,7 +136,7 @@ def test_pdf_real_pages_total_count_truncation_and_no_ocr(client):
     assert response.status_code == 200, response.text
     result = response.json()
     assert result["page_count"] == 7 and result["truncated"] is True
-    pages = client.app.state.database.document(result["document_id"])["pages"]
+    pages = client.app.state.database.document(result["document_id"], with_pages=True)["pages"]
     assert [page["page"] for page in pages] == [1, 2, 3, 4, 5]
     assert pages[1]["text"] == ""
     assert "Original page 3" in pages[2]["text"]

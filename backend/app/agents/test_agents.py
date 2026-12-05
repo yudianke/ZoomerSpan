@@ -9,12 +9,17 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from . import (AgentError, extract_knowledge, generate_chapter, personalize, public_chapter,
                validate_chapter)
+from . import grounding
 from .schemas import Chapter, Knowledge, Review
 
 SAMPLES = Path(__file__).resolve().parent / 'samples'
 SAMPLE = json.loads((SAMPLES / 'pipeline.json').read_text())
 PAGES = [(SAMPLES / 'source.txt').read_text()]
-CHAPTER = {k: SAMPLE['chapter'][k] for k in ('title', 'characters', 'panels', 'quiz')}
+CHAPTER = copy.deepcopy({k: SAMPLE['chapter'][k] for k in
+                         ('title', 'characters', 'panels', 'segments', 'story_summary', 'quiz')})
+for _panel in CHAPTER['panels']:  # "verified" is added by the story agent, never by the model
+    for _src in [_panel['source'], *_panel['sources']]:
+        _src.pop('verified', None)
 
 
 class Fake:
@@ -34,7 +39,8 @@ class Fake:
 class AgentTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.env = patch.dict(os.environ, {'AGENT_RAW_DIR': self.tmp.name, 'OPENAI_API_KEY': ''})
+        self.env = patch.dict(os.environ, {'AGENT_RAW_DIR': self.tmp.name, 'OPENAI_API_KEY': '', 'LLM_API_KEY': '',
+                                                 'LLM_BASE_URL': '', 'LLM_TEXT_MODEL': '', 'LLM_API_STYLE': ''})
         self.env.start()
 
     def tearDown(self):
@@ -102,6 +108,72 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             await extract_knowledge(['  '])
         with self.assertRaises(ValueError):
             await personalize(SAMPLE['chapter'], -1)
+
+    async def test_story_grounds_sources_and_emphasis(self):
+        draft = copy.deepcopy(CHAPTER)
+        draft['panels'][0]['source']['quote'] = 'Plants are fed by the sun, as everyone knows.'  # invented
+        draft['panels'][0]['sources'] = [draft['panels'][0]['source']]
+        draft['panels'][1]['emphasis'] = ['not spoken', 'Consumer']
+        draft['segments'] = []  # invalid on purpose: rebuilt in code
+        chapter = await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=Fake(draft),
+                                         pages=[{'page': 1, 'text': PAGES[0], 'section_id': 'sec-1'}])
+        text = ' '.join(PAGES[0].split())
+        for panel in chapter['panels']:
+            self.assertIn(panel['source']['quote'], text)  # always verbatim, so it can be located
+            self.assertEqual(panel['sources'][0], panel['source'])
+            self.assertEqual(panel['source']['section_id'], 'sec-1')
+            joined = ' '.join(line['text'] for line in panel['dialogue']).casefold()
+            self.assertTrue(all(t.casefold() in joined for t in panel['emphasis']))
+        self.assertFalse(chapter['panels'][0]['source']['verified'])
+        self.assertTrue(chapter['panels'][2]['source']['verified'])
+        self.assertEqual(chapter['panels'][1]['emphasis'], ['consumer'])
+        self.assertEqual(chapter['segments'][0]['panel_ids'], ['p1', 'p2', 'p3', 'p4'])
+
+    async def test_story_rejects_overloaded_panels(self):
+        bad = copy.deepcopy(CHAPTER)
+        bad['panels'][0]['concept_ids'] = ['food_chains', 'food_chains', 'food_chains']
+        bad['panels'][1]['dialogue'] = [{'speaker': 'Nova', 'text': 'word ' * 90}]
+        api = Fake(bad, CHAPTER)
+        await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api)
+        self.assertIn('at most 2 key concepts', api.calls[1]['input'])
+        self.assertIn('80 words', api.calls[1]['input'])
+
+    async def test_story_payload_offers_citable_paragraphs(self):
+        api = Fake(CHAPTER)
+        await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api, pages=PAGES)
+        payload = json.loads(api.calls[0]['input'])
+        self.assertEqual(payload['source_paragraphs'][0]['id'], 'pg1-p1')
+        # Without pages, the verified concept excerpts are the citable text.
+        offline = grounding.source_paragraphs(None, SAMPLE['knowledge'])
+        self.assertEqual(offline[0]['text'], 'Green plants are producers')
+
+    async def test_validation_flags_quote_not_on_page(self):
+        draft = copy.deepcopy(SAMPLE['chapter'])
+        draft['panels'][0]['source']['quote'] = 'Plants love Mondays and eat pizza on the weekend.'
+        draft['panels'][1]['emphasis'] = ['pizza']
+        api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True})
+        report = await validate_chapter(PAGES, SAMPLE['knowledge'], draft, client=api)
+        self.assertEqual(report['status'], 'failed')
+        locations = [(i['severity'], i['location']) for i in report['issues']]
+        self.assertIn(('error', 'p1'), locations)
+        self.assertIn(('warning', 'p2'), locations)
+        self.assertEqual(len(report['correction_instructions']), 1)
+
+    async def test_validation_accepts_grounded_sample(self):
+        api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True})
+        report = await validate_chapter(PAGES, SAMPLE['knowledge'], SAMPLE['chapter'], client=api)
+        self.assertTrue(report['passed'], report['issues'])
+
+    def test_grounding_helpers(self):
+        paras = grounding.source_paragraphs([{'page': 3, 'text': 'First idea here.\n\nSecond idea is longer than the first one.'}])
+        self.assertEqual([p['id'] for p in paras], ['pg3-p1', 'pg3-p2'])
+        self.assertEqual(paras[0]['section_id'], 'page-3')
+        self.assertEqual(grounding.locate('Second   idea is longer', paras)['id'], 'pg3-p2')
+        self.assertIsNone(grounding.locate('SECOND idea', paras))  # case-sensitive, like the PDF locator
+        long = ' '.join(f'Sentence number {i} is here.' for i in range(30))
+        quote = grounding.snippet(long, 'Sentence number 12')
+        self.assertIn(quote, long)
+        self.assertTrue(15 <= len(quote.split()) <= 40)
 
     def test_public_chapter_hides_answer(self):
         quiz = public_chapter(SAMPLE['chapter'])['quiz']

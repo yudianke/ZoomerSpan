@@ -6,7 +6,7 @@ From the repository root (Python 3.10+):
 uv venv && source .venv/bin/activate
 uv pip install -r backend/app/agents/requirements.txt
 python -m backend.app.agents.demo            # offline: prints the sample output shape
-python -m backend.app.agents.demo --live     # paid: needs OPENAI_API_KEY exported
+python -m backend.app.agents.demo --live     # paid: needs OPENAI_API_KEY (or LLM_API_KEY, below) exported
 python -m unittest backend.app.agents.test_agents -v
 ```
 
@@ -32,3 +32,14 @@ result = await personalize(draft, selected_index)  # keep draft server-side
 - `AgentError` means no live result: serve the demo chapter. `ValueError` means bad input.
 - Settings are in `.env.example`; this module does not load dotenv.
 - Raw responses and the cache live in `.raw/` (gitignored). Identical inputs reuse the cache.
+- Gateway / DeepSeek: set `LLM_API_KEY`, `LLM_BASE_URL=https://api.lishuyu.app/llm/v1`, `LLM_TEXT_MODEL=deepseek/deepseek-flash`, `LLM_API_STYLE=chat`; they override `OPENAI_*`. `LLM_API_STYLE=responses` (default) uses the OpenAI Responses API; `chat` uses `/chat/completions` with `json_schema` (or `json_object` via `LLM_RESPONSE_FORMAT`) and one retry on invalid output. See the root README.
+
+## Story grounding (learning-science fields)
+
+`generate_chapter(..., pages=[{page, text, section_id?}])` cites the source. Additive panel fields:
+`source`/`sources` (`{page, section_id, paragraph_id, quote, verified}`; the quote is a verbatim
+15-40 word stretch of the cited page, repaired in code, `verified=false` means it was replaced),
+`emphasis` (terms found verbatim in the dialogue), `role` (`pretraining|teach|summary`),
+chapter `segments` and `story_summary`. At most 2 concepts, 4 lines and 80 words per panel.
+`validate_chapter` re-checks every quote against its page (error) and emphasis terms (warning).
+Helpers live in `grounding.py`. Changing the story prompt or schema: bump `AGENT_CACHE_NAMESPACE`.
