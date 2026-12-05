@@ -11,6 +11,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Comic reader uses a four-panel (4-koma) strip layout: equal 4:3 cells with speech bubbles and a source tag per cell, paper background with ink borders and hard shadow, one strip per page in paged mode, practice checks and concept chips per strip; the text version groups panels by strip. Uses `chapter.strips` when the backend sends them, else cuts panels into groups of four.
+- Concept wiki hides an empty definition and shows the evidence sentence with its page link.
 - Comic reader: quick-check practice questions between panels (reported as practice), spaced-review questions from earlier lessons in the section quiz, source badges and concept sources open the source peek with the passage highlighted from `/locate` (fuzzy match as fallback), an end-of-lesson "up next" block that says why the next lesson is locked or not drawn yet, and the tap guide shows only once.
 - Security review (`docs/security-review.md`) and fixes: request-body caps, per-IP rate and in-flight limits with 429, job queue cap, slug-only genre/difficulty, page-render pixel clamp, hardening headers, CORS `expose_headers` and wildcard guard, `react/no-danger` lint.
 - Knowledge indexing is bounded (600k chars / 1500 chunks per document, logged) and no longer starves the server on huge uploads; concept definitions come only from definition sentences (never padded), and garbled PDF text (broken font encodings) is skipped.
