@@ -1,0 +1,14 @@
+# Chapter 1 · Finding a minimum
+Gradient descent is an iterative method for minimizing a differentiable objective. The objective assigns a numerical loss to each candidate solution. Lower loss is better. A derivative measures how quickly the loss changes when the input changes. At a point where the derivative is positive, moving a small distance left decreases the loss. At a point where it is negative, moving a small distance right decreases the loss.
+
+An update in one dimension is x_next = x - alpha * f'(x), where alpha is a positive learning rate. In several dimensions the derivative becomes the gradient, and the negative gradient supplies the direction of steepest local decrease in Euclidean distance. The learning rate scales the step. The local direction alone does not guarantee that a finite step decreases the loss.
+
+For f(x) = (x - 3)^2, the derivative is 2(x - 3). Starting at x = 7 with alpha = 0.25, the derivative is 8, so the next point is 7 - 0.25 * 8 = 5. The loss drops from 16 to 4. The next update moves from 5 to 4 and drops the loss to 1. The minimum is at x = 3.
+
+A contour map is an analogy for loss, with height standing for the objective value and slope standing for the derivative or gradient. Your current position represents the candidate solution. Following a local downhill direction does not reveal the entire landscape.
+# Chapter 2 · Picking a step size
+The learning rate controls the fraction of the derivative or gradient used in each update. A very small rate can make progress slow. A large rate can overshoot a minimum or make the iterates diverge. Crossing the minimum once does not automatically imply divergence.
+
+For f(x) = (x - 3)^2, x_next - 3 = (1 - 2 * alpha) * (x - 3). Starting away from 3, the iterates converge to 3 for 0 < alpha < 1. With alpha = 0.5, one update reaches 3. With alpha = 1, the iterates alternate at equal distance on opposite sides of 3. With alpha = 1.25, each update multiplies the signed distance by -1.5 and the magnitude grows. These thresholds apply to this particular quadratic.
+
+A zero gradient indicates a stationary point. Depending on the function, that can be a minimum, maximum, or another kind of stationary point. For example f(x) = -x^2 has derivative zero at x = 0 but reaches a maximum there. Gradient descent does not guarantee finding the global minimum of every objective.

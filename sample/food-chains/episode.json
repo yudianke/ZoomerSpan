@@ -1,0 +1,427 @@
+{
+  "knowledge": {
+    "concepts": [
+      {
+        "id": "producer",
+        "name": "Producers",
+        "objective": "Explain why a green plant is a producer.",
+        "definition": "A producer makes its own food. Green plants use light energy to make sugars in a process called photosynthesis.",
+        "example": "Grass growing in the meadow uses sunlight to make sugar.",
+        "formula_latex": "",
+        "misconception": "Sunlight supplies energy. It is not itself food for the plant.",
+        "prerequisites": [],
+        "related_concept_ids": [
+          "consumer"
+        ],
+        "pages": [
+          91
+        ]
+      },
+      {
+        "id": "consumer",
+        "name": "Consumers",
+        "objective": "Identify consumers and their food sources.",
+        "definition": "A consumer gets food by eating other organisms. A plant-eating animal can pass energy along when another animal eats it.",
+        "example": "A grasshopper eats grass. A frog can eat a grasshopper.",
+        "formula_latex": "",
+        "misconception": "A consumer does not have to eat a plant directly to depend on producers.",
+        "prerequisites": [
+          "producer"
+        ],
+        "related_concept_ids": [
+          "arrow"
+        ],
+        "pages": [
+          97
+        ]
+      },
+      {
+        "id": "arrow",
+        "name": "Food-chain arrows",
+        "objective": "Read an arrow as the direction in which energy is transferred.",
+        "definition": "A food chain shows one feeding path. Its arrows point from the organism eaten toward the organism that eats it.",
+        "example": "Grass → grasshopper means energy in the grass passes to the grasshopper when it feeds.",
+        "formula_latex": "",
+        "misconception": "The arrow does not point from the eater toward its food.",
+        "prerequisites": [
+          "producer",
+          "consumer"
+        ],
+        "related_concept_ids": [
+          "consumer"
+        ],
+        "pages": [
+          97
+        ]
+      },
+      {
+        "id": "order",
+        "name": "Chain order",
+        "objective": "Predict a possible effect when a link becomes scarce.",
+        "definition": "The organisms in a chain follow a feeding order. If a food source becomes scarce, an animal that feeds on it has less of that food available.",
+        "example": "If grass becomes scarce, grasshoppers that feed on it may have less to eat. A frog could have other food sources.",
+        "formula_latex": "",
+        "misconception": "One food chain shows one path. It cannot tell us everything that an animal eats or exactly how an ecosystem will change.",
+        "prerequisites": [
+          "arrow"
+        ],
+        "related_concept_ids": [
+          "consumer"
+        ],
+        "pages": [
+          100
+        ]
+      }
+    ]
+  },
+  "world": {
+    "name": "The Reedlands",
+    "setting": "The Reedlands, a chain of wetland villages with wooden pond lookouts and ferries between them.",
+    "rules": [
+      "Each village keeps a lookout to observe and record changes at its pond.",
+      "Keepers check what an animal needs before changing where it lives. The keepers are fictional; the feeding relationships follow real science."
+    ],
+    "protagonist": {
+      "name": "Nia",
+      "appearance": "Black girl with two puff buns, yellow raincoat, teal trousers and purple backpack",
+      "personality": "A patient observer who wants to prove she can take care of a place on her own",
+      "motivation": "Help Sami and make a good first decision as Meadow Station’s keeper"
+    },
+    "supporting_cast": [
+      {
+        "name": "Pip",
+        "appearance": "Small floating round teal robot with two glowing eyes",
+        "personality": "Curious and quick to relay clues",
+        "motivation": "Help Nia restore the station’s field signal"
+      },
+      {
+        "name": "Sami",
+        "appearance": "Nia’s younger brother, introduced over the station radio",
+        "personality": "Quick to volunteer and good at noticing small animals",
+        "motivation": "Find out why the Lower Pools have gone quiet and help the children there hear frogs again"
+      }
+    ],
+    "conflict": "Nia wants to help her brother bring life back to a quiet pond, but moving a frog before they understand its food could create a new problem.",
+    "relationships": [
+      "Nia and Sami are siblings who explore the wetlands together.",
+      "Pip helps Nia record field observations and relays Sami’s calls."
+    ],
+    "progression": [
+      "Takes responsibility for Meadow Station",
+      "Traces a feeding path to make her first decision",
+      "Visits a pond where the feeding path may start differently"
+    ]
+  },
+  "storyboard": {
+    "title": "Nia and the Borrowed Frog",
+    "synopsis": "On her first morning in charge of Meadow Station, Nia gets an unusual request from her brother across the Reedlands: can his village borrow a frog?",
+    "panels": [
+      {
+        "number": 1,
+        "scene": "Nia reaches an observation post at sunrise",
+        "alt": "Nia and her lantern drone arrive at a windy grassland lookout.",
+        "narration": "In the Reedlands, every village keeps a lookout by its pond. Nia had spent all summer sweeping the stairs at Meadow Station. Today the keeper had left her the key. Before she could even unlock the door, Pip picked up her brother’s call.",
+        "dialogue": [
+          "Sami: Can we borrow a frog?",
+          "Nia: You’re going to have to say more than that."
+        ],
+        "concept_ids": [],
+        "pages": [
+          91
+        ],
+        "diagram": "",
+        "formula_latex": "",
+        "characters": [
+          "Nia",
+          "Pip"
+        ],
+        "expressions": "Curious when Nia appears",
+        "poses": "Observing the meadow when Nia appears",
+        "background": "Grassland observation post and pond",
+        "camera": "Scene framing",
+        "image_prompt": "Nia reaches an observation post at sunrise"
+      },
+      {
+        "number": 2,
+        "scene": "Nia studies sunlit grass",
+        "alt": "Nia crouches to examine green grass as the sun rises.",
+        "narration": "Sami was visiting the Lower Pools. Their pond had been quiet for weeks. The younger kids figured that if they brought a frog over, it might start sounding like home again. Nia nearly said yes. Then she remembered the rule the keeper had left her: check what a guest needs before you invite it over.",
+        "dialogue": [
+          "Nia: What would it eat there?",
+          "Sami: Don’t frogs just eat pond stuff?"
+        ],
+        "concept_ids": [
+          "producer"
+        ],
+        "pages": [
+          91
+        ],
+        "diagram": "",
+        "formula_latex": "",
+        "characters": [
+          "Nia"
+        ],
+        "expressions": "Curious when Nia appears",
+        "poses": "Observing the meadow when Nia appears",
+        "background": "Grassland observation post and pond",
+        "camera": "Scene framing",
+        "image_prompt": "Nia studies sunlit grass"
+      },
+      {
+        "number": 3,
+        "scene": "A grasshopper nibbles a grass blade",
+        "alt": "A grasshopper feeds on a blade of grass while Nia watches.",
+        "narration": "Nia stepped into the grass and waited. A grasshopper climbed onto a blade and took a bite. She whispered into Pip’s recorder.",
+        "dialogue": [
+          "Nia: First clue. The grass uses sunlight to make sugar. The grasshopper gets some of that energy when it eats the grass."
+        ],
+        "concept_ids": [
+          "consumer"
+        ],
+        "pages": [
+          97
+        ],
+        "diagram": "",
+        "formula_latex": "",
+        "characters": [
+          "Nia"
+        ],
+        "expressions": "Curious when Nia appears",
+        "poses": "Observing the meadow when Nia appears",
+        "background": "Grassland observation post and pond",
+        "camera": "Scene framing",
+        "image_prompt": "A grasshopper nibbles a grass blade"
+      },
+      {
+        "number": 4,
+        "scene": "A frog looks toward a grasshopper",
+        "alt": "A frog sits on a pondside stone with a grasshopper nearby.",
+        "narration": "She followed the grasshopper to the water. The smallest frog on the bank was sitting so still that its throat was the only thing moving.",
+        "dialogue": [
+          "Nia: A frog could eat that grasshopper. Does your pond have insects like these?",
+          "Sami: I haven’t seen any in the bare patch by the dock."
+        ],
+        "concept_ids": [
+          "consumer",
+          "arrow"
+        ],
+        "pages": [
+          97
+        ],
+        "diagram": "",
+        "formula_latex": "",
+        "characters": [],
+        "expressions": "Curious when Nia appears",
+        "poses": "Observing the meadow when Nia appears",
+        "background": "Grassland observation post and pond",
+        "camera": "Scene framing",
+        "image_prompt": "A frog looks toward a grasshopper"
+      },
+      {
+        "number": 5,
+        "scene": "A snake moves through the meadow",
+        "alt": "A small snake winds through grass near a pond while the frog stays on its rock.",
+        "narration": "A snake slid out of the reeds. Nia had been thinking about what the frog would eat across the water. She hadn’t thought about what might eat it here.",
+        "dialogue": [
+          "Nia: If that snake eats frogs, the frog is food as well as an eater. Moving it would take it out of this feeding path."
+        ],
+        "concept_ids": [
+          "consumer"
+        ],
+        "pages": [
+          97
+        ],
+        "diagram": "",
+        "formula_latex": "",
+        "characters": [],
+        "expressions": "Curious when Nia appears",
+        "poses": "Observing the meadow when Nia appears",
+        "background": "Grassland observation post and pond",
+        "camera": "Scene framing",
+        "image_prompt": "A snake moves through the meadow"
+      },
+      {
+        "number": 6,
+        "scene": "Nia arranges four picture cards",
+        "alt": "Nia places cards showing grass, a grasshopper, a frog and a snake on a board.",
+        "narration": "At the station, Nia lined up four picture cards. Sami could hear her tapping them one by one over the radio.",
+        "dialogue": [
+          "Nia: Each arrow goes from the food to the eater. Grass, grasshopper, frog, snake.",
+          "Sami: So bringing a frog wouldn’t bring its dinner."
+        ],
+        "concept_ids": [
+          "arrow",
+          "order"
+        ],
+        "pages": [
+          97,
+          100
+        ],
+        "diagram": "Grass → grasshopper → frog → snake",
+        "formula_latex": "",
+        "characters": [
+          "Nia"
+        ],
+        "expressions": "Curious when Nia appears",
+        "poses": "Observing the meadow when Nia appears",
+        "background": "Grassland observation post and pond",
+        "camera": "Scene framing",
+        "image_prompt": "Nia arranges four picture cards"
+      },
+      {
+        "number": 7,
+        "scene": "Nia observes a patchy meadow",
+        "alt": "Nia and her teal lantern drone look over a pond with green and dry patches of grass.",
+        "narration": "Nia watched the little frog settle back on its rock. It was her first decision as keeper. She’d wanted the Lower Pools to remember her for saying yes.",
+        "dialogue": [
+          "Nia: Let’s leave this frog here. I’ll help you find out what’s already eating at your pond.",
+          "Sami: Good. I was starting to wonder how we’d get a frog onto the ferry."
+        ],
+        "concept_ids": [
+          "order"
+        ],
+        "pages": [
+          100
+        ],
+        "diagram": "",
+        "formula_latex": "",
+        "characters": [
+          "Nia",
+          "Pip"
+        ],
+        "expressions": "Curious when Nia appears",
+        "poses": "Observing the meadow when Nia appears",
+        "background": "Grassland observation post and pond",
+        "camera": "Scene framing",
+        "image_prompt": "Nia observes a patchy meadow"
+      },
+      {
+        "number": 8,
+        "scene": "Nia packs her notebook at dusk",
+        "alt": "Nia holds her notebook while the drone lights a path in the dusk.",
+        "narration": "At dusk, Nia locked Meadow Station and tucked its key beside her notebook. Pip lit the ferry path. Then Sami called again, out of breath.",
+        "dialogue": [
+          "Sami: I found tadpoles! They’re all nibbling something green under the dock.",
+          "Nia: Save me a spot. I want to see what they’ve found."
+        ],
+        "concept_ids": [
+          "producer",
+          "arrow"
+        ],
+        "pages": [
+          91,
+          97
+        ],
+        "diagram": "",
+        "formula_latex": "",
+        "characters": [
+          "Nia",
+          "Pip"
+        ],
+        "expressions": "Curious when Nia appears",
+        "poses": "Observing the meadow when Nia appears",
+        "background": "Grassland observation post and pond",
+        "camera": "Scene framing",
+        "image_prompt": "Nia packs her notebook at dusk"
+      }
+    ],
+    "summary": [
+      "Green plants use light energy to make sugars.",
+      "Consumers get food by eating other organisms.",
+      "Food-chain arrows point from food to eater.",
+      "A food chain traces one feeding path through an ecosystem."
+    ],
+    "flashcards": [
+      {
+        "front": "What is a producer?",
+        "back": "An organism that makes its own food, such as a green plant."
+      },
+      {
+        "front": "Which way does a food-chain arrow point?",
+        "back": "From the organism eaten toward the eater."
+      },
+      {
+        "front": "What might happen if grass becomes scarce?",
+        "back": "Grass-eating animals could have less of their food available."
+      }
+    ],
+    "quiz": [
+      {
+        "kind": "Recall",
+        "prompt": "What makes the grass a producer?",
+        "options": [
+          "It moves toward other organisms.",
+          "It makes sugars using light energy.",
+          "It eats insects."
+        ],
+        "correct": 1,
+        "explanation": "Green grass makes its own sugars through photosynthesis.",
+        "concept_id": "producer",
+        "pages": [
+          91
+        ]
+      },
+      {
+        "kind": "Explain",
+        "prompt": "Why is the frog a consumer in this meadow?",
+        "options": [
+          "It gets food by eating other organisms.",
+          "It makes its own sugars using sunlight.",
+          "It lives near water."
+        ],
+        "correct": 0,
+        "explanation": "A frog gets food by eating organisms such as insects.",
+        "concept_id": "consumer",
+        "pages": [
+          97
+        ]
+      },
+      {
+        "kind": "Read the diagram",
+        "prompt": "If a bird eats a grasshopper, which arrow shows the energy transfer?",
+        "options": [
+          "Bird → grasshopper",
+          "Grasshopper → bird",
+          "Bird → grass"
+        ],
+        "correct": 1,
+        "explanation": "An arrow points from the organism eaten to the organism that eats it.",
+        "concept_id": "arrow",
+        "pages": [
+          97
+        ]
+      },
+      {
+        "kind": "Predict",
+        "prompt": "If the meadow has much less grass, what can Nia reasonably predict?",
+        "options": [
+          "Every frog will disappear.",
+          "Snakes will immediately start eating grass.",
+          "Grasshoppers that eat grass may have less of that food."
+        ],
+        "correct": 2,
+        "explanation": "Less grass means less of that food is available. Other effects depend on what else lives and feeds in the meadow.",
+        "concept_id": "order",
+        "pages": [
+          100
+        ]
+      }
+    ],
+    "continuity": "Nia, the new keeper at Meadow Station, decided to leave the frog in its home pond until she could learn about food sources in the Lower Pools. Sami spotted tadpoles feeding under the dock, and Nia is taking the ferry to investigate with him."
+  },
+  "audit": {
+    "passed": true,
+    "issues": []
+  },
+  "credit": {
+    "label": "Science reference: Siyavula, Grade 5 Natural Sciences and Technology, Food chains",
+    "url": "https://www.siyavula.com/downloads/books/science/Gr5A_NaturalSciences_Learner_Eng.pdf#page=89",
+    "note": "Original offline story and illustrations based on Siyavula’s unbranded CC BY 4.0 edition. References use page numbers from the supplied PDF, which are 11 higher than the printed numbers.",
+    "adaptable_edition": "https://www.siyavula.com/downloads/books/science/Gr5_NaturalSciences_Learner_Eng_CC-BY.epub",
+    "excerpts": {
+      "91": "Plants make their own food through the process of photosynthesis.",
+      "97": "A food chain describes how each living thing gets food and how energy is passed from one organism to the next.",
+      "100": "They have to be in the specific order in which the energy is transferred between them in an ecosystem."
+    }
+  }
+}

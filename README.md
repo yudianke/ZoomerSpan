@@ -1,149 +1,36 @@
-![ZoomerSpan: a textbook page turning into manga panels](./assets/hero.svg)
-
 # ZoomerSpan
 
-**Turn textbooks into adventures.**
+ZoomerSpan turns a chapter into an original illustrated lesson, with source references, a vertical reader and a quiz. The prototype uses Next.js, FastAPI, SQLite, OpenAI Structured Outputs, and the OpenAI Image API. See [the architecture](ARCHITECTURE.md) for the schema, API and workflow.
 
-An AI-powered platform that transforms textbook chapters and lecture material into manga / manhwa-style stories, built for [UN SDG 4: Quality Education](https://sdgs.un.org/goals/goal4).
+## Run locally
 
-> **Status:** backend, AI agents and visual engine are merged. The backend runs in no-key demo mode; the web frontend is in [`frontend/`](frontend/README.md); live generation is untested.
+Use Node.js 20.9+ and Python 3.11+. From this directory:
 
-## Run the web app
-
-Start the backend (below), then `cd frontend && pnpm install && pnpm dev` and open <http://localhost:3000>.
-
-Frontend pages: `/` bookshelf + upload, `/doc/[id]` series page (modules, lessons, mode, progress), `/doc/[id]/read?page=N` original text reader, `/doc/[id]/section/[sid]` immersive comic reader with end-of-lesson quiz. Document endpoints (`/api/documents...`) fall back to an in-browser mock (badge "Demo data") when the backend does not serve them; force with `NEXT_PUBLIC_MOCK_BACKEND=on|off` (default `auto`).
-
-## Run the visual engine
-
-See [visual-engine setup and integration](backend/app/visuals/README.md).
-
-## The problem
-
-Traditional learning material often struggles to hold attention, especially for people who find text-heavy formats hard going. Yet the same person can read 300 chapters of a manga in a few days, pulled along by story, visuals and curiosity.
-
-**What if learning worked the same way?** The goal is to make people curious enough to learn voluntarily rather than forcing them to study.
-
-## How it works
-
-1. **Upload** a textbook chapter or lecture material.
-2. **Extract** the key concepts, definitions and the order they depend on each other.
-3. **Script** a story: recurring characters, meaningful dialogue, real-world examples, with the concepts driving the plot.
-4. **Draw** it as manga pages or a vertical-scroll manhwa.
-5. **Check** understanding with interactive questions along the way.
-
-## Planned features
-
-- **Recurring characters** that carry across chapters
-- **Genres by interest:** pick the kind of story you want to learn through
-- **Personalized storylines** that adapt to the learner
-- **Interactive questions** woven into the narrative
-
-## First milestone (proposed)
-
-One chapter in, one short comic out:
-
-- [ ] Upload a single chapter (PDF or text)
-- [ ] Produce a concept list the user can review
-- [ ] Generate a script and a few pages with two consistent characters
-- [ ] End with a short quiz
-- [ ] Compare comprehension and one-week recall against reading the original text
-
-## What we hope to improve
-
-Engagement, accessibility, comprehension and long-term retention. These are hypotheses to test with real learners, not proven results.
-
-## Open questions
-
-| Area | Question |
-|---|---|
-| Accuracy | How do we catch facts the model distorts or invents for the sake of the story? Can every concept be traced back to its source page? |
-| Learning value | Does the story aid learning, or distract from it? How much narrative is too much? |
-| Consistency | How do characters and art style stay stable across many panels and chapters? |
-| Copyright | What may users upload, and can generated adaptations be shared? |
-| Accessibility | Comics are visual: how do we serve screen-reader, low-vision and dyslexic users? |
-| Cost and speed | Image generation per chapter is expensive and slow. What can be cached, reused or generated on demand? |
-| Privacy and safety | If minors use it, what data do we keep and how is content moderated? |
-
-## Backend quick start (Windows PowerShell)
-
-Requires Python 3.12+ (tested with 3.12). From the repository root:
-
-```powershell
-py -3.12 -m venv backend/.venv
-& ./backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
-Copy-Item backend/.env.example backend/.env
-& ./backend/.venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+npm --prefix frontend ci
 ```
 
-If `backend/.env` already exists, keep it and edit it instead of overwriting. No virtual-environment activation or PowerShell execution-policy change is necessary. On macOS/Linux, use `python3 -m venv backend/.venv` and `backend/.venv/bin/python` for the equivalent commands.
+Set `OPENAI_API_KEY` in your shell or in the root `.env.local`. See `.env.example` for optional settings. Keep the key on the backend. The OpenAI project needs billing and access to the selected text and image models.
 
-Backend: <http://localhost:8000>. API docs: <http://localhost:8000/docs>. Health: <http://localhost:8000/api/health>. Default frontend origin: <http://localhost:3000>. The server loads `backend/.env`; existing shell environment variables take precedence.
+Run these in separate terminals:
 
-Default `APP_MODE=demo` requires **no API key** and never calls the AI or visual modules. Runtime paths resolve relative to `backend/`, regardless of the working directory: database `data/zoomerspan.db`, media `media/`, private agent cache `data/agent_cache/`. SQLite and media survive restart. Do not commit these directories or real `.env` files.
-
-| Configuration | Default | Purpose |
-| --- | --- | --- |
-| `APP_MODE` | `demo` | `demo` or `live` |
-| `DATABASE_URL` | `sqlite:///data/zoomerspan.db` | SQLite location; relative path anchored to backend |
-| `MEDIA_DIR` | `media` | Dedicated image directory, never the project/upload/private-cache root |
-| `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated frontend origins; add `http://127.0.0.1:3000` if needed |
-| `GENERATION_TIMEOUT_SECONDS` | `90` | Timeout per external text call |
-| `VISUAL_TIMEOUT_SECONDS` | `120` | Timeout for the whole renderer call |
-| `AGENT_CACHE_DIR` | `data/agent_cache` | Private unvalidated agent-result cache |
-| `AGENT_CACHE_ENABLED` | `true` | Enable replay for identical calls |
-| `AGENT_CACHE_NAMESPACE` | `v1` | Change after agent prompt/model updates |
-
-## Complete no-key demo
-
-Use the original lesson at [`backend/tests/fixtures/renewable_energy.txt`](backend/tests/fixtures/renewable_energy.txt). Fixed demo stories only support this lesson, `fantasy` and `beginner`; other documents can be uploaded but receive a clear error on demo generation. This avoids presenting unrelated fixed content as an adaptation of the learner's upload.
-
-With the server running, open another PowerShell window at the repository root:
-
-```powershell
-# curl.exe works in Windows PowerShell 5.1 and PowerShell 7; the file field must be named file.
-$document = curl.exe -sS -F "file=@backend/tests/fixtures/renewable_energy.txt" http://localhost:8000/api/upload | ConvertFrom-Json
-$generateBody = @{ document_id = $document.document_id; genre = 'fantasy'; difficulty = 'beginner' } | ConvertTo-Json
-$chapter = Invoke-RestMethod http://localhost:8000/api/generate -Method Post -ContentType 'application/json' -Body $generateBody
-$chapter | ConvertTo-Json -Depth 20
-
-# Wrong answer (0): receive "One Hour at a Time", a remedial four-panel chapter.
-$wrongBody = @{ chapter_id = $chapter.chapter_id; quiz_id = $chapter.quiz.id; selected_index = 0 } | ConvertTo-Json
-$wrong = Invoke-RestMethod http://localhost:8000/api/answer -Method Post -ContentType 'application/json' -Body $wrongBody
-$wrong | ConvertTo-Json -Depth 20
-
-# Correct answer to the ORIGINAL chapter (1): receive "Beyond the Lantern Bridge".
-$rightBody = @{ chapter_id = $chapter.chapter_id; quiz_id = $chapter.quiz.id; selected_index = 1 } | ConvertTo-Json
-$right = Invoke-RestMethod http://localhost:8000/api/answer -Method Post -ContentType 'application/json' -Body $rightBody
-$right | ConvertTo-Json -Depth 20
+```sh
+.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000
+npm --prefix frontend run dev
 ```
 
-Both responses contain a complete `next_chapter`; use its own ID and quiz for further answers. `mastery` is only the latest 0/1 answer result per document/concept, not a validated ability score. The demo's images are `null`, visual mode is `placeholder`, and academic validation is honestly `not_run`. Render text/dialogue/alt text without images. A public sample for frontend development is [`chapter.public.json`](backend/app/services/fixtures/chapter.public.json).
+Open [the studio](http://localhost:3000). On the upload screen, select **Use sample lesson** to use the original CC0 gradient descent lesson, or upload a document you have permission to adapt. Pick a chapter and genre, then select **Generate episode**. This runs real model calls and incurs usage for the script, audit, cast sheet and each panel. All reading records and generated assets persist under `data/`.
 
-Uploads accept UTF-8 TXT or a text-based PDF up to **5 MiB**. Only the first **five PDF pages** are processed, preserving real 1-based page numbers; `page_count` still reports the original total and `truncated` tells the frontend to show a notice. There is no OCR. This local single-learner MVP does not implement authentication.
+## Scope
 
-## Backend tests
+This is a single-user, local prototype. PDF text and outline extraction work with selectable text. Word and slides use section or slide references. Visual figures are counted for PDFs, with formulas taken from extractable text. Scans, embedded equation objects and figure interpretation require additional extraction. Study Mode provides explanations, LaTeX rendering, source references and descriptive captions. Quizzes use selectable answers and offer explanatory feedback. The next generated chapter uses the previous world and missed concepts as context. Results are model-reviewed and should be checked against the original source for instructional use.
 
-```powershell
-& ./backend/.venv/Scripts/python.exe -m pytest backend/tests -q
-```
+Generated illustrations and jobs are cached for matching completed requests. A failed job can be retried from its settings. Use one backend worker. The API has no accounts and should be bound to localhost. Uploaded chapter text is sent to OpenAI for generation and academic review.
 
-Tests use temporary SQLite databases, locally created PDFs and fake async agents/renderers. No paid calls or keys are used. They exercise upload → generation → both answer branches, private-field filtering, restart persistence, PDF page numbering/truncation, invalid requests, validation correction limits, saved answers after continuation failure, timeouts and fallback behavior.
+## Present without API credits
 
-## Live integration
+Start both local servers, then select **Read the offline demo** in the studio. “Nia and the Borrowed Frog” is a pre-generated Grade 5 episode with eight panels, source-referenced Study Mode, a chapter summary, flashcards, and a scored quiz. The artwork and storyboard ship with the repository. Select a panel image, a speech bubble or the narration to open its textbook citations. The demo initializes a local reader record and makes no OpenAI API requests.
 
-See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the HTTP contract and [`docs/BACKEND_HANDOFF.md`](docs/BACKEND_HANDOFF.md) for precise teammate interfaces and feedback payloads. Task 2 and Task 3 have now been synchronized from main; backend requirements include their dependencies. The services adapter accepts both current and earlier Task 2 return shapes. Configure keys only in server environment and then set `APP_MODE=live`:
-
-```powershell
-& ./backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
-# Edit backend/.env: APP_MODE=live, OPENAI_API_KEY=<your private key>.
-& ./backend/.venv/Scripts/python.exe -m pytest backend/tests backend/app/agents/test_agents.py backend/app/visuals/test_visuals.py -q
-```
-
-Missing text modules produce a clear 503; image failures preserve validated text with placeholders. Live text failures never silently switch to the demo. Each failed academic check permits one correction; a second failure publishes no chapter. The current Task 2 extractor limits processed text to 60,000 characters; use short lessons. Provider generation was tested only with fake responses, without paid API calls.
-
-Only the dedicated media directory is served at `/media`. Frontend must resolve relative image URLs against `http://localhost:8000`, not its own Next.js origin. Task 3's existing food-chain fixture remains separate from the energy demo. No frontend files, AI agent files or visual engine files are owned or replaced by Task 1.
-
-## AI agents
-
-Setup and integration: [backend/app/agents](backend/app/agents/README.md).
+The story and artwork are original. The science reference is Siyavula’s *Grade 5 Natural Sciences and Technology, Learner Guide A*, “Food chains.” Citations use physical PDF pages 91, 97 and 100 (printed pages 80, 86 and 89). The supplied PDF is CC BY-ND 3.0 and is linked as a reference. The demo was prepared against the separately licensed [unbranded CC BY 4.0 edition](https://www.siyavula.com/downloads/books/science/Gr5_NaturalSciences_Learner_Eng_CC-BY.epub) credited to Siyavula and listed in its [open textbook catalogue](https://www.siyavula.com/read).

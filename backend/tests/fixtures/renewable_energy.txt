@@ -1,7 +1,0 @@
-Renewable Energy
-
-Power describes how quickly energy is transferred. Power is measured in watts (W).
-For constant power and no losses, energy equals power multiplied by time: E = P x t.
-If power is measured in watts and time in hours, energy is measured in watt-hours (Wh).
-A solar panel delivering a constant 200 W for 4 hours supplies 800 Wh of energy.
-At the same constant power, twice as much time produces twice as much energy.
