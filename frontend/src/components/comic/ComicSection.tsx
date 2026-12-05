@@ -111,8 +111,8 @@ export default function ComicSection() {
     return (
       <Page>
         <h1 className="text-3xl font-bold">{section.title}</h1>
-        {jobId && <JobProgress jobId={jobId} onDone={jobDone} onStopped={jobStopped} />}
-        {!jobId && <div role="status" className="card mt-4 p-6">
+        {(jobId ?? section.job_id) && <JobProgress jobId={(jobId ?? section.job_id)!} onDone={jobDone} onStopped={jobStopped} />}
+        {!(jobId ?? section.job_id) && <div role="status" className="card mt-4 p-6">
           <p className="text-xl font-bold">Drawing your comic…</p>
           <p className="mt-1 text-muted">This takes a little while. You can leave this page; the lesson shows as ready in the contents when it is done.</p>
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-line"><div className="h-full w-1/3 rounded-full bg-brand motion-safe:animate-pulse" /></div>
