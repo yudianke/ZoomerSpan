@@ -1,7 +1,7 @@
 # ZoomerSpan HTTP API v1
 
 Backend: `http://localhost:8000`. Interactive OpenAPI: `/docs`. Frontend development origin: `http://localhost:3000`.
-JSON is used except for upload. No authentication: this MVP has one local demonstration learner. Run on localhost.
+JSON is used except for upload. Authentication is optional (`AUTH_ENABLED=false` by default): without it this MVP has one local demonstration learner and anonymous `X-Learner-Id` progress. With `AUTH_ENABLED=true`, `POST /api/auth/register|login|logout` and `GET /api/auth/me` (always 200: `{auth_enabled, user, learner_id}`) manage an httpOnly `zs_session` cookie; per-learner routes use the account when a session exists, else `X-Learner-Id`. Run on localhost.
 
 ## Endpoints
 

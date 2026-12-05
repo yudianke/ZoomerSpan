@@ -282,3 +282,15 @@ def test_merge_moves_review_cards_and_keeps_the_more_practised_twin(auth_client)
         cards = {c.id: c for c in s.scalars(select(ReviewCard))}
         assert {i: c.learner_id for i, c in cards.items()} == {"a1": uid, "a2": uid}  # a1 (5 reps) beat u1 (2 reps)
         assert [log.card_id for log in s.scalars(select(ReviewLog))] == ["a1"]
+
+
+def test_login_merges_every_anonymous_id_the_browser_used(auth_client, lesson):
+    doc = upload(auth_client, lesson)
+    earn(auth_client, doc, headers={"X-Learner-Id": "l-first000001"})
+    other = {"X-Learner-Id": "l-second00002"}
+    auth_client.post(f"/api/documents/{doc}/sections/s1/progress", json={"read_pct": 100}, headers=other)
+    r = auth_client.post("/api/auth/register", json={"email": "a@b.co", "password": PW, "learner_ids": ["l-second00002", "bad id", "user-x12345"]},
+                         headers={"X-Learner-Id": "l-first000001"})
+    assert r.status_code == 201 and r.json()["merged"]["progress_profile"] == 2
+    assert stats(auth_client, headers=other)["xp"] > 0 and stats(auth_client)["xp"] > 0
+    assert stats(TestClient(auth_client.app), headers={"X-Learner-Id": "l-second00002"})["xp"] == 0
