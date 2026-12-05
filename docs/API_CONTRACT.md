@@ -149,7 +149,10 @@ Extraction results are available as soon as the upload returns. bbox values are 
 | Method | Path | Response |
 | --- | --- | --- |
 | POST | `/api/documents` | multipart `file` -> Document (below). Limits: `MAX_UPLOAD_MB` (50), `MAX_PDF_PAGES` (600); damaged-but-readable PDFs are accepted with a `warnings` entry |
-| GET | `/api/documents` | `[{id, title, page_count, created_at, section_count, cover_url, cover_color}]`, newest first. `cover_url` null = no real cover (keep the generated one); `cover_color` is `#rrggbb` or null until the cover was first rendered |
+| GET | `/api/documents` | `[{id, title, page_count, created_at, section_count, cover_url, cover_color, archived_at}]`, newest first, without archived documents; `?archived=1` lists only the archived ones. `cover_url` null = no real cover (keep the generated one); `cover_color` is `#rrggbb` or null until the cover was first rendered |
+| DELETE | `/api/documents/{id}` | Remove from the shelf: soft delete that sets `archived_at` and returns the summary. Nothing else is touched (pages, files, chapters, progress and review cards stay), the document stays readable by id, and the call is idempotent |
+| POST | `/api/documents/{id}/restore` | Undo the archive (`archived_at` back to null); everything is there again |
+| PATCH | `/api/documents/{id}` | body `{title}` (1-200 chars, whitespace collapsed) -> summary. 422 on an empty title |
 | GET | `/api/documents/{id}` | Document (also `cover_url`, `cover_color`) |
 | GET | `/api/documents/{id}/cover` | WebP cover thumbnail (~480 px wide, cached by file hash, `Cache-Control: private, max-age=86400`), chosen from the first 3 pages or the largest picture on page 1; lazily generated for older documents; 404 when the document has no cover, 504 past `COVER_TIMEOUT_SECONDS`. Backfill: `python -m app.backfill_covers` |
 | GET | `/api/documents/{id}/pages/{n}` | `{page, width, height, image_url, text_quality, blocks:[{type: heading|paragraph|caption, text, bbox, level?, figure_id?}], figures:[Figure], references:[{text, label, target_figure_id, context}]}` |

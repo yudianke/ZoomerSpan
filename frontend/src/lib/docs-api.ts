@@ -1,5 +1,6 @@
 // Document-library API client. Real calls follow the contract; mock mode is chosen by lib/mode.ts.
 import { API_URL, answer as realAnswer, ApiError, json, mediaUrl, request } from "./api";
+import { getLearnerId } from "./api/progress";
 import { log } from "./log";
 import * as mock from "./mock/backend";
 import { getMode, modeSnapshot } from "./mode";
@@ -9,8 +10,33 @@ import type {
 
 const base = (id: string) => `/api/documents/${encodeURIComponent(id)}`;
 
-export async function listDocuments(): Promise<DocSummary[]> {
-  return (await getMode()) === "mock" ? mock.listDocuments() : request<DocSummary[]>("/api/documents", {});
+// Same identity header as the progress API, so an anonymous learner's own uploads are the ones they may manage.
+const who = (): HeadersInit => ({ "X-Learner-Id": getLearnerId() });
+
+export async function listDocuments(archived = false): Promise<DocSummary[]> {
+  if ((await getMode()) === "mock") return mock.listDocuments(archived);
+  return request<DocSummary[]>(archived ? "/api/documents?archived=1" : "/api/documents", { headers: who() });
+}
+
+/** Remove from the shelf (soft delete: nothing is erased, restoreDocument brings it back). */
+export async function archiveDocument(id: string): Promise<void> {
+  log("archive document", id);
+  if ((await getMode()) === "mock") return mock.manageDocument(id, { archived: true });
+  await request<DocSummary>(base(id), { method: "DELETE", headers: who() });
+}
+
+export async function restoreDocument(id: string): Promise<void> {
+  log("restore document", id);
+  if ((await getMode()) === "mock") return mock.manageDocument(id, { archived: false });
+  await request<DocSummary>(`${base(id)}/restore`, { method: "POST", headers: who() });
+}
+
+/** Rename; resolves with the title the backend stored (whitespace collapsed). */
+export async function renameDocument(id: string, title: string): Promise<string> {
+  log("rename document", id);
+  if ((await getMode()) === "mock") { await mock.manageDocument(id, { title }); return title; }
+  const out = await request<DocSummary>(base(id), { method: "PATCH", headers: { ...who(), "Content-Type": "application/json" }, body: JSON.stringify({ title }) });
+  return out.title;
 }
 
 // The backend names the per-section generation state `generation`; the UI uses `status`.
