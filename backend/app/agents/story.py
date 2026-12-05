@@ -1,7 +1,7 @@
 """Story Generation Agent."""
 import re
 from .llm import ask
-from .prompts import STORY
+from .prompts import CAST_RULES, STORY
 from .schemas import Chapter
 
 
@@ -52,7 +52,7 @@ def structure_errors(chapter, concept_ids):
 
 
 async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, feedback=None,
-                           *, client=None):
+                           *, client=None, cast=None):
     """Return a chapter shaped like assets/demo/chapter.json (includes the private answer)."""
     concepts = concept_list(concepts)
     ids = {c['id'] for c in concepts}
@@ -63,16 +63,21 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
         payload['previous_chapter'] = {k: previous.get(k) for k in ('title', 'characters', 'panels')}
     if feedback:
         payload['feedback'] = feedback
+    if cast:  # fixed per-document cast: characters, style and dialogue voices
+        payload['cast'] = cast
+        style = cast.get('style') or style
 
     def check(data):
-        if previous.get('characters'):
+        if cast:
+            data['characters'] = [{k: c[k] for k in ('id', 'name', 'description')} for c in cast['characters']]
+        elif previous.get('characters'):
             # Identity continuity is enforced in code, not trusted to the model.
             data['characters'] = [dict(c) for c in previous['characters']]
         errors = structure_errors(data, ids)
         if errors:
             raise ValueError('; '.join(errors))
 
-    chapter = await ask('story', STORY, payload, Chapter, client=client, check=check)
+    chapter = await ask('story', STORY + CAST_RULES if cast else STORY, payload, Chapter, client=client, check=check)
     chapter['visual_style'] = style
     chapter['concepts'] = concepts
     return chapter
