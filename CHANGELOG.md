@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Self-hosting: provider presets (`demo`, `local`, `cloud`, `gateway`), a `/settings` page and `GET/PUT /api/settings` + `POST /api/settings/test` to choose and test LLM, embedding and image servers (Ollama, LM Studio, llama.cpp, vLLM, ComfyUI), Dockerfiles with `docker-compose.yml` (optional `ollama` profile), `scripts/dev.sh`, and a README Self-hosting guide; development CORS accepts any localhost port.
 - Spaced review API (`GET /api/review/queue`, `POST /api/review/{card_id}/answer`, `GET /api/review/stats`): FSRS-scheduled daily cards from concept definitions, variants of attempted quiz questions and key comic panels; answers update concept mastery, XP and the study streak through the progress service.
 - Sections are normalised to Module (level 1) and Lesson (level 2), split by word count when unstructured; page `text_quality`, ligature fixes, better titles, repaired PDFs accepted with a warning, per-language chapter cache, and 10x faster image scanning (232-page book uploads in about 2 s).
 - Local image provider: `IMAGE_PROVIDER=comfyui` + `COMFYUI_URL` renders panels and cast portraits on a ComfyUI server (Qwen-Image-2.1 Turbo) instead of the paid OpenAI API, with reference-image editing and placeholder fallback; default stays OpenAI.
