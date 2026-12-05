@@ -71,7 +71,7 @@ export default function CitationPeek({ documentId, citation, onOpenFull, onClose
         </div>
       </div>
       <div className="min-h-0 flex-1 p-2">
-        <PageReader documentId={documentId} page={page} onPageChange={setPage} highlight={highlight} compact className="!rounded-xl" />
+        <PageReader documentId={documentId} page={page} onPageChange={setPage} highlight={highlight} compact className="!h-full !rounded-xl" />
       </div>
     </aside>
   );

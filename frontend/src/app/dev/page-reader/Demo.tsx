@@ -29,7 +29,7 @@ export default function Demo() {
         </button>
       </div>
       <div className="min-h-0 flex-1">
-        <PageReader documentId={doc} page={page} onPageChange={change} highlight={hl} />
+        <PageReader documentId={doc} page={page} onPageChange={change} highlight={hl} className="!h-full" />
       </div>
       {peek && (
         <CitationPeek

@@ -232,3 +232,15 @@ def test_http_contract_on_legacy_document(client, lesson):
     assert client.get("/api/me/stats", headers={"X-Learner-Id": "bad id!"}).status_code == 422
     pre = client.options("/api/me/stats", headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "x-learner-id"})
     assert pre.status_code == 200
+
+
+def test_pass_score_follows_shared_quiz_threshold(svc, monkeypatch):
+    """Quiz and progress share QUIZ_PASS_THRESHOLD (default 70); an explicit quiz_passed always wins."""
+    monkeypatch.delenv("QUIZ_PASS_THRESHOLD", raising=False)
+    assert rules.default_config()["pass_score"] == 70
+    assert svc.config(DOC)["pass_score"] == 70
+    assert not read(svc, "s1", 100, quiz_score=65)["section"]["quiz_passed"]                  # 65 < 70, no verdict sent
+    assert read(svc, "s2", 100, quiz_score=70)["section"]["quiz_passed"]                       # 70 passes
+    assert not read(svc, "s3", 100, quiz_score=95, quiz_passed=False)["section"]["quiz_passed"]  # explicit verdict wins
+    monkeypatch.setenv("QUIZ_PASS_THRESHOLD", "0.5")
+    assert rules.default_config()["pass_score"] == 50 and svc.config(DOC)["pass_score"] == 50

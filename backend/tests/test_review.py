@@ -174,7 +174,7 @@ def test_new_cards_are_capped_per_day(client, lesson, clock, monkeypatch):
         client.post(f"/api/review/{card['id']}/answer", json={"grade": "good"}, headers=H)
     assert queue(client, doc)["due_count"] == 0  # budget used up today ...
     clock.now += timedelta(days=1)
-    assert queue(client, doc)["due_count"] == 1  # ... the third (new) card comes tomorrow, the reviewed ones later
+    assert queue(client, doc)["due_count"] == 2  # ... two more new cards come tomorrow (the cap again), the reviewed ones later
     assert NEW_PER_DAY == 15
 
 

@@ -1,12 +1,13 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
 from ..knowledge.api import get_kg
-from ..progress.router import learner, service as progress_service
+from ..auth.deps import get_current_learner
+from ..progress.router import service as progress_service
 from .service import QUEUE_LIMIT, ReviewService
 
 log = logging.getLogger("app.review")
@@ -59,19 +60,19 @@ async def warm_quiz_banks(request: Request, svc: ReviewService, learner_id: str,
 
 @router.get("/queue")
 async def get_queue(request: Request, document_id: str | None = None, limit: Annotated[int, Query(ge=0, le=200)] = QUEUE_LIMIT,
-                    x_learner_id: str | None = Header(None), x_timezone: str | None = Header(None)):
-    svc, who = service(request), learner(x_learner_id)
+                    learner_id: str = Depends(get_current_learner), x_timezone: str | None = Header(None)):
+    svc, who = service(request), learner_id
     await prepare(request, svc, who, [document_id] if document_id else await run_in_threadpool(svc.document_ids, who))
     return await run_in_threadpool(svc.queue, who, document_id, limit, x_timezone)
 
 
 @router.post("/{card_id}/answer")
-async def post_answer(card_id: str, body: AnswerBody, request: Request, x_learner_id: str | None = Header(None), x_timezone: str | None = Header(None)):
-    return await run_in_threadpool(service(request).answer, learner(x_learner_id), card_id, body.grade, x_timezone)
+async def post_answer(card_id: str, body: AnswerBody, request: Request, learner_id: str = Depends(get_current_learner), x_timezone: str | None = Header(None)):
+    return await run_in_threadpool(service(request).answer, learner_id, card_id, body.grade, x_timezone)
 
 
 @router.get("/stats")
-async def get_stats(request: Request, document_id: str | None = None, x_learner_id: str | None = Header(None), x_timezone: str | None = Header(None)):
-    svc, who = service(request), learner(x_learner_id)
+async def get_stats(request: Request, document_id: str | None = None, learner_id: str = Depends(get_current_learner), x_timezone: str | None = Header(None)):
+    svc, who = service(request), learner_id
     await prepare(request, svc, who, [document_id] if document_id else await run_in_threadpool(svc.document_ids, who))
     return await run_in_threadpool(svc.stats, who, document_id, x_timezone)
