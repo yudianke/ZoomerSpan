@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  KNOWN_DOCUMENTS, RELATION_KINDS, USE_MOCK, getGraph, relationKind,
+  KNOWN_DOCUMENTS, RELATION_KINDS, isSampleData, getGraph, relationKind,
   type ConceptGraphData, type RelationKind,
 } from "@/lib/api/knowledge";
 
@@ -228,7 +228,7 @@ export default function ConceptGraph({ documentId }: { documentId: string }) {
             <option key={d.id} value={d.id}>{d.title}</option>
           ))}
         </select>
-        {USE_MOCK && <span className="rounded-full bg-soft px-2.5 py-1 text-xs text-muted">Sample data</span>}
+        {isSampleData() && <span className="rounded-full bg-soft px-2.5 py-1 text-xs text-muted">Sample data</span>}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Relationship types">
