@@ -29,3 +29,12 @@
   .btn-outline { background: white; color: var(--color-brand); }
   .btn-outline:hover:not(:disabled) { background: var(--color-sky); }
 }
+
+/* Quiz game feel (respects reduced motion). */
+@keyframes quiz-pop { 0% { transform: scale(0.92); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+@keyframes quiz-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+@keyframes quiz-float { 0% { opacity: 0; transform: translateY(8px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-28px); } }
+.quiz-pop { animation: quiz-pop 0.35s ease-out; }
+.quiz-shake { animation: quiz-shake 0.4s ease-in-out; }
+.quiz-float { animation: quiz-float 1.2s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) { .quiz-pop, .quiz-shake, .quiz-float { animation: none; } }
