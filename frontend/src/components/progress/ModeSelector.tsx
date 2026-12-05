@@ -8,7 +8,7 @@ import "./progress.css";
 const MODES: { id: ProgressMode; title: string; blurb: string; points: string[]; icon: React.ReactNode }[] = [
   { id: "free", title: "Free mode", blurb: "Read in any order, at your own pace.",
     points: ["Jump to any lesson", "Quizzes are optional", "Your XP and streak still count"], icon: <BookIcon size={22} /> },
-  { id: "mandatory", title: "Quest mode", blurb: "Unlock lessons one by one, like levels in a game.",
+  { id: "mandatory", title: "Challenge mode", blurb: "Unlock lessons one by one, like levels in a game.",
     points: ["Finish a lesson and pass its quiz to unlock the next", "Modules open in order", "Great for exam prep"], icon: <LockIcon size={22} /> },
 ];
 

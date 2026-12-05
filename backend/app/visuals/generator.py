@@ -8,7 +8,7 @@ import os
 import time
 from pathlib import Path
 from .prompts import cast_panel_prompt, panel_prompt
-from .providers import image_model, make_client, provider_configured
+from .providers import image_model, make_client, panel_size, provider_configured
 from .sketch import render_panel_svg
 from .storage import DEFAULT_MEDIA_ROOT, DEMO_ROOT, atomic_write, identifier, optimize
 
@@ -50,6 +50,7 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
     if mode not in ('auto', 'live', 'demo'):
         raise ValueError('VISUAL_MODE must be auto, live or demo')
     model = image_model()
+    size = panel_size()
     timeout = float(os.getenv('VISUAL_TIMEOUT_SECONDS', '90'))
     if timeout <= 0:
         raise ValueError('VISUAL_TIMEOUT_SECONDS must be positive')
@@ -68,7 +69,7 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
             pid = panel['id']
             ref_key = ','.join(hashlib.sha256(b).hexdigest() for _, b in panel_refs)
             # Cache key = model + prompt + hashes of the reference images (unchanged when no cast).
-            digest = hashlib.sha256((model + '\n' + prompt + ('\n' + ref_key if ref_key else '')).encode()).hexdigest()
+            digest = hashlib.sha256((model + '\n' + size + '\n' + prompt + ('\n' + ref_key if ref_key else '')).encode()).hexdigest()
             cache = root / '_cache' / (digest + '.webp')
             ext = '.webp'
             data = None
@@ -82,8 +83,8 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
                     log.warning('Unreadable visual cache: %s', digest)
             if data is None and client is not None and mode != 'demo':
                 try:
-                    log.info('Generating panel %s/%s refs=%d', chapter_id, pid, len(panel_refs))
-                    args = dict(model=model, prompt=prompt, size='1024x1024', quality='low', output_format='webp')
+                    log.info('Generating panel %s/%s refs=%d size=%s', chapter_id, pid, len(panel_refs), size)
+                    args = dict(model=model, prompt=prompt, size=size, quality='low', output_format='webp')
                     started = time.monotonic()
                     if panel_refs:
                         files = [(cid + '.webp', data_, 'image/webp') for cid, data_ in panel_refs]

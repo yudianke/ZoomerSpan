@@ -75,6 +75,12 @@ retries, and sequential generation. Provider failures are logged by exception
 type without keys, source text or raw error messages. Local storage failures
 propagate so the backend can report an infrastructure error.
 
+## Panel format
+
+Panels are landscape yonkoma frames (about 3:2 on OpenAI, 4:3 on ComfyUI). Override with `PANEL_WIDTH` and
+`PANEL_HEIGHT`; the size is part of the cache key. A panel with a `beat` (or `arc_beat`) of `ki`, `sho`, `ten`
+or `ketsu` gets a composition hint (`ten` asks for a more dramatic angle); panels without one get none.
+
 ## Cast (fixed characters and art style per document)
 
 Each document has one cast of 2-4 characters (name, appearance, colors, personality, catchphrase), an art

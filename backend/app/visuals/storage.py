@@ -28,7 +28,7 @@ def atomic_write(path, data):
 def optimize(data):
     with Image.open(io.BytesIO(data)) as image:
         image = ImageOps.exif_transpose(image).convert('RGB')
-        image.thumbnail((1024, 1024))
+        image.thumbnail((1600, 1600))
         out = io.BytesIO()
         image.save(out, 'WEBP', quality=82, method=6)
         return out.getvalue()

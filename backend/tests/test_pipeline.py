@@ -51,7 +51,9 @@ def test_live_corrects_once_before_render_and_reuses_context(settings, lesson):
     with TestClient(create_app(settings, agents=agents.functions(), renderer=agents.render)) as client:
         chapter = generate(client, upload(client, lesson).json()["document_id"])
         assert chapter.status_code == 200, chapter.text
-        assert agents.events == ["extract", "story", "validate", "story", "validate", "render"]
+        # Art is drawn while the first draft is validated, and again for the corrected draft.
+        assert [e for e in agents.events if e != "render"] == ["extract", "story", "validate", "story", "validate"]
+        assert agents.events.count("render") == 2
         correction = agents.story_calls[1]["feedback"]
         assert correction["kind"] == "validation_correction" and correction["notes"]
         assert correction["draft_to_revise"]["quiz"]["correct_index"] == 1
@@ -61,7 +63,8 @@ def test_live_corrects_once_before_render_and_reuses_context(settings, lesson):
         agents.events.clear()
         result = answer(client, chapter, 0)
         assert result.status_code == 200, result.text
-        assert agents.events == ["story", "validate", "render"]
+        assert [e for e in agents.events if e != "render"] == ["story", "validate"]
+        assert agents.events.count("render") == 1
         assert agents.story_calls[-1]["feedback"]["kind"] == "remediation"
         assert agents.story_calls[-1]["previous_chapter"]["characters"] == chapter["characters"]
         assert agents.story_calls[-1]["concepts"] == chapter["concepts"]
@@ -70,13 +73,13 @@ def test_live_corrects_once_before_render_and_reuses_context(settings, lesson):
         assert_public(result.json()["next_chapter"])
 
 
-def test_persistent_validation_failure_never_renders_or_saves_chapter(settings, lesson):
+def test_persistent_validation_failure_never_saves_chapter(settings, lesson):
     settings.app_mode = "live"
     agents = FakeAgents(failures=20)
     with TestClient(create_app(settings, agents=agents.functions(), renderer=agents.render)) as client:
         result = generate(client, upload(client, lesson).json()["document_id"])
         assert result.status_code == 502 and "one correction" in result.json()["detail"]
-        assert agents.events == ["extract", "story", "validate", "story", "validate"]
+        assert [e for e in agents.events if e != "render"] == ["extract", "story", "validate", "story", "validate"]
         with client.app.state.database.sessions() as session:
             assert session.scalar(select(func.count()).select_from(ChapterRecord)) == 0
 
