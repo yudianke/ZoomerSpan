@@ -80,6 +80,14 @@ class Chapter(Strict):
     quiz: Quiz
 
 
+class PanelCheck(Strict):
+    panel_id: str
+    support: Literal['supported', 'partial', 'unsupported']
+    unsupported_claims: List[str]
+    decorative: bool
+    correction: str
+
+
 class Issue(Strict):
     severity: Literal['error', 'warning']
     location: str
@@ -91,6 +99,7 @@ class Review(Strict):
     issues: List[Issue]
     covered_concept_ids: List[str]
     answer_correct: bool
+    panel_checks: List[PanelCheck]
 
 
 class Feedback(Strict):

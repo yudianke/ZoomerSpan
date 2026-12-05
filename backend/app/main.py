@@ -22,6 +22,7 @@ from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, Document
 from .services import assets, hooks
 from .services.documents import parse_document
 from .services import locate as locate_service
+from .services.knowledge_source import sections_chunk_source
 from .services.library import Library, language_key, language_options
 from .progress import router as progress_router
 from .services.errors import ServiceError
@@ -87,6 +88,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return JSONResponse(status_code=500, content={"detail": "An internal error occurred. Please retry."})
 
     install_knowledge(app)
+    if getattr(app.state, "knowledge", None) is not None:  # index real sections instead of page-derived ids
+        app.state.knowledge.chunk_source = sections_chunk_source(database)
 
     @app.get("/api/health", response_model=HealthResponse)
     async def health():
