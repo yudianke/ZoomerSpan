@@ -1,0 +1,48 @@
+/* Reading settings (see settings.ts). Unlayered on purpose: it must beat Tailwind utilities. */
+@import "@fontsource/atkinson-hyperlegible/latin-400.css";
+@import "@fontsource/atkinson-hyperlegible/latin-700.css";
+@import "@fontsource/opendyslexic/latin-400.css";
+@import "@fontsource/opendyslexic/latin-700.css";
+
+/* Text size: every rem-based size scales with the root. */
+html { font-size: calc(100% * var(--a11y-font-scale, 1)); }
+
+/* Reading font. Fall back to the stack so a missing file never blanks the page. */
+html[data-a11y-font="atkinson"] { --font-sans: "Atkinson Hyperlegible", system-ui, sans-serif; }
+html[data-a11y-font="dyslexic"] { --font-sans: "OpenDyslexic", "Atkinson Hyperlegible", system-ui, sans-serif; }
+html[data-a11y-font="dyslexic"] body { letter-spacing: 0.02em; word-spacing: 0.06em; }
+html:not([data-a11y-font="default"]) body, html:not([data-a11y-font="default"]) button, html:not([data-a11y-font="default"]) input,
+html:not([data-a11y-font="default"]) select, html:not([data-a11y-font="default"]) textarea { font-family: var(--font-sans); }
+
+/* Line spacing for running text; headings keep their tight leading. */
+html:not([data-a11y-lh="default"]) :where(p, li, dd, dt, figcaption, blockquote, label, summary, td, th, legend) { line-height: var(--a11y-line-height) !important; }
+
+/* High contrast: darker text, solid borders, no tinted backgrounds. */
+html[data-a11y-contrast="high"] {
+  --color-ink: #000;
+  --color-muted: #1f2937;
+  --color-brand: #0030a8;
+  --color-brand-dark: #001f70;
+  --color-line: #374151;
+  --color-sky: #fff;
+  --color-soft: #fff;
+}
+html[data-a11y-contrast="high"] body { background: #fff; color: #000; }
+html[data-a11y-contrast="high"] .card { border-width: 2px; }
+html[data-a11y-contrast="high"] a { text-decoration: underline; text-underline-offset: 0.15em; }
+html[data-a11y-contrast="high"] .text-white\/70, html[data-a11y-contrast="high"] .text-white\/60 { color: #fff; }
+
+/* Reduced motion: no animation, no smooth scrolling. */
+html[data-a11y-motion="reduce"] { scroll-behavior: auto; }
+html[data-a11y-motion="reduce"] *, html[data-a11y-motion="reduce"] *::before, html[data-a11y-motion="reduce"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Visible keyboard focus on any background: two-tone ring. */
+:focus-visible { outline: 3px solid var(--color-brand, #0056d2); outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
+
+.a11y-skip { position: absolute; left: 0.75rem; top: -4rem; z-index: 100; background: #fff; color: #00419e; font-weight: 700; padding: 0.6rem 1rem; border: 2px solid #00419e; border-radius: 0.5rem; }
+.a11y-skip:focus { top: 0.75rem; }
