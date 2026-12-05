@@ -54,6 +54,15 @@ class Panel(Strict):
     emphasis: List[str]
     role: Literal['pretraining', 'teach', 'summary']
     arc_beat: Literal['ki', 'sho', 'ten', 'ketsu']
+    strip_id: str
+
+
+class Strip(Strict):
+    """One four-panel strip (yonkoma): panel_ids has exactly 4 entries, in ki, sho, ten, ketsu order."""
+    id: str
+    title: str
+    concept_ids: List[str]
+    panel_ids: List[str]
 
 
 class Segment(Strict):
@@ -86,7 +95,7 @@ class Chapter(Strict):
     title: str
     characters: List[Character]
     panels: List[Panel]
-    segments: List[Segment]
+    strips: List[Strip]
     story_summary: str
     arc: Arc
     quiz: Quiz

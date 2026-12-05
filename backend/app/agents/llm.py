@@ -46,13 +46,25 @@ def _env(*names, default=''):
     return default
 
 
-def _settings():
+def _thinking_off(step, model):
+    """Reasoning models (DeepSeek) spend most of the wall time on hidden thinking tokens.
+
+    LLM_THINKING=on|off (default: off for deepseek models); LLM_THINKING_<STEP>=on|off overrides one step."""
+    value = _env(f'LLM_THINKING_{step.upper()}', 'LLM_THINKING', default='').lower()
+    if not value:
+        value = 'off' if 'deepseek' in model.lower() else 'on'
+    return value in ('off', '0', 'false', 'no', 'disabled')
+
+
+def _settings(step=''):
     style = _env('LLM_API_STYLE', default='responses').lower()
     if style not in STYLES:
         raise AgentError(f'LLM_API_STYLE must be one of {STYLES}, got {style!r}')
+    model = _env(f'LLM_TEXT_MODEL_{step.upper()}', 'LLM_TEXT_MODEL', 'OPENAI_TEXT_MODEL', default='gpt-6.2-sol')
     return {
         'style': style,
-        'model': _env('LLM_TEXT_MODEL', 'OPENAI_TEXT_MODEL', default='gpt-6.2-sol'),
+        'extra_body': {'thinking': {'type': 'disabled'}} if style == 'chat' and _thinking_off(step, model) else None,
+        'model': model,
         'base_url': _env('LLM_BASE_URL', 'OPENAI_BASE_URL'),
         'api_key': _env('LLM_API_KEY', 'OPENAI_API_KEY'),
         'format': _env('LLM_RESPONSE_FORMAT', default='json_schema').lower(),
@@ -76,8 +88,9 @@ async def _call(client, cfg, instructions, body, schema, json_schema, problem):
     if cfg['style'] == 'chat':
         fmt = ({'type': 'json_object'} if cfg['format'] == 'json_object' else
                {'type': 'json_schema', 'json_schema': {'name': schema.__name__, 'schema': json_schema, 'strict': True}})
+        extra = {'extra_body': cfg['extra_body']} if cfg.get('extra_body') else {}
         response = await client.chat.completions.create(
-            model=cfg['model'], response_format=fmt,
+            model=cfg['model'], response_format=fmt, **extra,
             messages=_chat_messages(instructions, body, json_schema, problem, cfg['format']))
         choice = response.choices[0]
         text = choice.message.content or ''
@@ -91,14 +104,21 @@ async def _call(client, cfg, instructions, body, schema, json_schema, problem):
     return response.model_dump_json(), response.output_text, False
 
 
+def raw_usage(raw):
+    try:
+        return json.loads(raw).get('usage') or {}
+    except ValueError:
+        return {}
+
+
 async def ask(step, instructions, payload, schema, *, client=None, check=None):
-    cfg = _settings()
+    cfg = _settings(step)
     timeout = float(os.getenv('AGENT_TIMEOUT_SECONDS', '90'))
     raw_dir = Path(os.getenv('AGENT_RAW_DIR') or DEFAULT_RAW_DIR)
     body = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     json_schema = schema.model_json_schema()
     # The cache is per provider+model+style: switching gateways must not reuse another model's answers.
-    key = hashlib.sha256(json.dumps([cfg['style'], cfg['base_url'], cfg['model'], cfg['format'],
+    key = hashlib.sha256(json.dumps([cfg['style'], cfg['base_url'], cfg['model'], cfg['format'], cfg['extra_body'],
                                      instructions, body, json_schema]).encode()).hexdigest()[:20]
     cache = raw_dir / f'{step}-{key}.cache.json'
     if cache.exists():
@@ -132,7 +152,10 @@ async def ask(step, instructions, payload, schema, *, client=None, check=None):
                 raise AgentError(f'{step}: provider call failed ({type(exc).__name__})') from exc
             # The paid response is kept on disk before any parsing.
             _write(raw_dir / f'{step}-{key}-{attempt}.raw.json', raw)
-            log.info('%s: provider answered in %.1fs', step, asyncio.get_running_loop().time() - started)
+            usage = getattr(raw_usage(raw), 'get', lambda *_: None)
+            log.info('%s: provider answered in %.1fs prompt_tokens=%s completion_tokens=%s thinking=%s', step,
+                     asyncio.get_running_loop().time() - started, usage('prompt_tokens'), usage('completion_tokens'),
+                     'off' if cfg['extra_body'] else 'default')
             try:
                 if truncated:
                     raise ValueError('output was truncated (finish_reason=length)')

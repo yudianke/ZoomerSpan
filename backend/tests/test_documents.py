@@ -360,16 +360,18 @@ def test_knowledge_indexes_real_section_ids(client, settings):
 
 
 def test_cancelled_job_shows_none_and_failed_job_shows_error(client, settings):
-    import asyncio
+    from uuid import uuid4
+
+    from app.jobs.store import JobRow
     settings.min_section_words = 10
     doc = post_doc(client, build_textbook(pages=4, outline=True))
-    manager = client.app.state.jobs
+    store = client.app.state.jobs.store
     first, second = doc["sections"][1]["id"], doc["sections"][2]["id"]
-
-    store = manager.store
-    for sid, final in ((first, "cancelled"), (second, "failed")):  # rows written straight to a terminal state
-        payload = {"document_id": doc["id"], "section_id": sid, "genre": "fantasy", "difficulty": "beginner"}
-        job_id, _ = store.enqueue("generate_section", payload, f"{doc['id']}:{sid}:x", 1)
-        store.finish(job_id, final, error="boom" if final == "failed" else None)
+    # Rows are inserted already terminal (never "queued"), so the live job worker cannot claim or overwrite them.
+    with store.sessions.begin() as session:
+        for sid, final in ((first, "cancelled"), (second, "failed")):
+            payload = {"document_id": doc["id"], "section_id": sid, "genre": "fantasy", "difficulty": "beginner"}
+            session.add(JobRow(id=str(uuid4()), kind="generate_section", payload=payload, dedupe_key=f"{doc['id']}:{sid}:x",
+                               status=final, attempts=1, max_attempts=1, error="boom" if final == "failed" else None))
     status = {s["id"]: s["generation"] for s in client.get(f"/api/documents/{doc['id']}").json()["sections"]}
     assert status[first] == "none" and status[second] == "error", status

@@ -37,3 +37,17 @@ def make_client(timeout):
         return ComfyUIClient(os.environ['COMFYUI_URL'], timeout=timeout)
     from openai import AsyncOpenAI
     return AsyncOpenAI(timeout=timeout, max_retries=0)
+
+
+def panel_size():
+    """Panel size 'WxH' (yonkoma banner, about 4:3). PANEL_WIDTH/PANEL_HEIGHT override the provider default:
+    1024x768 for ComfyUI, 1536x1024 (a standard landscape size) for OpenAI."""
+    default = (1024, 768) if image_provider() == 'comfyui' else (1536, 1024)
+    try:
+        width = int(os.getenv('PANEL_WIDTH', default[0]))
+        height = int(os.getenv('PANEL_HEIGHT', default[1]))
+    except ValueError:
+        raise ValueError('PANEL_WIDTH and PANEL_HEIGHT must be integers') from None
+    if not (256 <= width <= 4096 and 256 <= height <= 4096):
+        raise ValueError('PANEL_WIDTH and PANEL_HEIGHT must be between 256 and 4096')
+    return f'{width}x{height}'

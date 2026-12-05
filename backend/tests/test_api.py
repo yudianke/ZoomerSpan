@@ -29,7 +29,7 @@ def assert_public(chapter):
     assert "image_prompt" not in json.dumps(chapter)
     assert "explanation" not in chapter["quiz"]
     assert chapter["chapter_id"] and chapter["document_id"]
-    assert 4 <= len(chapter["panels"]) <= 6
+    assert 4 <= len(chapter["panels"]) <= 16
 
 
 def test_health_and_cors(client):

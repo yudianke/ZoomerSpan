@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, File, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -13,7 +13,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from . import auth
-from .auth import Identity, get_identity
+from .auth import Identity, get_current_learner, get_identity
+from .auth import access
 from .config import Settings
 from .db import Database
 from . import jobs
@@ -36,7 +37,7 @@ from .quiz import create_router as create_quiz_router
 from .quiz.bank import pick_panel
 from .visuals.cast_router import install as install_cast
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s.%(msecs)03d %(levelname)s %(name)s %(message)s", datefmt="%H:%M:%S")
 log = logging.getLogger(__name__)
 
 
@@ -55,7 +56,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
         await app.state.jobs.stop()
         await run_in_threadpool(database.close)
 
-    app = FastAPI(title="ZoomerSpan API", version="1.0.0", lifespan=lifespan,
+    app = FastAPI(title="ZoomerSpan API", version="1.0.0", lifespan=lifespan, dependencies=[Depends(access.guard)],
                   responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 500, 502, 503, 504)})
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
     quiz_router, quiz_store = create_quiz_router(database, settings)
@@ -256,20 +257,23 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return public_chapter(cached, library.figure_index(document))
 
     @app.post("/api/generate", response_model=Chapter)
-    async def generate(request: GenerateRequest):
+    async def generate(request: GenerateRequest, http: Request):
+        await run_in_threadpool(access.require_document, http, request.document_id)
         # Legacy entry point: always generates; defaults to the first section.
         return await library.generate(str(request.document_id), request.section_id, request.genre, request.difficulty,
                                       language=language_options(request.output_language, request.keep_terms_in_source_language))
 
     @app.post("/api/answer", response_model=AnswerResponse)
-    async def answer(request: AnswerRequest):
+    async def answer(request: AnswerRequest, http: Request, learner: str = Depends(get_current_learner)):
+        known = await run_in_threadpool(database.chapter, str(request.chapter_id))
+        await run_in_threadpool(access.require_document, http, known["document_id"])
         # Commit before any external generation. A failed continuation must not lose the attempt.
-        result = await run_in_threadpool(database.record_answer, str(request.chapter_id), request.quiz_id, request.selected_index)
+        result = await run_in_threadpool(database.record_answer, str(request.chapter_id), request.quiz_id, request.selected_index, learner)
         previous = result["chapter"]
         concept = next((c for c in previous["concepts"] if c["id"] == previous["draft"]["quiz"]["concept_id"]), None) or {}
         try:  # quiz_attempts feeds the future review feature; never block grading on it
             await run_in_threadpool(lambda: quiz_store.record_attempt(
-                request.user_id or "demo", previous["draft"]["quiz"]["concept_id"], result["correct"], request.quiz_id,
+                learner, previous["draft"]["quiz"]["concept_id"], result["correct"], request.quiz_id,
                 chapter_id=str(request.chapter_id), session_id="checkpoint"))
         except Exception as exc:
             log.warning("quiz_attempt record failed error_type=%s", type(exc).__name__)
@@ -285,7 +289,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
                                              previous["difficulty"], previous=previous, feedback=feedback, origin="answer")
         except ServiceError as error:
             raise ServiceError(error.status_code, "Your answer was saved, but continuation generation failed. " + error.detail) from None
-        mastery = await run_in_threadpool(database.mastery, previous["document_id"])
+        mastery = await run_in_threadpool(database.mastery, previous["document_id"], learner)
         return AnswerResponse(correct=result["correct"], feedback=result["feedback"], mastery=mastery, next_chapter=chapter, **source)
 
     return app
