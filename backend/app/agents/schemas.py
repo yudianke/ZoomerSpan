@@ -81,6 +81,11 @@ class Quiz(Strict):
     explanation: str
 
 
+class Revision(Strict):
+    """Replacement panels for the strips that failed validation: same ids, same order."""
+    panels: List[Panel]
+
+
 class Arc(Strict):
     """This lesson's place in the series: its module arc, what happens and the hook to the next lesson."""
     module_arc_title: str

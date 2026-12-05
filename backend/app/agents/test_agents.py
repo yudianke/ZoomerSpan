@@ -1,4 +1,5 @@
 """Offline tests with a fake client: python -m unittest backend.app.agents.test_agents -v"""
+import asyncio
 import copy
 import json
 import os
@@ -11,6 +12,8 @@ from . import (AgentError, extract_knowledge, generate_chapter, personalize, pub
                validate_chapter)
 from . import grounding
 from . import bible as bible_mod
+from . import context as context_mod
+from .story import revise_panels
 from .schemas import Bible, Chapter, Knowledge, Review
 
 SAMPLES = Path(__file__).resolve().parent / 'samples'
@@ -225,6 +228,59 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api, pages=cur,
                                document_id='d1', retrieve=boom)
         self.assertNotIn('context', json.loads(api.calls[0]['input']))
+
+    async def test_revise_panels_rewrites_only_the_failing_strip(self):
+        draft = copy.deepcopy(SAMPLE['chapter'])
+        new = copy.deepcopy(CHAPTER['panels'][4:8])  # strip s2 comes back rewritten
+        for p in new:
+            p['dialogue'] = [{'speaker': 'Nova', 'text': 'Only what the page says.'}]
+            p['source']['quote'] = 'Invented quote that is not on the page at all.'  # repaired in code
+        api = Fake({'panels': new})
+        merged = await revise_panels(SAMPLE['knowledge'], draft, ['p6'], ['p6: unsupported claim'], client=api, pages=PAGES)
+        sent = json.loads(api.calls[0]['input'])
+        self.assertEqual([p['id'] for p in sent['strips_to_rewrite']], ['p5', 'p6', 'p7', 'p8'])
+        self.assertEqual([p['id'] for p in sent['rest_of_lesson']], ['p1', 'p2', 'p3', 'p4'])
+        self.assertEqual(merged['panels'][:4], draft['panels'][:4])  # untouched
+        self.assertEqual(merged['panels'][5]['dialogue'][0]['text'], 'Only what the page says.')
+        self.assertEqual(merged['panels'][5]['strip_id'], 's2')
+        self.assertIn(merged['panels'][5]['source']['quote'], ' '.join(PAGES[0].split()))
+        wrong = Fake({'panels': new[:2]}, {'panels': new})
+        await revise_panels(SAMPLE['knowledge'], draft, ['p6'], [], client=wrong, pages=PAGES)
+        self.assertIn('exactly these panel ids', wrong.calls[1]['input'])
+
+    async def test_retrieval_is_bounded_and_skipped_until_indexed(self):
+        async def slow(query, document_id, k):
+            await asyncio.sleep(5)
+        with patch.object(context_mod, 'RETRIEVE_TIMEOUT', 0.05):
+            ctx = await context_mod.build_context(SAMPLE['knowledge'], [{'page': 1, 'text': 't'}], 'd1', retrieve=slow)
+        self.assertEqual(ctx, {})
+        calls = []
+
+        class Engine:
+            pass
+
+        class Kg:
+            engine = Engine()
+
+            def retrieve(self, q, d, k):
+                calls.append(q)
+                return []
+
+        class Store:
+            @staticmethod
+            def connect(engine):
+                from contextlib import contextmanager
+
+                @contextmanager
+                def cm():
+                    yield SimpleNamespace(execute=lambda *a: SimpleNamespace(fetchone=lambda: None))
+                return cm()
+
+        know = SimpleNamespace(get_default=lambda: Kg())
+        with patch.object(context_mod.importlib, 'import_module', return_value=Store):
+            retrieve = await context_mod._indexed_retrieve(know)
+            self.assertEqual(await retrieve('q', 'd1', 5), [])
+        self.assertEqual(calls, [])  # not indexed: the index was never queried and nothing waited
 
     async def test_validation_accepts_grounded_sample(self):
         api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True, 'panel_checks': []})
