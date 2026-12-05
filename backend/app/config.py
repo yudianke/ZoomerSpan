@@ -34,7 +34,6 @@ class Settings:
     min_section_words: int = 80
     max_section_words: int = 1500  # longer sections are split into balanced parts of roughly this size
     assets_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/assets")
-<<<<<<< HEAD
     # OCR for scanned or garbled-font pages (services/ocr.py). Off by default. llm = vision model through the OpenAI-compatible
     # gateway (LLM_BASE_URL, LLM_API_KEY, OCR_MODEL); tesseract = local binary if installed.
     ocr_provider: str = "off"
@@ -45,7 +44,6 @@ class Settings:
     ocr_workers: int = 3
     ocr_lang: str = "eng"
     ocr_min_text_quality: float = 0.9  # text layer below this (0-1) is treated as garbled and re-read by OCR
-=======
     # Optional accounts (backend/app/auth). Off by default: the anonymous X-Learner-Id flow is unchanged.
     auth_enabled: bool = False
     auth_session_days: int = 30
@@ -55,7 +53,6 @@ class Settings:
     auth_login_max_attempts: int = 5  # failed logins per IP+email per window; the per-IP cap is 6x
     auth_register_max_per_window: int = 10
     auth_rate_window_seconds: float = 900
->>>>>>> origin/main
 
     def __post_init__(self):
         if self.app_mode not in {"demo", "live"}:
@@ -110,7 +107,6 @@ class Settings:
             min_section_words=int(os.getenv("MIN_SECTION_WORDS", "80")),
             max_section_words=int(os.getenv("MAX_SECTION_WORDS", "1500")),
             assets_dir=Path(os.getenv("ASSETS_DIR", "data/assets")),
-<<<<<<< HEAD
             ocr_provider=os.getenv("OCR_PROVIDER", "off"),
             ocr_model=os.getenv("OCR_MODEL", ""),
             ocr_max_pages=int(os.getenv("OCR_MAX_PAGES", "20")),
@@ -119,13 +115,11 @@ class Settings:
             ocr_workers=int(os.getenv("OCR_WORKERS", "3")),
             ocr_lang=os.getenv("OCR_LANG", "eng"),
             ocr_min_text_quality=float(os.getenv("OCR_MIN_TEXT_QUALITY", "0.9")),
-=======
             auth_enabled=os.getenv("AUTH_ENABLED", "false").lower() == "true",
             auth_session_days=int(os.getenv("AUTH_SESSION_DAYS", "30")),
             auth_cookie_secure=os.getenv("AUTH_COOKIE_SECURE", "false").lower() == "true",
             auth_login_max_attempts=int(os.getenv("AUTH_LOGIN_MAX_ATTEMPTS", "5")),
             auth_rate_window_seconds=float(os.getenv("AUTH_RATE_WINDOW_SECONDS", "900")),
->>>>>>> origin/main
         )
 
 
