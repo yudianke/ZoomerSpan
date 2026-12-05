@@ -85,6 +85,7 @@ class SectionOut(BaseModel):
     part: int = 1
     parts: int = 1
     order: int = 0
+    outline_level: int | None = None  # level in the PDF outline / heading hierarchy before Module-Lesson normalisation
     parent_id: str | None = None  # nearest enclosing section; level-1 sections are Modules, deeper ones Lessons
     module_id: str | None = None  # id of the level-1 ancestor (itself for a Module)
     kind: Literal["module", "lesson"] = "lesson"  # module = has child lessons
@@ -136,6 +137,7 @@ class PageOut(BaseModel):
     width: float | None = None  # PDF points
     height: float | None = None
     image_url: str | None = None
+    text_quality: float | None = None  # 0..1; low values (garbled or no text layer) are OCR candidates
     blocks: list[BlockOut]
     figures: list[FigureOut]
     references: list[ReferenceOut]
