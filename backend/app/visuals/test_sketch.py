@@ -205,6 +205,14 @@ class SketchFilesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['errors'], {f'p{i}': 'RuntimeError' for i in range(1, 5)})
         self.assertTrue((self.root / 'chap-3' / 'p1.svg').exists())
 
+    async def test_sixteen_panel_chapter_with_strip_fields(self):
+        beats = BEATS * 4
+        draft = {**self.draft, 'panels': [{**PANEL, 'id': f'p{i + 1}', 'strip_id': f's{i // 4 + 1}', 'beat': beats[i], 'role': 'teach'} for i in range(16)]}
+        with patch.dict(os.environ, {'VISUAL_MODE': 'demo'}):
+            result = await render_panels(draft, 'chap-4', media_root=self.root)
+        self.assertEqual(len(result['images']), 16)
+        self.assertIn('Strip beat: ten.', (self.root / 'chap-4' / 'p7.svg').read_text())
+
     def test_cast_portrait_placeholder_is_svg(self):
         from .cast_refs import placeholder_portrait
         data = placeholder_portrait(CAST['characters'][0], 'comic')
