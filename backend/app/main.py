@@ -18,6 +18,7 @@ from .schemas import AnswerRequest, AnswerResponse, Chapter, ErrorResponse, Gene
 from .services.documents import MAX_UPLOAD_BYTES, parse_document
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
+from .visuals.cast_router import install as install_cast
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 log = logging.getLogger(__name__)
@@ -41,6 +42,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
                   responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 500, 502, 503, 504)})
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
     jobs.setup(app, database=database, pipeline=pipeline)
+    install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
                        allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
     app.include_router(progress_router)

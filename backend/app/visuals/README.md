@@ -63,6 +63,24 @@ retries, and sequential generation. Provider failures are logged by exception
 type without keys, source text or raw error messages. Local storage failures
 propagate so the backend can report an infrastructure error.
 
+## Cast (fixed characters and art style per document)
+
+Each document has one cast of 2-4 characters (name, appearance, colors, personality, catchphrase), an art
+style (`manga` B&W Japanese, `manhwa` color webtoon, `comic` American) and a genre (`adventure`, `mystery`,
+`school`, `scifi`, `fantasy`), stored in the `cast_documents` and `cast_characters` SQLite tables.
+
+- `GET/PUT /api/documents/{id}/cast`: GET creates a default cast on first use; PUT replaces `style`, `genre`
+  and/or `characters` (omitted fields are kept; editing a character's look marks its portrait `ref_stale`).
+- `POST /api/documents/{id}/cast/regenerate`: body `{"character_id": "..."}` redraws that portrait;
+  empty body draws every missing or stale one.
+- Each character gets one reference portrait (`media/cast/{document_id}/`), made through `images.generate`
+  with `OPENAI_IMAGE_MODEL` (`CAST_REF_QUALITY`, default `medium`). Every panel then calls `images.edit`
+  with the portraits of the characters named in that panel as the `image` list (gpt-image-2 accepts several
+  input images on the edit endpoint). Panel cache key = model + prompt + hashes of the reference images.
+- Offline (`APP_MODE=demo`, `VISUAL_MODE=demo`, or no key) portraits are palette-colored placeholders and
+  no paid call is made. The pipeline uses a document's cast once it exists (opening or editing it creates
+  it); set `CAST_ENABLED=false` to ignore casts. Per-image time and token usage are logged.
+
 ## References
 
 [OpenAI Images API](https://developers.openai.com/api/docs/guides/image-generation)
