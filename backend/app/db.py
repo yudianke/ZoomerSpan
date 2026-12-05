@@ -72,6 +72,7 @@ class Attempt(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), index=True)
     chapter_id: Mapped[str] = mapped_column(ForeignKey("chapters.id"))
+    learner_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)  # who answered; NULL = before per-learner records
     quiz_id: Mapped[str]
     concept_id: Mapped[str]
     selected_index: Mapped[int]
@@ -107,7 +108,7 @@ class Database:
         # create_all never alters existing tables: add the columns introduced after the first release.
         inspector = inspect(self.engine)
         with self.engine.begin() as connection:
-            for table in (Document, ChapterRecord):
+            for table in (Document, ChapterRecord, Attempt):
                 present = {column["name"] for column in inspector.get_columns(table.__tablename__)}
                 for column in table.__table__.columns:
                     if column.name not in present:
@@ -141,6 +142,11 @@ class Database:
         if with_pages:
             result["pages"] = self.pages(document_id) or result["pages"]
         return result
+
+    def access_row(self, document_id: str):
+        """(owner_id, learner_id) of a document, or None when it does not exist. Cheap: used by every guarded request."""
+        with self.sessions() as session:
+            return session.execute(select(Document.owner_id, Document.learner_id).where(Document.id == document_id)).first()
 
     def documents(self, visible_to: tuple[str | None, str | None] | None = None) -> list[dict]:
         """`visible_to=(owner_id, learner_id)` limits the shelf to that caller plus unowned documents."""
@@ -237,7 +243,7 @@ class Database:
                 raise ServiceError(404, "Chapter not found.")
             return snapshot(row)
 
-    def record_answer(self, chapter_id: str, quiz_id: str, selected_index: int) -> dict:
+    def record_answer(self, chapter_id: str, quiz_id: str, selected_index: int, learner_id: str | None = None) -> dict:
         with self.sessions.begin() as session:
             chapter = session.get(ChapterRecord, chapter_id)
             if chapter is None:
@@ -249,19 +255,22 @@ class Database:
                 raise ServiceError(422, "selected_index must be an integer within the quiz options.")
             correct = selected_index == quiz["correct_index"]
             session.add(Attempt(document_id=chapter.document_id, chapter_id=chapter.id,
-                                quiz_id=quiz_id, concept_id=quiz["concept_id"],
+                                learner_id=learner_id, quiz_id=quiz_id, concept_id=quiz["concept_id"],
                                 selected_index=selected_index, correct=correct))
             session.flush()
-            mastery = self._mastery(session, chapter.document_id)
+            mastery = self._mastery(session, chapter.document_id, learner_id)
             return {"correct": correct, "feedback": quiz["explanation"], "mastery": mastery,
                     "chapter": snapshot(chapter)}
 
     @staticmethod
-    def _mastery(session, document_id):
-        # Single demo learner. Latest attempt per document/concept wins; no score accumulation.
-        attempts = session.scalars(select(Attempt).where(Attempt.document_id == document_id).order_by(Attempt.id))
+    def _mastery(session, document_id, learner_id=None):
+        # Latest attempt per document/concept wins; no score accumulation. learner_id None = every learner (tests, tools).
+        query = select(Attempt).where(Attempt.document_id == document_id)
+        if learner_id is not None:
+            query = query.where(Attempt.learner_id == learner_id)
+        attempts = session.scalars(query.order_by(Attempt.id))
         return {attempt.concept_id: int(attempt.correct) for attempt in attempts}
 
-    def mastery(self, document_id: str) -> dict:
+    def mastery(self, document_id: str, learner_id: str | None = None) -> dict:
         with self.sessions() as session:
-            return self._mastery(session, document_id)
+            return self._mastery(session, document_id, learner_id)
