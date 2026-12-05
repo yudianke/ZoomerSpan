@@ -20,7 +20,7 @@ from . import jobs
 from .knowledge import install as install_knowledge
 from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, DocumentOut, DocumentSummary, ErrorResponse,
                       GenerateRequest, HealthResponse, LocateResponse, PageOut, Preferences, ReferenceOut, SectionGenerateResponse, SectionOut, UploadResponse,
-                      figure_out, public_chapter)
+                      StoryOut, figure_out, public_chapter)
 from .services import assets, hooks
 from .services.documents import parse_document
 from .services import locate as locate_service
@@ -30,6 +30,8 @@ from .progress import router as progress_router
 from .providers import install as install_providers
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
+from .services.story_bible import StoryService
+from .agents.bible import public_bible
 from .quiz import create_router as create_quiz_router
 from .quiz.bank import pick_panel
 from .visuals.cast_router import install as install_cast
@@ -60,6 +62,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app.include_router(quiz_router)
     app.state.library = library
     jobs.setup(app, database=database, pipeline=pipeline, library=library)
+    pipeline.story_service = StoryService(database, pipeline)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
     app.state.cors_origin_regex = cors_origin_regex(settings)  # dev: any localhost port; production: CORS_ORIGINS only
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_origin_regex=app.state.cors_origin_regex,
@@ -185,6 +188,13 @@ def create_app(settings=None, *, agents=None, renderer=None):
             raise ServiceError(404, "This document has no page images.")
         path = await run_in_threadpool(assets.page_image, settings, document["asset_key"], number, scale)
         return file_response(path, "image/png")
+
+    @app.get("/api/documents/{document_id}/story", response_model=StoryOut)
+    async def get_story(document_id: UUID):
+        """Public part of the series story bible: synopsis, module arc titles, character arcs. No spoilers."""
+        await run_in_threadpool(database.document, str(document_id))
+        bible = await run_in_threadpool(database.story_bible, str(document_id))
+        return public_bible(bible)
 
     @app.get("/api/documents/{document_id}/locate", response_model=LocateResponse)
     async def locate(document_id: UUID, quote: str = Query(..., min_length=3, max_length=2000), page: int | None = Query(None, ge=1),

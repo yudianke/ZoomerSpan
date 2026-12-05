@@ -5,6 +5,7 @@ import { ReadingSettings } from "./a11y";
 import LangSwitch from "@/i18n/LangSwitch";
 import { useT } from "@/i18n/useI18n";
 import ModeBadge from "./ModeBadge";
+import ReviewNavLink from "./review/ReviewNavLink";
 
 export default function Header() {
   const t = useT();
@@ -21,6 +22,7 @@ export default function Header() {
           <nav aria-label={t("nav.main")} className="flex gap-5 text-muted">
             <Link href="/" className="font-bold hover:text-brand">{t("nav.library")}</Link>
             <Link href="/search" className="font-bold hover:text-brand">{t("nav.search")}</Link>
+            <ReviewNavLink />
             <Link href="/settings" className="font-bold hover:text-brand">{t("nav.settings")}</Link>
           </nav>
           <div className="ml-auto flex items-center gap-3">

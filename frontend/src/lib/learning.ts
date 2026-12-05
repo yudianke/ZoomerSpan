@@ -1,9 +1,6 @@
-// Learning model: modules (chapters) -> lessons (sections), completion, locking, XP.
-// Mirrors the contract of GET /api/documents/{id}/progress (owned by zs-progress). Until that backend lands the
-// state is derived from the localStorage progress store; swap `deriveProgress` for the API response then.
-import { log } from "./log";
-import { sendMode } from "./progress-api";
-import { patchSection, touchStreak, updateProgress, type DocProgress, type LearnMode } from "./progress";
+// Learning model: modules (chapters) -> lessons (sections). The backend (useLearning) is the source of truth for
+// progress, XP and locking; `deriveProgress` is only the offline fallback built from the localStorage store.
+import { patchSection, type DocProgress, type LearnMode } from "./progress";
 import type { DocumentDetail, Section } from "./types";
 
 export type LessonState = "locked" | "available" | "in_progress" | "completed";
@@ -15,8 +12,6 @@ export type ProgressView = {
   modules: { id: string; title: string; completed: number; total: number }[];
   sections: Record<string, { status: LessonState; read_pct: number; quiz_passed: boolean }>;
 };
-
-export const XP = { read: 10, quizPass: 20 };
 
 /** Level-1 sections are modules; their leaf descendants are lessons (a childless module is its own lesson). */
 export function buildModules(doc: DocumentDetail): Module[] {
@@ -62,47 +57,7 @@ export function deriveProgress(doc: DocumentDetail, p: DocProgress | undefined, 
   };
 }
 
-export function setMode(docId: string, mode: LearnMode) {
-  log("learning mode", docId, mode);
-  void sendMode(docId, mode);
-  updateProgress(docId, (p) => { p.mode = mode; });
-}
-
-export type Award = { xp: number; badges: string[] };
-
-function award(docId: string, xp: number, badge?: string): Award {
-  let badges: string[] = [];
-  updateProgress(docId, (p) => {
-    p.xp = (p.xp ?? 0) + xp;
-    if (badge && !(p.badges ?? []).includes(badge)) {
-      p.badges = [...(p.badges ?? []), badge];
-      badges = [badge];
-    }
-  });
-  touchStreak();
-  return { xp, badges };
-}
-
-/** The comic's end page was reached. */
-export function recordRead(docId: string, sid: string, already: boolean, spentMs: number): Award {
-  patchSection(docId, sid, { readPct: 1, spentMs });
-  log("read complete", docId, sid);
-  return already ? { xp: 0, badges: [] } : award(docId, XP.read, "first-comic");
-}
-
-export function recordQuiz(docId: string, sid: string, correct: boolean, already: boolean): Award {
-  patchSection(docId, sid, { quiz: { correct }, skipped: false });
-  log("quiz", docId, sid, correct);
-  return correct && !already ? award(docId, XP.quizPass, "first-pass") : { xp: 0, badges: [] };
-}
-
 export const skipQuiz = (docId: string, sid: string) => patchSection(docId, sid, { skipped: true });
-
-export const BADGES: Record<string, string> = { "first-comic": "First comic read", "first-pass": "First quiz passed", "module-clear": "Module cleared" };
-
-export function awardModuleClear(docId: string, moduleId: string): Award {
-  return award(docId, 50, `module-clear:${moduleId}`);
-}
 
 export const unlockHint = (doc: DocumentDetail, mods: Module[], sid: string) => {
   const lessons = lessonsOf(mods);
