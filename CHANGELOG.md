@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Series page and comic reader take XP, level, streak, badges, lock state and module results from the progress API (reading progress, quiz results and every quiz attempt are reported; XP toasts, unlock banner and module-clear screen come from the server); the local XP model is now only an offline fallback.
 - Quiz retries always serve fresh questions (reshuffled options, new numbers, moved cloze blanks, rephrased short answers) and log when they fall back to repeats; quiz and progress now share one pass mark, `QUIZ_PASS_THRESHOLD` (default 70%).
 - Accessibility: text version of every comic (scene, dialogue, source page per panel) with a Comic/Text switch, reading settings (text size, line spacing, Atkinson Hyperlegible / OpenDyslexic fonts, high contrast, reduced motion; saved locally, applied app-wide), read-aloud with the browser speech engine (per-panel highlight, speed and voice), skip link, landmarks, live-region announcements, and axe fixes on the main pages.
 - Optional accounts (`AUTH_ENABLED=true`): email + password sign-up/login (`/api/auth/*`, Argon2, httpOnly SameSite=Lax session cookie, login rate limit); shelf, progress and XP follow the account and anonymous `X-Learner-Id` data is merged at login. Default off, behavior unchanged.
