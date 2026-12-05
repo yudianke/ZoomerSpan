@@ -19,7 +19,8 @@ from app.main import create_app
 def settings(tmp_path):
     return Settings(database_url=f"sqlite:///{tmp_path / 'app.db'}", media_dir=tmp_path / "media",
                     agent_cache_dir=tmp_path / "cache", agent_cache_enabled=False,
-                    assets_dir=tmp_path / "assets")
+                    assets_dir=tmp_path / "assets",
+                    extract_subprocess=False)  # in-process keeps the suite fast; test_extract_proc.py covers the child process
 
 
 @pytest.fixture
