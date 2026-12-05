@@ -69,11 +69,18 @@ class Pipeline:
             await notify("extract", message="Using the bundled demo lesson")
             await notify("story", message="Using the bundled demo chapter")
             await notify("validate", message="Validation skipped in demo mode")
-            if (genre, difficulty) != ("fantasy", "beginner"):
-                raise ServiceError(422, "Demo mode supports genre=fantasy and difficulty=beginner only.")
-            concepts = demo.concepts_for(document["pages"])
-            draft = validate_draft(demo.chapter_draft(prior_draft, feedback), concepts, prior_draft)
-            validation = {"status": "not_run", "notes": ["Demo fixture; live academic validation was not run."]}
+            if demo.is_fixture(document["pages"]):
+                if (genre, difficulty) != ("fantasy", "beginner"):
+                    raise ServiceError(422, "The bundled demo lesson supports genre=fantasy and difficulty=beginner only.")
+                concepts = demo.concepts_for(document["pages"])
+                draft = validate_draft(demo.chapter_draft(prior_draft, feedback), concepts, prior_draft)
+                validation = {"status": "not_run", "notes": ["Demo fixture; live academic validation was not run."]}
+            else:  # any other document: templated placeholder built from the section's own sentences
+                concepts = previous["concepts"] if previous else demo.generic_concepts(document["pages"], document.get("title"))
+                concepts = validate_concepts(concepts, document["pages"])
+                draft = validate_draft(demo.generic_draft(concepts, document.get("title"), document["pages"], prior_draft, feedback),
+                                       concepts, prior_draft)
+                validation = {"status": "not_run", "notes": ["Demo mode: templated placeholder chapter, not AI-generated or validated."]}
             visual = {"images": {}, "visual_mode": "placeholder"}
         else:
             await notify("extract", message="Extracting concepts")
