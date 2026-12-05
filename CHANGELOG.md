@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- PDF covers: `GET /api/documents/{id}/cover` (WebP, picked from the first 3 pages or the largest picture on page 1), `cover_url`/`cover_color` on the document endpoints, `python -m app.backfill_covers`; the bookshelf and series page show the real cover over its main colour and fall back to the generated one.
+
 ### Fixed
 
 - Quiz calls send the learner id (shared with progress and review) instead of the default `demo` user; reopening a lesson loads the latest generated chapter instead of 404ing on a different genre; generation labels (Story/Art/Fact check) only show with `?debug=1`; the audio capsule shrinks to an icon on phones.

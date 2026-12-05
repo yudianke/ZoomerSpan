@@ -89,13 +89,17 @@ export type Section = {
   chapter_id?: string | null;
   job_id?: string | null;
 };
-export type DocSummary = { id: string; title: string; page_count: number; created_at: string; section_count: number };
+export type DocSummary = { id: string; title: string; page_count: number; created_at: string; section_count: number;
+  /** Real cover from the PDF (backend GET /api/documents/{id}/cover); null/absent = use the generated cover. */
+  cover_url?: string | null; cover_color?: string | null };
 export type DocumentDetail = {
   id: string;
   title: string;
   page_count: number;
   status?: string;
   created_at?: string;
+  cover_url?: string | null;
+  cover_color?: string | null;
   sections: Section[];
 };
 export type Bbox = [number, number, number, number];
