@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Live generation is about 4x faster: DeepSeek thinking is switched off per step (`LLM_THINKING`, `LLM_THINKING_<STEP>`), concept extraction runs beside cast portraits, panels are drawn while the draft is validated, the job `partial` carries `draft_panels` text as soon as the story is written, the reviewer only fails a chapter on factual errors, and every step logs elapsed time and token usage.
 - Series page shows the story synopsis and each module's arc title, the Continue learning card, the shared mode selector and status badges; the library has a Continue learning card and server-side progress per document; the last page of a lesson shows "Next episode: <hook>".
 - 404 page with a link back to the library; the header Upload button is an icon on phones; the concept graph legend names the same relations as the wiki (Unlocks, Has parts, Examples).
 - Comic reader uses a four-panel (4-koma) strip layout: equal 4:3 cells with speech bubbles and a source tag per cell, paper background with ink borders and hard shadow, one strip per page in paged mode, practice checks and concept chips per strip; the text version groups panels by strip. Uses `chapter.strips` when the backend sends them, else cuts panels into groups of four.
