@@ -132,3 +132,12 @@ def test_archived_at_migration_is_idempotent(tmp_path):
     assert [d["id"] for d in db.documents()] == ["d1"]  # NULL archived_at = on the shelf
     db.set_archived("d1", True)
     assert db.documents() == [] and [d["id"] for d in db.documents(archived=True)] == ["d1"]
+
+
+def test_cors_preflight_allows_patch_and_delete(make_app):
+    with TestClient(make_app(False)) as client:
+        for method in ("PATCH", "DELETE"):
+            r = client.options("/api/documents/00000000-0000-4000-8000-000000000000",
+                               headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": method,
+                                        "Access-Control-Request-Headers": "content-type,x-learner-id"})
+            assert r.status_code == 200 and method in r.headers["access-control-allow-methods"], (method, r.text)

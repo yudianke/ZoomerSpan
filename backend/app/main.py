@@ -71,7 +71,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
     # Added before CORS so CORS stays outermost and 413/429 responses stay readable by the browser.
     app.add_middleware(SecurityMiddleware, max_upload_bytes=settings.max_upload_bytes)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_origin_regex=app.state.cors_origin_regex,
-                       allow_credentials=True, allow_methods=["GET", "POST", "PUT"],
+                       allow_credentials=True, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                        allow_headers=["Content-Type", "Authorization", "X-Admin-Token", "X-Learner-Id", "X-Timezone"],
                        expose_headers=["X-Search-Mode", "Retry-After"])
     app.include_router(progress_router)
