@@ -259,3 +259,26 @@ def test_disabled_behaviour_is_unchanged(client, lesson):
     client.cookies.set("zs_session", "whatever")
     assert stats(client, headers={"X-Learner-Id": "user-abcdef123"})["xp"] == 0
     assert client.get("/api/auth/me", headers={"X-Learner-Id": "user-abcdef123"}).json()["user"] is None
+
+
+# ---- review cards (optional module) -------------------------------------------------------------------
+def test_merge_moves_review_cards_and_keeps_the_more_practised_twin(auth_client):
+    from app.review.models import ReviewCard, ReviewLog
+    now = datetime.now(timezone.utc)
+
+    def card(cid, learner, key, reps):
+        return ReviewCard(id=cid, learner_id=learner, document_id="d", kind="concept", source_key=key, concept="c", front={}, back={},
+                          due=now, created_at=now, reps=reps)
+
+    register(auth_client)
+    uid = auth_client.get("/api/auth/me").json()["learner_id"]
+    auth_client.post("/api/auth/logout")
+    with auth_client.app.state.database.sessions.begin() as s:
+        s.add_all([card("a1", ANON, "concept:x", 5), card("a2", ANON, "concept:y", 1), card("u1", uid, "concept:x", 2)])
+        s.flush()
+        s.add(ReviewLog(card_id="u1", learner_id=uid, document_id="d", kind="concept", grade=3, correct=True, reviewed_at=now, due_before=now, due_after=now))
+    assert login(auth_client, headers={"X-Learner-Id": ANON}).json()["merged"]["review_cards"] == 2
+    with auth_client.app.state.database.sessions() as s:
+        cards = {c.id: c for c in s.scalars(select(ReviewCard))}
+        assert {i: c.learner_id for i, c in cards.items()} == {"a1": uid, "a2": uid}  # a1 (5 reps) beat u1 (2 reps)
+        assert [log.card_id for log in s.scalars(select(ReviewLog))] == ["a1"]

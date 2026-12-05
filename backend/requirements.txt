@@ -11,3 +11,4 @@ openai>=1.75.0
 Pillow>=11.2.0
 numpy>=1.26,<3
 argon2-cffi>=23.1,<26
+fsrs>=6,<7

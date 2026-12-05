@@ -2,7 +2,7 @@
 anonymous id, so a second run (or a second device with the same id) changes nothing."""
 import logging
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, inspect, select, update
 
 from ..db import Document
 from ..progress import rules
@@ -113,6 +113,33 @@ def _merge_learner_row(s, src: str, dst: str, user_id: str):
     s.delete(a)
 
 
+def _merge_review(s, src: str, dst: str) -> int:
+    """Spaced-repetition cards (review_*; optional module): a card both sides have keeps the more-practised copy."""
+    try:
+        from ..review.models import ReviewCard, ReviewLog
+    except ImportError:  # the review module needs the optional `fsrs` package
+        return 0
+    if not inspect(s.get_bind()).has_table(ReviewCard.__tablename__):
+        return 0
+    moved = 0
+    for card in s.scalars(select(ReviewCard).where(ReviewCard.learner_id == src)).all():
+        twin = s.scalars(select(ReviewCard).where(ReviewCard.learner_id == dst, ReviewCard.source_key == card.source_key)).first()
+        if twin is None:
+            card.learner_id = dst
+        elif (card.reps or 0) > (twin.reps or 0):
+            s.execute(update(ReviewLog).where(ReviewLog.card_id == twin.id).values(card_id=card.id))
+            s.delete(twin)
+            s.flush()
+            card.learner_id = dst
+        else:
+            s.execute(update(ReviewLog).where(ReviewLog.card_id == card.id).values(card_id=twin.id))
+            s.delete(card)
+        moved += 1
+        s.flush()
+    s.execute(update(ReviewLog).where(ReviewLog.learner_id == src).values(learner_id=dst))
+    return moved
+
+
 def merge_anonymous(database, anon_id: str | None, user_id: str, learner_id: str) -> dict:
     """Move everything stored under `anon_id` (progress, XP, badges, uploaded documents) to the account."""
     if not mergeable(anon_id):
@@ -124,6 +151,7 @@ def merge_anonymous(database, anon_id: str | None, user_id: str, learner_id: str
         counts["concepts"] = _move_or_merge(s, ConceptState, anon_id, learner_id, _combine_concept)
         counts["modules"] = _move_or_merge(s, ModuleState, anon_id, learner_id, _combine_module)
         counts["badges"] = _move_or_merge(s, BadgeAward, anon_id, learner_id, _combine_badge)
+        counts["review_cards"] = _merge_review(s, anon_id, learner_id)
         counts["xp_events"] = s.execute(update(XpEvent).where(XpEvent.learner_id == anon_id).values(learner_id=learner_id)).rowcount
         had_progress = s.get(Learner, anon_id) is not None
         _merge_learner_row(s, anon_id, learner_id, user_id)
