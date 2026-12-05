@@ -2,16 +2,6 @@
 
 Instructions for every coding agent and teammate working on ZoomerSpan. See `README.md` for the idea.
 
-## Deadline
-
-Hackathon submission **and presentation: 3:30 PM Eastern**. Check the clock (`date`) before starting a task. A working demo beats a complete product.
-
-| By | Goal |
-|---|---|
-| 2:45 PM | Feature freeze: the demo path works end to end |
-| 3:00 PM | Only demo-breaking fixes; slides done; backup screenshots or recording saved |
-| 3:15 PM | Rehearsed, everything pushed, submission ready |
-
 ## Tasks and branches
 
 | Issue | Area | Branch | Owns |
@@ -34,7 +24,6 @@ Unpushed work does not exist for the team.
 - First push: `git push -u origin HEAD`.
 - Sync often: `git fetch && git merge origin/main`.
 - **Merge into `main` early and often** through a PR (`gh pr create --fill`, then `gh pr merge --merge`) as soon as a piece works. Do not wait for review or for the whole task. Merged branches are deleted (`gh pr merge --merge --delete-branch`; the repo's auto-delete setting also needs an owner to enable it). To keep working, branch from the latest `main` or push the same branch name again.
-- First integration of all four parts into `main` by **2:30 PM**.
 - Stage only the files you changed (`git add <paths>`).
 - Commit message: `<type>: <description>` (`feat`, `fix`, `docs`, `chore`, `refactor`).
 
@@ -57,7 +46,6 @@ Live tests use our gateway with DeepSeek, not paid OpenAI: in `backend/.env` set
 ## Build rules
 
 - Scope: one chapter in, a few comic pages and a short quiz out. Anything else waits.
-- Use the simplest stack that demos; no new infrastructure after the first hour.
 - Log each pipeline step (input, model call, output, errors) so failures can be debugged fast.
 - Save raw paid API responses to disk before parsing, and cache them so the demo can run offline.
 - Keep one pre-generated example chapter in the repo as the fallback if live generation fails.
@@ -116,6 +104,9 @@ Flow: `POST /api/documents` (upload; `services/documents.py` -> `pdf_extract.py`
 - Only the server loads `backend/.env`; module demos need variables exported. Only `MEDIA_DIR` is served, at `/media`.
 - `assets/demo/chapter.json` (visual fixture, food chain) is separate from the backend's energy demo and is not a public API chapter.
 - **Frontend** is a multi-route app (`frontend/src/app/`). Backend calls go through `src/lib/` (`api.ts`, `api/`, `docs-api.ts`, `progress-api.ts`). `src/lib/types.ts` mirrors the API contract by hand, so change it together with `schemas.py`. `NEXT_PUBLIC_API_URL` and the backend's `CORS_ORIGINS` default to ports 8000 and 3000.
-- **Mock fallback:** `src/lib/mode.ts` switches to mock data when `GET /api/documents` fails (`NEXT_PUBLIC_MOCK_BACKEND=off` forces the real backend). Confirm the mode before trusting or presenting what the UI shows.
+- **Mock mode:** `NEXT_PUBLIC_MOCK_BACKEND` is `off` by default (real API); `on` and `auto` serve mock data (`src/lib/mode.ts`).
 - **Add-on modules** in `backend/app/`: `jobs/` (background generation with SSE), `knowledge/` (concept wiki, graph, search), `progress/`, `visuals/cast*` (character picker). `jobs/` and `knowledge/` have their own READMEs.
+- **More modules:** `auth/` (optional accounts, a no-op unless `AUTH_ENABLED=true`; changes shelf ownership when on), `quiz/` (question bank, prewarmed after a section is saved), `review/` (FSRS spaced repetition), `security.py` (body caps, in-memory rate limits, headers; one worker only).
+- **Providers** (`providers/`): presets `demo` / `local` / `cloud` / `gateway`. Each setting resolves as environment variable > `data/settings.json` > preset default, and `APP_MODE` follows the preset unless set.
+- **Run everything:** `./scripts/dev.sh` or `docker compose up --build`. CI (`.github/workflows/ci.yml`) is advisory and blocks nothing; it runs `python -m pytest backend`, frontend lint and build, and a Playwright smoke test in `e2e/`. `docs/architecture.md` has the system overview.
 - **Demo path:** upload the sample lesson from the library page, then generate, read and answer.
