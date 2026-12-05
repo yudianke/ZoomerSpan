@@ -16,6 +16,7 @@ export default function Header({ reading, onHome }: Props) {
               <a href="#why" className="hover:text-brand">Why ZoomerSpan</a>
               <a href="#start" className="hover:text-brand">Create a story</a>
               <a href="#faq" className="hover:text-brand">FAQ</a>
+              <a href="/search" className="hover:text-brand">Search</a>
             </nav>
           )}
           <div className="ml-auto">
