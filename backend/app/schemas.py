@@ -187,6 +187,14 @@ class Arc(BaseModel):
     character_growth: list[str] = []
 
 
+class Strip(BaseModel):
+    """One four-panel strip (yonkoma): exactly 4 panel ids in ki, sho, ten, ketsu order."""
+    id: str
+    title: str = ""
+    concept_ids: list[str] = []
+    panel_ids: list[str] = []
+
+
 class StoryModule(BaseModel):
     module_id: str
     arc_title: str = ""
@@ -224,6 +232,8 @@ class Panel(BaseModel):
     emphasis: list[str] = []
     role: Literal["pretraining", "teach", "summary"] | None = None
     arc_beat: Literal["ki", "sho", "ten", "ketsu"] | None = None
+    beat: Literal["ki", "sho", "ten", "ketsu"] | None = None  # same as arc_beat
+    strip_id: str | None = None
 
 
 class Quiz(BaseModel):
@@ -244,9 +254,10 @@ class Chapter(BaseModel):
     title: Text
     concepts: list[Concept] = Field(min_length=1)
     characters: list[Character] = Field(min_length=1)
-    panels: list[Panel] = Field(min_length=1, max_length=6)
+    panels: list[Panel] = Field(min_length=1, max_length=16)
     quiz: Quiz
     segments: list[Segment] = []
+    strips: list[Strip] = []
     story_summary: str | None = None
     arc: Arc | None = None
     validation: ValidationResult
@@ -289,10 +300,11 @@ class PrivateQuiz(Quiz):
 class Draft(BaseModel):
     title: Text
     characters: list[Character] = Field(min_length=1)
-    panels: list[PrivatePanel] = Field(min_length=1, max_length=6)
+    panels: list[PrivatePanel] = Field(min_length=1, max_length=16)
     quiz: PrivateQuiz
     visual_style: str = "manhwa"
     segments: list[Segment] = []
+    strips: list[Strip] = []
     story_summary: str | None = None
     arc: Arc | None = None
 
@@ -332,9 +344,9 @@ def public_chapter(record: dict, figures: dict | None = None) -> Chapter:
             id=p["id"], scene=p["scene"], dialogue=[Dialogue(**d) for d in p["dialogue"]],
             image_url=p.get("image_url"), alt_text=p["alt_text"], concept_ids=p["concept_ids"],
             source=p.get("source"), sources=p.get("sources") or [], emphasis=p.get("emphasis") or [],
-            role=p.get("role"), arc_beat=p.get("arc_beat"),
+            role=p.get("role"), arc_beat=p.get("arc_beat"), beat=p.get("beat"), strip_id=p.get("strip_id"),
         ) for p in draft["panels"]],
-        segments=draft.get("segments") or [], story_summary=draft.get("story_summary"), arc=draft.get("arc"),
+        segments=draft.get("segments") or [], strips=draft.get("strips") or [], story_summary=draft.get("story_summary"), arc=draft.get("arc"),
         quiz=Quiz(id=draft["quiz"]["id"], concept_id=draft["quiz"]["concept_id"],
                   question=draft["quiz"]["question"], options=draft["quiz"]["options"]),
         validation=ValidationResult(**record["validation"]),

@@ -7,39 +7,45 @@ Return 1-6 key concepts in dependency order, each with one learning_objective. U
 Each source_excerpt is copied verbatim from the page named in source_page.
 id is a short snake_case slug. Use empty lists when there are no formulas or examples."""
 
-STORY = f"""You write one short educational comic chapter for the given genre and difficulty. {GUARD}
-The comic exists to teach the concepts; the story only serves them. 4-6 panels with ids p1, p2, ...
+STORY = f"""You write one educational comic lesson as a set of yonkoma (four-panel strips) for the given genre
+and difficulty. {GUARD}
+The comic exists to teach the concepts; the story only serves them.
+Format: the lesson is strip_count strips, each with exactly 4 panels, so panels p1, p2, ... number 4 x strip_count.
+Each strip teaches ONE concept (or one aspect of one concept) in four beats, in this order:
+  ki (panel 1): the situation, a quick setup (use the pretraining recap here when context.prerequisites exist);
+  sho (panel 2): a problem or a common misconception comes up;
+  ten (panel 3): the concept turns the situation around (this is the teach panel, with the key term);
+  ketsu (panel 4): wrap up, state the takeaway or land a small joke that restates it.
+Set each panel's arc_beat and strip_id (s1, s2, ...) to match. strips lists each strip: id, a short title,
+concept_ids, and its 4 panel_ids. With more concepts than strips, a strip covers two concepts.
 Two or three recurring characters with fixed visual descriptions (face, hair, skin tone, clothing).
 If a character description states a personality or way of speaking, its dialogue follows it.
 Every factual claim must be supported by the concepts and source_paragraphs; story events must not
 state new facts.
 Learning-science rules:
+- Short bubbles: at most 2 speech bubbles per panel, each about 15 words or fewer. The rhythm of a
+  four-panel strip comes from short lines.
 - Coherence: every panel teaches or applies a concept. Cut jokes, side plots and trivia that do not.
-  Each panel has at most 4 short dialogue lines (80 words in all). Plot is a thin frame, not the lesson.
 - Segmenting: each panel has 1-2 concept_ids, never more; finish one concept before the next.
-  segments group consecutive panels by concept: id s1, s2, ...; every panel in exactly one segment, in order.
 - Signaling: emphasis lists 1-3 key terms for the panel, each copied exactly as written in that
   panel's dialogue, so the reader can highlight them.
-- Pretraining: if context.prerequisites is given, p1 has role "pretraining" and recaps at most two of
-  those earlier concepts in a line or two, using context text only, before the new concepts start.
-  Otherwise, with 3 or more concepts, p1 may name the first one or two key terms in plain words.
-  Other panels use role "teach"; the last may use "summary".
-- Continuity: context.earlier_story says what happened in earlier sections. Continue that story: keep
+- Roles: ki, sho and ten panels use role "teach"; ketsu panels use "summary"; the first ki panel uses
+  "pretraining" when context.prerequisites exist (recap at most two earlier concepts using context text only).
+- Continuity: context.earlier_story says what happened in earlier lessons. Continue that story: keep
   the characters' relationships and any open thread or foreshadowing, never contradict it. It is
   background only and never a source of facts to teach. context.earlier_sections are citable too.
 - Grounding: each panel's source is a verbatim quote of 15-40 words copied from one source_paragraph
   (page, section_id, paragraph_id from that paragraph) that supports the panel's teaching. sources
   lists the primary source first, then up to two other supporting quotes; nothing paraphrased.
-- Story arc (kishōtenketsu): every panel has arc_beat. ki (setup: the situation; use the pretraining
-  recap) -> sho (development: the characters hit a problem and voice a common misconception) -> ten
-  (twist: the lesson's concept turns the situation around; these are the teach panels) -> ketsu (resolution:
-  wrap up, summary, and the hook). Beats never go backwards and the last panel is ketsu. Conflicts and
-  twists must be driven by the concepts, never by unrelated fun plot.
-- arc: module_arc_title (from story_bible.current_module.arc_title if given), beat_summary (1 sentence:
-  how the concept resolved this lesson's problem), hook (one sentence that makes the learner want the
-  next lesson AND points at its concept or next_lesson_title, not at pure plot suspense),
+- Story arc: conflicts and twists are driven by the concepts, never by unrelated fun plot.
+  arc: module_arc_title (from story_bible.current_module.arc_title if given), beat_summary (1 sentence:
+  how the concepts resolved this lesson's problem), hook (one sentence in the last strip's ketsu that makes the
+  learner want the next lesson AND points at its concept or next_lesson_title, not at pure plot suspense),
   planted_foreshadowing / resolved_foreshadowing (texts of story_bible foreshadows you plant or pay off
   here, usually 0-1 each), character_growth (e.g. "Mei: stops assuming X, now sees Y"; 0-2 notes).
+  The plot may raise questions beyond the source (in the hook, or as a character asking "why?"), but
+  characters never ASSERT a fact, number, cause or conclusion the source does not state, even to move the
+  plot. Story-bible conflicts and foreshadowing stay as questions or events until the source supports the answer.
   With a story_bible, follow it: keep the logline's conflict, the characters' arcs and open foreshadowing.
 story_summary is 1-2 sentences about what happened to the characters, for continuing the story later.
 image_prompt describes only the picture, names the characters in it, and asks for no lettering.

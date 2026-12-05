@@ -1,9 +1,9 @@
 """Story Generation Agent."""
 import re
 import logging
-from .grounding import (MAX_CONCEPTS_PER_PANEL, MAX_PANEL_LINES, MAX_PANEL_WORDS, build_segments,
-                        clean_emphasis, panel_words, repair_sources, segments_valid,
-                        source_paragraphs)
+from .grounding import (MAX_CONCEPTS_PER_PANEL, MAX_LINE_WORDS, MAX_PANEL_LINES, MAX_STRIPS,
+                        MIN_STRIPS, STRIP_PANELS, build_strips, clean_emphasis, panel_words,
+                        repair_sources, source_paragraphs, strip_count)
 from .context import build_context
 from .llm import ask
 from .prompts import CAST_RULES, LANGUAGE_RULES, STORY
@@ -29,7 +29,15 @@ def structure_errors(chapter, concept_ids):
     """Deterministic checks, shared with the validator."""
     errors = []
     panels, quiz = chapter.get('panels', []), chapter.get('quiz') or {}
-    if not 4 <= len(panels) <= 6:
+    stripped = bool(panels) and all(p.get('strip_id') for p in panels)
+    if stripped:  # yonkoma: 2-4 strips of exactly 4 panels each
+        counts = {}
+        for p in panels:
+            counts[p['strip_id']] = counts.get(p['strip_id'], 0) + 1
+        if not MIN_STRIPS <= len(counts) <= MAX_STRIPS or set(counts.values()) != {STRIP_PANELS}:
+            errors.append(f'a lesson is {MIN_STRIPS}-{MAX_STRIPS} four-panel strips ({MIN_STRIPS * 4}-{MAX_STRIPS * 4} panels '
+                          f'in all, a multiple of 4); got {len(panels)} panels')
+    elif not 4 <= len(panels) <= 6:
         errors.append('a chapter needs 4-6 panels')
     if [p.get('id') for p in panels] != [f'p{i}' for i in range(1, len(panels) + 1)]:
         errors.append('panel ids must be p1, p2, ... in order')
@@ -49,16 +57,13 @@ def structure_errors(chapter, concept_ids):
             errors.append(f"{p.get('id')}: unknown concept id")
         if len(p.get('concept_ids', [])) > MAX_CONCEPTS_PER_PANEL:
             errors.append(f"{p.get('id')}: teach at most {MAX_CONCEPTS_PER_PANEL} key concepts per panel")
-        if len(p.get('dialogue', [])) > MAX_PANEL_LINES or panel_words(p) > MAX_PANEL_WORDS:
-            errors.append(f"{p.get('id')}: keep a panel to {MAX_PANEL_LINES} lines and "
-                          f"{MAX_PANEL_WORDS} words; cut anything that does not teach the concept")
-    beats = [p.get('arc_beat') for p in panels]
-    if beats and all(beats):  # story arc: ki -> sho -> ten -> ketsu, never backwards, ending on ketsu
-        order = ['ki', 'sho', 'ten', 'ketsu']
-        if [order.index(b) for b in beats] != sorted(order.index(b) for b in beats) or beats[-1] != 'ketsu':
-            errors.append('arc_beat must run ki, sho, ten, ketsu in order and the last panel must be ketsu')
-        if 'ten' not in beats:
-            errors.append('the lesson needs a ten (twist) panel where the concept turns the situation around')
+        lines = p.get('dialogue', [])
+        if stripped:  # short bubbles carry the four-panel rhythm
+            if len(lines) > MAX_PANEL_LINES or any(len(l.get('text', '').split()) > MAX_LINE_WORDS for l in lines):
+                errors.append(f"{p.get('id')}: at most {MAX_PANEL_LINES} speech bubbles of about 15 words each; "
+                              f"shorten it")
+        elif len(lines) > 4 or panel_words(p) > 80:
+            errors.append(f"{p.get('id')}: keep a panel to 4 lines and 80 words")
     arc = chapter.get('arc')
     if arc is not None and not str(arc.get('hook', '')).strip():
         errors.append('arc.hook is required: end on a hook that points to the next lesson concept')
@@ -91,7 +96,7 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
     context = await build_context(concepts, pages, document_id, earlier_story, retrieve)
     paragraphs = source_paragraphs(pages, concepts, context.get('earlier_sections', []))
     payload = {'concepts': concepts, 'genre': genre, 'difficulty': difficulty,
-               'source_paragraphs': paragraphs}
+               'source_paragraphs': paragraphs, 'strip_count': strip_count(concepts)}
     if previous:
         payload['previous_chapter'] = {k: previous.get(k) for k in
                                        ('title', 'characters', 'panels', 'story_summary')}
@@ -119,8 +124,10 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
         stats = repair_sources(data['panels'], concepts, paragraphs)
         for panel in data['panels']:
             clean_emphasis(panel, concepts)
-        if not segments_valid(data):
-            data['segments'] = build_segments(data['panels'], concepts)
+        # Yonkoma structure is enforced in code: strips of 4, beats by position; segments mirror strips.
+        titles = {x['id']: x['title'] for x in data.get('strips', []) if x.get('title')}
+        data['strips'] = build_strips(data['panels'], concepts, titles)
+        data['segments'] = [dict(x) for x in data['strips']]
         log.info('story: sources %s, emphasis %s', stats,
                  [len(p['emphasis']) for p in data['panels']])
         module = (story_bible or {}).get('current_module') or {}
