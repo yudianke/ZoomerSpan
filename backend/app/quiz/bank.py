@@ -102,3 +102,80 @@ def pick_panel(chapter_panels, question):
         text = p.get("scene", "") + " " + " ".join(d.get("text", "") for d in p.get("dialogue", []))
         return len(target & set(keywords(text, 80)))
     return max(cand, key=score)["id"]
+
+
+# ---------------------------------------------------------------- retry variants
+
+def _rng(*parts):
+    import random
+    return random.Random("|".join(str(p) for p in parts))
+
+
+SHORT_REPHRASE = [
+    "Explain \"{name}\" as if you were teaching a friend.",
+    "Why does \"{name}\" matter? Answer in a sentence or two.",
+    "Describe \"{name}\" and give an example of it in use.",
+]
+
+
+def _energy_variants(concept, rnd):
+    """Fresh numbers for the bundled demo lesson (E = P x t)."""
+    out = []
+    for i in range(3):
+        r = _rng("energy", rnd, i)
+        p, t = r.choice([30, 40, 60, 75, 120, 150, 250, 300]), r.choice([2, 3, 5, 6, 8, 12])
+        right = p * t
+        opts = {f"{right} Wh", f"{p + t} Wh", f"{p // t if p % t == 0 else p * t + p} Wh", f"{right * 2} Wh"}
+        options = sorted(opts)
+        r.shuffle(options)
+        out.append(_mk(f"{concept['id']}-v{rnd}n{i}", concept, "single", 1 + i, f"A device draws a constant {p} W for {t} hours with no losses. How much energy does it use?",
+                       {"options": options, "correct_index": options.index(f"{right} Wh")}, f"E = P x t = {p} W x {t} h = {right} Wh."))
+    r = _rng("energy-tf", rnd)
+    p, t = r.choice([50, 100, 250]), r.choice([2, 4, 10])
+    claim = r.random() < 0.5
+    shown = p * t if claim else p * t + p
+    out.append(_mk(f"{concept['id']}-v{rnd}t", concept, "truefalse", 2, f"True or false: a constant {p} W for {t} hours supplies {shown} Wh.",
+                   {"correct_bool": claim}, f"E = P x t = {p} W x {t} h = {p * t} Wh."))
+    return out
+
+
+def _cloze(concept, others, rnd):
+    words = keywords(concept["source_excerpt"], 30)
+    pool = [w for o in others for w in keywords(o["source_excerpt"], 30)]
+    pool = [w for w in dict.fromkeys(pool) if w not in concept["source_excerpt"].lower()]
+    if not words or len(pool) < 2:
+        return []
+    word = words[rnd % len(words)]
+    r = _rng("cloze", concept["id"], rnd)
+    options = [word] + r.sample(pool, min(3, len(pool)))
+    r.shuffle(options)
+    blanked = re.sub(re.escape(word), "_____", concept["source_excerpt"], count=1, flags=re.I)
+    return [_mk(f"{concept['id']}-v{rnd}c", concept, "single", 2, f"Fill in the blank: \"{blanked}\"",
+                {"options": options, "correct_index": options.index(word)}, f"The source says: \"{concept['source_excerpt']}\"")]
+
+
+def make_variants(bank, concepts, rnd):
+    """New questions for retry round `rnd` (>=1): reshuffled copies of the bank, numeric/cloze/rephrased variants.
+    Deterministic per (bank, rnd); ids end in -v{rnd}... so they never collide with earlier rounds."""
+    out = []
+    for q in bank:
+        if "-v" in q["id"]:
+            continue
+        v = dict(q, id=f"{q['id']}-v{rnd}")
+        r = _rng(q["id"], rnd)
+        if q["type"] == "single":
+            order = list(range(len(q["options"])))
+            r.shuffle(order)
+            v["options"] = [q["options"][i] for i in order]
+            v["correct_index"] = order.index(q["correct_index"])
+        elif q["type"] == "short":
+            v["prompt"] = SHORT_REPHRASE[(rnd + len(q["id"])) % len(SHORT_REPHRASE)].format(name=q["concept_name"])
+        elif q["type"] == "truefalse" and q["id"].endswith("-tf1"):
+            continue  # identical quote statement: nothing to vary
+        out.append(v)
+    for concept in concepts:
+        others = [c for c in concepts if c["id"] != concept["id"]]
+        if concept["id"] == "concept_1" and "energy equals power" in concept["source_excerpt"]:
+            out += _energy_variants(concept, rnd)
+        out += _cloze(concept, others, rnd)
+    return out

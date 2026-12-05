@@ -34,6 +34,18 @@ class Settings:
     min_section_words: int = 80
     max_section_words: int = 1500  # longer sections are split into balanced parts of roughly this size
     assets_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/assets")
+<<<<<<< HEAD
+    # OCR for scanned or garbled-font pages (services/ocr.py). Off by default. llm = vision model through the OpenAI-compatible
+    # gateway (LLM_BASE_URL, LLM_API_KEY, OCR_MODEL); tesseract = local binary if installed.
+    ocr_provider: str = "off"
+    ocr_model: str = ""
+    ocr_max_pages: int = 20  # OCR pages per document (cache hits count)
+    ocr_dpi: int = 150
+    ocr_timeout_seconds: float = 90  # per page
+    ocr_workers: int = 3
+    ocr_lang: str = "eng"
+    ocr_min_text_quality: float = 0.9  # text layer below this (0-1) is treated as garbled and re-read by OCR
+=======
     # Optional accounts (backend/app/auth). Off by default: the anonymous X-Learner-Id flow is unchanged.
     auth_enabled: bool = False
     auth_session_days: int = 30
@@ -43,12 +55,16 @@ class Settings:
     auth_login_max_attempts: int = 5  # failed logins per IP+email per window; the per-IP cap is 6x
     auth_register_max_per_window: int = 10
     auth_rate_window_seconds: float = 900
+>>>>>>> origin/main
 
     def __post_init__(self):
         if self.app_mode not in {"demo", "live"}:
             raise ValueError("APP_MODE must be demo or live")
         if min(self.generation_timeout_seconds, self.visual_timeout_seconds) <= 0:
             raise ValueError("Generation timeouts must be positive")
+        self.ocr_provider = (self.ocr_provider or "off").strip().lower()
+        if min(self.ocr_max_pages, self.ocr_dpi, self.ocr_timeout_seconds, self.ocr_workers) <= 0 or not 0 <= self.ocr_min_text_quality <= 1:
+            raise ValueError("OCR limits must be positive and OCR_MIN_TEXT_QUALITY within 0-1")
         self.media_dir = absolute_path(self.media_dir)
         self.agent_cache_dir = absolute_path(self.agent_cache_dir)
         self.assets_dir = absolute_path(self.assets_dir)
@@ -94,9 +110,28 @@ class Settings:
             min_section_words=int(os.getenv("MIN_SECTION_WORDS", "80")),
             max_section_words=int(os.getenv("MAX_SECTION_WORDS", "1500")),
             assets_dir=Path(os.getenv("ASSETS_DIR", "data/assets")),
+<<<<<<< HEAD
+            ocr_provider=os.getenv("OCR_PROVIDER", "off"),
+            ocr_model=os.getenv("OCR_MODEL", ""),
+            ocr_max_pages=int(os.getenv("OCR_MAX_PAGES", "20")),
+            ocr_dpi=int(os.getenv("OCR_DPI", "150")),
+            ocr_timeout_seconds=float(os.getenv("OCR_TIMEOUT_SECONDS", "90")),
+            ocr_workers=int(os.getenv("OCR_WORKERS", "3")),
+            ocr_lang=os.getenv("OCR_LANG", "eng"),
+            ocr_min_text_quality=float(os.getenv("OCR_MIN_TEXT_QUALITY", "0.9")),
+=======
             auth_enabled=os.getenv("AUTH_ENABLED", "false").lower() == "true",
             auth_session_days=int(os.getenv("AUTH_SESSION_DAYS", "30")),
             auth_cookie_secure=os.getenv("AUTH_COOKIE_SECURE", "false").lower() == "true",
             auth_login_max_attempts=int(os.getenv("AUTH_LOGIN_MAX_ATTEMPTS", "5")),
             auth_rate_window_seconds=float(os.getenv("AUTH_RATE_WINDOW_SECONDS", "900")),
+>>>>>>> origin/main
         )
+
+
+def quiz_pass_threshold() -> float:
+    """Single source for the quiz pass mark (0-1): env QUIZ_PASS_THRESHOLD, default 0.7. Used by quiz and progress."""
+    try:
+        return min(1.0, max(0.0, float(os.getenv("QUIZ_PASS_THRESHOLD", "0.7"))))
+    except ValueError:
+        return 0.7

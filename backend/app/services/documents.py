@@ -80,7 +80,7 @@ def parse_document(filename: str, content: bytes, settings, document_id: str) ->
                     raise ServiceError(422, "The PDF is encrypted, damaged beyond repair, or empty.")
                 repaired = bool(pdf.is_repaired)  # merged/exported PDFs often are: accept when pages and text can be read
                 if extraction is None:
-                    extraction = extract_pdf(pdf, settings)
+                    extraction = extract_pdf(pdf, settings, key.split("-")[0])
                     if not extraction["timed_out"]:
                         assets.store_extraction(settings, key, content, extraction)
                 pdf_title_source = pdf
@@ -92,7 +92,9 @@ def parse_document(filename: str, content: bytes, settings, document_id: str) ->
             log.warning("parse pdf_error=%s", type(exc).__name__)
             raise ServiceError(422, "The PDF could not be parsed.") from None
         if not any(p["text"].strip() for p in data["pages"]):
-            raise ServiceError(422, "This PDF has no text layer (scanned or image-only). OCR is not supported; upload a text-based PDF.")
+            tried = (extraction.get("ocr") or {}).get("provider")
+            raise ServiceError(422, "OCR could not read any text from this scanned PDF." if tried else
+                               "This PDF has no text layer (scanned or image-only). Set OCR_PROVIDER=llm or tesseract to enable OCR, or upload a text-based PDF.")
         if extraction.get("timed_out") and key:
             log.warning("parse extraction_timed_out key=%s", key)
         pages, figures, toc = data["pages"], data["figures"], data["toc"]
