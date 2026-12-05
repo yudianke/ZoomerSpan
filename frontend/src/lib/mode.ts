@@ -1,10 +1,10 @@
 // Backend mode: "real" talks to /api/documents..., "mock" uses lib/mock/backend.ts.
-// NEXT_PUBLIC_MOCK_BACKEND = on | off | auto (default). auto probes GET /api/documents once and falls back to mock.
+// NEXT_PUBLIC_MOCK_BACKEND = off (default, real API) | on (mock) | auto (probe). auto probes GET /api/documents once and falls back to mock.
 import { API_URL } from "./api";
 import { log } from "./log";
 
 export type Mode = "real" | "mock";
-const setting = (process.env.NEXT_PUBLIC_MOCK_BACKEND ?? "auto").toLowerCase();
+const setting = (process.env.NEXT_PUBLIC_MOCK_BACKEND ?? "off").toLowerCase();
 
 let current: Mode | null = null;
 let pending: Promise<Mode> | null = null;

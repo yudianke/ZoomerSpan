@@ -17,6 +17,8 @@ def test_real_agent_exports_through_backend_with_fake_provider(settings, lesson,
     settings.app_mode = "live"
     monkeypatch.setenv("AGENT_RAW_DIR", str(tmp_path / "provider_raw"))
     monkeypatch.setenv("OPENAI_API_KEY", "")
+    for name in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_TEXT_MODEL", "LLM_API_STYLE"):
+        monkeypatch.setenv(name, "")
     concepts = demo.concepts_for([{"page": 1, "text": lesson.decode()}])
     concept = {**concepts[0], "definitions": [], "formulas": ["E = P x t"], "examples": [],
                "learning_objective":"Calculate energy"}
