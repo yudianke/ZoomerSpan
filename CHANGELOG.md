@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Story generation uses retrieval context (earlier sections and prerequisite concepts from the knowledge module, plus story summaries of earlier sections) for pretraining recaps and cross-section continuity; the validator fact-checks every panel against its source and rejects unsupported claims or plots that overshadow the concepts.
+- Lesson pages mount the audio MiniPlayer; quiz "back to source" opens the original page beside the comic.
+- Knowledge UI now talks to the real knowledge API (sample data only with `NEXT_PUBLIC_KNOWLEDGE_MOCK=1`): relation views and prerequisite chain follow the API contract, `ConceptChips` uses the section filter, search shows keyword/hybrid mode, and the concept map fits the view.
 - Section generation runs as a `generate_section` background job (cached chapters return at once), demo mode builds templated placeholder chapters for any document, and `GET /api/documents/{id}/locate` finds a quote's bounding boxes on the page.
 - Each comic panel has a source badge (p.N) that opens the original page beside the comic (CitationPeek) with the quoted passage highlighted.
 - Section quiz: five question types (single, true/false, ordering, matching, short answer), concept and source-page bound items, adaptive difficulty with same-concept variants after a miss, configurable pass verdict (default 70%), retries with fresh variants, spaced-review mixing, inline practice checks, combo and points, wrong-answer links back to the source page and comic panel, and `quiz_attempts` logging via `record_attempt`.

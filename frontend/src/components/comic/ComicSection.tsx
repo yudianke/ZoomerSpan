@@ -310,6 +310,7 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
           onComplete={onQuizComplete}
           onSkip={skipQuizNow}
           onOpenPanel={openPanel}
+          onOpenPage={(page) => setPeek({ page, label: `p.${page}` })}
         />
       </div>
       {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 font-bold text-red-800">{error}</p>}
