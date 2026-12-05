@@ -55,6 +55,7 @@ class ChapterRecord(Base):
     status: Mapped[str] = mapped_column(default="ready")
     section_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     origin: Mapped[str | None] = mapped_column(String, nullable=True)  # "generate" (cacheable) or "answer" (continuation)
+    language: Mapped[str | None] = mapped_column(String, nullable=True)  # "auto" or "<lang>:<keep source terms 0|1>"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
@@ -161,13 +162,35 @@ class Database:
                 ChapterRecord.section_id.is_not(None)).order_by(ChapterRecord.created_at)).all()
         return {section: chapter for section, chapter in rows}
 
-    def cached_chapter(self, document_id: str, section_id: str, genre: str, difficulty: str) -> dict | None:
+    def cached_chapter(self, document_id: str, section_id: str, genre: str | None = None,
+                       difficulty: str | None = None, language: str | None = None) -> dict | None:
+        """Newest chapter generated for the section; genre/difficulty/language narrow it when given."""
+        query = select(ChapterRecord).where(ChapterRecord.document_id == document_id, ChapterRecord.section_id == section_id,
+                                            ChapterRecord.origin == "generate")
+        if genre:
+            query = query.where(ChapterRecord.genre == genre)
+        if difficulty:
+            query = query.where(ChapterRecord.difficulty == difficulty)
+        if language == "auto":  # rows from before the column existed are "auto"
+            query = query.where((ChapterRecord.language == "auto") | ChapterRecord.language.is_(None))
+        elif language:
+            query = query.where(ChapterRecord.language == language)
         with self.sessions() as session:
-            row = session.scalars(select(ChapterRecord).where(
-                ChapterRecord.document_id == document_id, ChapterRecord.section_id == section_id,
-                ChapterRecord.genre == genre, ChapterRecord.difficulty == difficulty,
-                ChapterRecord.origin == "generate").order_by(ChapterRecord.created_at.desc())).first()
+            row = session.scalars(query.order_by(ChapterRecord.created_at.desc())).first()
             return snapshot(row) if row else None
+
+    def section_summaries(self, document_id: str, section_ids: list) -> list:
+        """Story summaries of already generated sections, in the order of section_ids (latest chapter wins)."""
+        if not section_ids:
+            return []
+        with self.sessions() as session:
+            rows = session.scalars(select(ChapterRecord).where(
+                ChapterRecord.document_id == document_id, ChapterRecord.section_id.in_(section_ids),
+                ChapterRecord.origin == "generate").order_by(ChapterRecord.created_at)).all()
+            latest = {r.section_id: r for r in rows}
+            return [{"section_id": sid, "title": latest[sid].draft.get("title", ""),
+                     "summary": latest[sid].draft.get("story_summary") or ""}
+                    for sid in section_ids if sid in latest and latest[sid].draft.get("story_summary")]
 
     def add_chapter(self, record: dict) -> dict:
         with self.sessions.begin() as session:

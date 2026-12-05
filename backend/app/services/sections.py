@@ -80,7 +80,7 @@ def build_sections(pages, toc, title, settings):
                 seen.add(start)
                 cuts.append({"level": level, "title": text.strip()[:160], "start": start})
         if cuts[0]["start"] > 0:  # front matter before the first heading
-            cuts.insert(0, {"level": 1, "title": title, "start": 0})
+            cuts.insert(0, {"level": 1, "title": "Front matter", "start": 0})
     else:
         cuts = [{"level": 1, "title": title, "start": 0}]
     for i, cut in enumerate(cuts):
@@ -102,13 +102,41 @@ def build_sections(pages, toc, title, settings):
             merged[-1]["end"] = carry["end"]
         else:
             merged.append(carry)
+    # Module -> Lesson: lessons sit at the deepest chosen outline level, everything shallower is a module (level 1).
+    deepest = max(c["level"] for c in merged)
+    for cut in merged:
+        cut["outline_level"] = cut["level"]
+        cut["level"] = 2 if deepest >= 2 and cut["level"] == deepest else 1
+    squeezed = []  # title-only modules that precede another module (book wrappers such as "gr5A.pdf") fold into the next one
+    carry = None
+    for i, cut in enumerate(merged):
+        if carry:
+            cut["start"] = carry["start"]
+            carry = None
+        following = merged[i + 1] if i + 1 < len(merged) else None
+        if (cut["level"] == 1 and following and following["level"] == 1
+                and prefix[cut["end"]] - prefix[cut["start"]] < settings.min_section_words):
+            carry = cut
+            continue
+        squeezed.append(cut)
+    if carry:
+        squeezed[-1]["end"] = carry["end"] if squeezed else carry["end"]
+    merged = squeezed or merged
     # Split sections that exceed one LLM call at paragraph boundaries.
     sections = []
     for cut in merged:
+        chars = sum(len(flat[k][2]["text"]) + 2 for k in range(cut["start"], cut["end"]))
+        words = prefix[cut["end"]] - prefix[cut["start"]]
+        pieces = max(1, -(-chars // settings.chunk_max_chars), -(-words // settings.max_section_words))
+        target = words / pieces
         spans, begin, size = [], cut["start"], 0
         for k in range(cut["start"], cut["end"]):
             n = len(flat[k][2]["text"]) + 2
-            if size and size + n > settings.chunk_max_chars:
+            reached = prefix[k] - prefix[cut["start"]] >= target * (len(spans) + 1)
+            if k > begin and len(spans) < pieces - 1 and (reached or size + n > settings.chunk_max_chars):
+                spans.append((begin, k))
+                begin, size = k, 0
+            elif size and size + n > settings.chunk_max_chars:  # a very long paragraph run: never exceed one LLM call
                 spans.append((begin, k))
                 begin, size = k, 0
             size += n
@@ -119,7 +147,7 @@ def build_sections(pages, toc, title, settings):
             first, last = flat[a], flat[b - 1]
             sections.append({
                 "id": f"s{len(sections) + 1}", "title": cut["title"] if len(spans) == 1 else f"{cut['title']} (part {part}/{len(spans)})",
-                "level": cut["level"] + (1 if part > 1 else 0), "page_start": first[0], "page_end": last[0],
+                "level": cut["level"] + (1 if part > 1 else 0), "outline_level": cut["outline_level"] if "outline_level" in cut else cut["level"], "page_start": first[0], "page_end": last[0],
                 "word_count": prefix[b] - prefix[a], "part": part, "parts": len(spans), "start": a, "end": b,
                 "start_pos": [first[0], first[1]], "end_pos": [last[0], last[1] + 1],
                 "figure_ids": sorted({f for _, _, blk in flat[a:b] for f in [blk.get("figure_id")] if f})})
@@ -159,7 +187,7 @@ def section_pages(entry, pages):
     for page in pages:
         texts = [b["text"] for b in page["blocks"] if lo <= (page["page"], b["i"]) < hi]
         if texts:
-            out.append({"page": page["page"], "text": "\n\n".join(texts)})
+            out.append({"page": page["page"], "section_id": entry["id"], "text": "\n\n".join(texts)})
     return out
 
 
