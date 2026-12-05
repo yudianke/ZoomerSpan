@@ -13,3 +13,9 @@ Concept wiki + relation graph + hybrid retrieval over indexed chunks (`chunk = d
 - `/api/concepts?document_id=&section_id=` filters to concepts defined or mentioned in that section.
 - `snippet_html` contains HTML-escaped text plus `<mark>` tags only.
 - Embeddings: `EMBEDDING_BASE_URL` (+ `EMBEDDING_MODEL`, optional `EMBEDDING_API_KEY`) points at any OpenAI-compatible server (Ollama `http://localhost:11434/v1`, LM Studio `http://localhost:1234/v1`, llama.cpp); unset falls back to OpenAI in live mode, else BM25 only.
+
+## Definitions, garbled text and limits
+- A concept's `definition` is a real definition sentence ("X is a ...", "X means ...", "called X") or `""`; `evidence` is the verbatim source sentence. Clients should hide an empty definition.
+- Live mode (`APP_MODE=live` + `LLM_API_KEY`/`OPENAI_API_KEY`; `LLM_API_STYLE=chat` supported through `agents.llm.ask`): phase 1 (heuristic concepts, BM25, embeddings) finishes before requests are served; phase 2 runs in the background, one LLM batch per section (up to 4 in parallel), and replaces the concepts when done. A definition is kept only if its evidence sentence appears verbatim in the section text; relations need verbatim evidence too. LLM failure keeps the heuristic index.
+- Text is NFKC-normalised (ligatures), pages with `text_quality < 0.6` and chunks with a high share of corrupted tokens (digit/Latin-Extended substitutions such as `8nterdependence`) are skipped; corrupted tokens never become concept names.
+- Per document the index keeps at most 600k characters / 1500 chunks (logged when truncated).
