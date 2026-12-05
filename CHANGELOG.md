@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Page reader: server locate is only disabled on network/5xx errors (404 falls back to fuzzy match per quote), search hits highlight the whole text block instead of drifting character boxes, and the thumbnail strip stays windowed (about 3 pages beyond the viewport) even in an unbounded parent.
+
 ### Added
 
 - OCR for scanned and garbled-font PDF pages (`OCR_PROVIDER=llm|tesseract|off`, `OCR_MODEL`, `OCR_MAX_PAGES`): pages with no text layer or low `text_quality` get bbox text blocks that flow into sections, references, page highlights and citation lookup; results are cached per file hash and page, raw LLM responses are saved to disk.
