@@ -16,3 +16,8 @@ export function useT() {
     return text;
   }, []);
 }
+
+/** Always English; the setter is a no-op (kept so existing callers compile). */
+export function useUiLang(): [UiLang, (l: UiLang) => void] {
+  return [ACTIVE, () => {}];
+}
