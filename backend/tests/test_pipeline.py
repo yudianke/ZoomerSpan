@@ -263,8 +263,8 @@ def test_output_language_reaches_story_agent(settings, lesson):
     with TestClient(create_app(settings, agents=agents.functions(), renderer=agents.render)) as client:
         doc = upload(client, lesson).json()["document_id"]
         assert generate(client, doc).status_code == 200
-        assert agents.story_calls[-1]["output_language"] is None  # default keeps the source language
+        assert agents.story_calls[-1]["output_language"] == "en"  # the default is English
         body = {"document_id": doc, "output_language": "zh-CN", "keep_terms_in_source_language": True}
         assert client.post("/api/generate", json=body).status_code == 200
-        assert agents.story_calls[-1]["output_language"] == "zh-CN"
+        assert agents.story_calls[-1]["output_language"] == "en"  # anything else is treated as en
         assert agents.story_calls[-1]["keep_terms"] is True

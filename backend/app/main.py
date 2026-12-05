@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, File, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -12,20 +12,25 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
+from . import auth
+from .auth import Identity, get_identity
 from .config import Settings
 from .db import Database
 from . import jobs
 from .knowledge import install as install_knowledge
 from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, DocumentOut, DocumentSummary, ErrorResponse,
                       GenerateRequest, HealthResponse, LocateResponse, PageOut, Preferences, ReferenceOut, SectionGenerateResponse, SectionOut, UploadResponse,
-                      figure_out, public_chapter)
+                      StoryOut, figure_out, public_chapter)
 from .services import assets, hooks
 from .services.documents import parse_document
 from .services import locate as locate_service
-from .services.library import Library, language_options
+from .services.knowledge_source import sections_chunk_source
+from .services.library import Library, language_key, language_options
 from .progress import router as progress_router
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
+from .services.story_bible import StoryService
+from .agents.bible import public_bible
 from .quiz import create_router as create_quiz_router
 from .quiz.bank import pick_panel
 from .visuals.cast_router import install as install_cast
@@ -56,15 +61,22 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app.include_router(quiz_router)
     app.state.library = library
     jobs.setup(app, database=database, pipeline=pipeline, library=library)
+    pipeline.story_service = StoryService(database, pipeline)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
+                       allow_credentials=True, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
     app.include_router(progress_router)
+    auth.install(app)  # /api/auth/*; a no-op for everything else unless AUTH_ENABLED=true
+    try:  # spaced repetition needs the `fsrs` package (see requirements.txt); the rest of the API works without it
+        from .review import router as review_router
+        app.include_router(review_router)
+    except ImportError as error:
+        log.warning("review disabled, missing dependency: %s", error)
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")
 
     @app.exception_handler(ServiceError)
     async def service_error(_, error):
-        return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
+        return JSONResponse(status_code=error.status_code, content={"detail": error.detail}, headers=error.headers)
 
     @app.exception_handler(RequestValidationError)
     async def request_error(_, error):
@@ -82,17 +94,22 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return JSONResponse(status_code=500, content={"detail": "An internal error occurred. Please retry."})
 
     install_knowledge(app)
+    if getattr(app.state, "knowledge", None) is not None:  # index real sections instead of page-derived ids
+        app.state.knowledge.chunk_source = sections_chunk_source(database)
 
     @app.get("/api/health", response_model=HealthResponse)
     async def health():
         return HealthResponse()
 
-    async def ingest(file: UploadFile) -> dict:
+    async def ingest(file: UploadFile, identity: Identity) -> dict:
         try:
             content = await file.read(settings.max_upload_bytes + 1)
             log.info("upload input_bytes=%s", len(content))
             document_id = str(uuid4())
             parsed = await run_in_threadpool(parse_document, file.filename or "", content, settings, document_id)
+            if settings.auth_enabled:  # shelf ownership: account id when logged in, else the anonymous learner id
+                parsed["owner_id"] = identity.owner_id
+                parsed["learner_id"] = identity.learner_id if identity.user else identity.anon_id
             document = await run_in_threadpool(database.add_document, parsed)
             log.info("upload document=%s output_pages=%s figures=%s sections=%s truncated=%s", document["id"],
                      len(document["pages"]), len(document["figures"]), len(document["sections"]), document["truncated"])
@@ -122,19 +139,21 @@ def create_app(settings=None, *, agents=None, renderer=None):
                            figures=[figure_out(f) for f in document["figures"]])
 
     @app.post("/api/upload", response_model=UploadResponse)
-    async def upload(file: UploadFile = File(...)):
-        document = await ingest(file)
+    async def upload(file: UploadFile = File(...), identity: Identity = Depends(get_identity)):
+        document = await ingest(file, identity)
         return UploadResponse(document_id=document["id"], title=document["title"],
                               page_count=document["page_count"], truncated=document["truncated"])
 
     @app.post("/api/documents", response_model=DocumentOut)
-    async def create_document(file: UploadFile = File(...)):
-        document = await ingest(file)
+    async def create_document(file: UploadFile = File(...), identity: Identity = Depends(get_identity)):
+        document = await ingest(file, identity)
         return await document_out(await run_in_threadpool(database.document, document["id"]))
 
     @app.get("/api/documents", response_model=list[DocumentSummary])
-    async def list_documents():
-        return await run_in_threadpool(database.documents)
+    async def list_documents(identity: Identity = Depends(get_identity)):
+        # With accounts on, a shelf shows the caller's own documents plus unowned ones (samples, legacy uploads).
+        visible = (identity.owner_id, identity.anon_id) if settings.auth_enabled else None
+        return await run_in_threadpool(database.documents, visible)
 
     @app.get("/api/documents/{document_id}", response_model=DocumentOut)
     async def get_document(document_id: UUID):
@@ -147,7 +166,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
         w, h = page.get("width"), page.get("height")
         frac = (lambda b: [round(b[0] / w, 4), round(b[1] / h, 4), round(b[2] / w, 4), round(b[3] / h, 4)]) if w and h else (lambda b: b)
         return PageOut(
-            page=number, width=w, height=h,
+            page=number, width=w, height=h, text_quality=page.get("text_quality"),
             image_url=f"/api/documents/{document_id}/pages/{number}/image" if document["asset_key"] else None,
             blocks=[BlockOut(type=b["type"], text=b["text"], bbox=frac(b["bbox"]), level=b.get("level"), figure_id=b.get("figure_id"))
                     for b in page["blocks"]],
@@ -166,6 +185,13 @@ def create_app(settings=None, *, agents=None, renderer=None):
             raise ServiceError(404, "This document has no page images.")
         path = await run_in_threadpool(assets.page_image, settings, document["asset_key"], number, scale)
         return file_response(path, "image/png")
+
+    @app.get("/api/documents/{document_id}/story", response_model=StoryOut)
+    async def get_story(document_id: UUID):
+        """Public part of the series story bible: synopsis, module arc titles, character arcs. No spoilers."""
+        await run_in_threadpool(database.document, str(document_id))
+        bible = await run_in_threadpool(database.story_bible, str(document_id))
+        return public_bible(bible)
 
     @app.get("/api/documents/{document_id}/locate", response_model=LocateResponse)
     async def locate(document_id: UUID, quote: str = Query(..., min_length=3, max_length=2000), page: int | None = Query(None, ge=1),
@@ -201,8 +227,9 @@ def create_app(settings=None, *, agents=None, renderer=None):
         document = await run_in_threadpool(database.document, str(document_id))
         if not any(s["id"] == section_id for s in document["sections"]):
             raise ServiceError(404, "Section not found.")
-        if not prefs.regenerate and prefs.output_language == "auto":  # chapter cache has no language key
-            cached = await run_in_threadpool(library.cached, str(document_id), section_id, prefs.genre, prefs.difficulty)
+        if not prefs.regenerate:
+            lang = language_key(language_options(prefs.output_language, prefs.keep_terms_in_source_language))
+            cached = await run_in_threadpool(library.cached, str(document_id), section_id, prefs.genre, prefs.difficulty, lang)
             if cached:
                 return SectionGenerateResponse(status="ready", chapter=public_chapter(cached, library.figure_index(document)))
         key = f"{document_id}:{section_id}:{hashlib.sha1(f'{prefs.genre}|{prefs.difficulty}|{prefs.output_language}|{prefs.keep_terms_in_source_language}'.encode()).hexdigest()[:8]}"
@@ -215,9 +242,11 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return SectionGenerateResponse(status=job["status"], job_id=job_id)
 
     @app.get("/api/documents/{document_id}/sections/{section_id}/generate", response_model=Chapter)
-    async def get_generated_section(document_id: UUID, section_id: str, genre: str = "fantasy", difficulty: str = "beginner"):
+    async def get_generated_section(document_id: UUID, section_id: str, genre: str | None = None, difficulty: str | None = None,
+                                    output_language: str | None = None, keep_terms_in_source_language: bool = True):
         document = await run_in_threadpool(database.document, str(document_id))
-        cached = await run_in_threadpool(library.cached, str(document_id), section_id, genre, difficulty)
+        lang = language_key(language_options(output_language, keep_terms_in_source_language)) if output_language else None
+        cached = await run_in_threadpool(library.cached, str(document_id), section_id, genre, difficulty, lang)
         if cached is None:
             raise ServiceError(404, "This section has not been generated for these preferences.")
         return public_chapter(cached, library.figure_index(document))

@@ -8,9 +8,12 @@ import logging
 import math
 import re
 import time
+import unicodedata
 from collections import Counter, defaultdict
 
 import pymupdf
+
+from . import ocr
 
 log = logging.getLogger(__name__)
 EXTRACTOR_VERSION = 1
@@ -94,6 +97,28 @@ class Box:
         return [round(self.x0, 1), round(self.y0, 1), round(self.x1, 1), round(self.y1, 1)]
 
 
+LIGATURES = {c: unicodedata.normalize("NFKC", c) for c in "\ufb00\ufb01\ufb02\ufb03\ufb04\ufb05\ufb06"}
+LIGATURE_TABLE = str.maketrans(LIGATURES)
+BAD_CHARS = re.compile("[\ufffd\ue000-\uf8ff\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def text_quality(text):
+    """0..1 estimate that `text` is real readable text (broken font encodings give private-use or consonant soup).
+
+    Pages with no text return 0.0 so callers can send them to OCR."""
+    chars = [c for c in text if not c.isspace()]
+    if not chars:
+        return 0.0
+    bad = len(BAD_CHARS.findall(text)) + len(re.findall(r"\(cid:\d+\)", text)) * 6
+    sane = max(0.0, 1 - bad / len(chars))
+    letters = re.findall(r"[A-Za-z]+", text)
+    latin = sum(map(len, letters)) / len(chars)
+    if latin > 0.5 and letters:
+        vowelled = sum(1 for w in letters if len(w) <= 25 and re.search(r"[aeiouyAEIOUY]", w)) / len(letters)
+        sane *= 0.4 + 0.6 * vowelled
+    return round(min(sane, 1.0), 3)
+
+
 def join_lines(lines):
     out = ""
     for line in lines:
@@ -130,6 +155,26 @@ def raw_blocks(page):
             continue
         result.append({"box": Box(*block["bbox"]), "text": text, "size": size_sum / chars, "bold": bold_chars / chars,
                        "lines": len(lines), "chars": chars})
+    return result
+
+
+def ocr_raw_blocks(items):
+    """OCR output ({text, bbox, lines?, role?}) in the shape raw_blocks() returns; font size is estimated from the box."""
+    result = []
+    for item in items:
+        box, text = Box(*item["bbox"]), item["text"]
+        chars = len(text.replace(" ", ""))
+        if not chars or box.area <= 0:
+            continue
+        if item.get("lines"):
+            size = (box.h / item["lines"]) / 1.25
+            lines = item["lines"]
+        else:
+            size = math.sqrt(box.area / (0.6 * chars))
+            lines = max(1, round(box.h / (size * 1.25)))
+        size = min(max(size, 5.0), 40.0)
+        result.append({"box": box, "text": text, "size": size, "bold": 0.0, "lines": lines, "chars": chars,
+                       "role": item.get("role"), "ocr": True})
     return result
 
 
@@ -194,7 +239,7 @@ def _sentence(text, start, end):
     return text[left:right].strip()[:240]
 
 
-def extract_pdf(pdf, settings):
+def extract_pdf(pdf, settings, file_hash=None):
     """Extract an opened pymupdf document. Returns pages, figures, references resolved, toc, warnings."""
     started = time.monotonic()
     total = pdf.page_count
@@ -204,6 +249,30 @@ def extract_pdf(pdf, settings):
     if truncated:
         warnings.append(f"Only the first {limit} of {total} pages were processed (MAX_PDF_PAGES).")
     log.info("extract start pages=%s processing=%s", total, limit)
+
+    # OCR for scanned and garbled-font pages (their time does not count against the extraction timeout).
+    ocr_results, ocr_info = {}, {"provider": None, "pages": [], "failed": [], "skipped": [], "scans": 0, "garbled": 0}
+    candidates, stats = ocr.plan(pdf, limit, settings)
+    ocr_info.update(stats)
+    if candidates:
+        name, reason = ocr.provider_status(settings)
+        picked = candidates[:settings.ocr_max_pages] if name else []
+        ocr_info["skipped"] = [n for n, _ in candidates[len(picked):]]
+        if name:
+            ocr_started = time.monotonic()
+            ocr_results, report = ocr.ocr_pages(pdf, [n for n, _ in picked], settings, file_hash)
+            ocr_info.update(provider=name, pages=report["pages"], failed=report["failed"])
+            started += time.monotonic() - ocr_started
+            if ocr_info["skipped"]:
+                warnings.append(f"OCR covered {len(picked)} page(s); {len(ocr_info['skipped'])} more need it (OCR_MAX_PAGES={settings.ocr_max_pages}).")
+            if report["failed"]:
+                warnings.append(f"OCR failed on page(s) {report['failed'][:8]}; their original text was kept.")
+            if ocr_results:
+                warnings.append(f"OCR applied to {len(ocr_results)} page(s) ({stats['scans']} scanned, {stats['garbled']} garbled text) via {name}.")
+        else:
+            what = ("scanned or image-only" if stats["scans"] else "garbled-font")
+            warnings.append(f"{len(candidates)} page(s) are {what} and need OCR ({reason}); set OCR_PROVIDER to read them.")
+            log.warning("extract %s pages need ocr but it is unavailable: %s", len(candidates), reason)
 
     # Pass 1: raw blocks, drawings and image placements for each page.
     raw, sizes, xref_pages = [], Counter(), defaultdict(set)
@@ -215,16 +284,17 @@ def extract_pdf(pdf, settings):
             break
         page = pdf[index]
         W, H = page.rect.width, page.rect.height
-        blocks = raw_blocks(page)
+        blocks = ocr_raw_blocks(ocr_results[index + 1]) if index + 1 in ocr_results else raw_blocks(page)
         for block in blocks:
             sizes[round(block["size"] * 2) / 2] += block["chars"]
         images = []
         try:
-            for info in page.get_image_info(xrefs=True):
+            # xrefs=True would decode and md5 every image (5 s of 6.6 s on a 232-page book): identify repeats by geometry.
+            for info in page.get_image_info():
                 box = Box(*info["bbox"]).clip(W, H)
-                images.append({"xref": info.get("xref") or 0, "box": box, "px": (info["width"], info["height"])})
-                if info.get("xref"):
-                    xref_pages[info["xref"]].add(index)
+                sig = (info["width"], info["height"], round(box.w / 3), round(box.h / 3))
+                images.append({"xref": sig, "box": box, "px": (info["width"], info["height"])})
+                xref_pages[sig].add(index)
         except Exception as exc:
             log.warning("extract page=%s image_info_error=%s", index + 1, type(exc).__name__)
         clusters = []
@@ -240,7 +310,8 @@ def extract_pdf(pdf, settings):
                 log.warning("extract page=%s too_many_drawings=%s skipped", index + 1, len(drawings))
         except Exception as exc:
             log.warning("extract page=%s drawings_error=%s", index + 1, type(exc).__name__)
-        raw.append({"page": index + 1, "W": W, "H": H, "blocks": blocks, "images": images, "clusters": clusters})
+        raw.append({"page": index + 1, "W": W, "H": H, "blocks": blocks, "images": images, "clusters": clusters,
+                    "ocr": index + 1 in ocr_results})
     body = sizes.most_common(1)[0][0] if sizes else 10.0
     repeat_min = min(max(2, math.ceil(0.3 * max(limit, 1))), 4)
 
@@ -278,7 +349,7 @@ def extract_pdf(pdf, settings):
                 skipped["small"] += 1
             elif repeated and (in_margin or box.area < 0.06 * W * H):
                 skipped["repeated_logo"] += 1
-            elif box.area > 0.85 * W * H:
+            elif box.area > (0.5 if page["ocr"] else 0.85) * W * H:  # the scan itself is not a figure
                 skipped["full_page"] += 1
             else:
                 cands.append({"box": box, "kind": "raster", "px": image["px"], "xref": image["xref"]})
@@ -323,6 +394,8 @@ def extract_pdf(pdf, settings):
         fig_boxes = [c["box"] for c in page["cands"]]
         for block in page["blocks"]:
             box, text = block["box"], block["text"]
+            if block.get("role") == "heading":  # OCR engines flag headings; their font size is only an estimate
+                block["size"], block["bold"] = max(block["size"], 1.25 * body), 1.0
             near = any(box.x1 >= f.x0 - 20 and box.x0 <= f.x1 + 20 and (-6 <= box.y0 - f.y1 <= 90 or -6 <= f.y0 - box.y1 <= 90)
                        for f in fig_boxes)
             cap = caption_label(text)
@@ -438,16 +511,24 @@ def extract_pdf(pdf, settings):
                              "target_figure_id": resolve(kind, number, page["page"]),
                              "context": _sentence(block["text"], max(start, 0), max(start, 0) + len(matched))})
         n_refs += len(refs)
+        page_text = "\n\n".join(b["text"] for b in blocks_out)
         pages.append({"page": page["page"], "width": round(page["W"], 1), "height": round(page["H"], 1),
-                      "text": "\n\n".join(b["text"] for b in blocks_out), "blocks": blocks_out, "references": refs})
+                      "text": page_text, "text_quality": min(text_quality(page_text), ocr.text_quality(page_text)) if page_text.strip() else 0.0,
+                      "blocks": blocks_out, "references": refs, "ocr": page["ocr"]})
     try:
         toc = [[int(l), str(t).strip(), int(p)] for l, t, p in pdf.get_toc() if t and str(t).strip() and 1 <= p <= total]
     except Exception:
         toc = []
+    poor = [p["page"] for p in pages if p["text"].strip() and p["text_quality"] < 0.6]
+    low = [(p["page"], p["text_quality"]) for p in pages if p["text"].strip() and p["text_quality"] < settings.ocr_min_text_quality]
+    if low:
+        log.warning("extract low text_quality pages=%s threshold=%s (garbled font encoding?)", low[:20], settings.ocr_min_text_quality)
+    if poor and not candidates:  # OCR planning already warned about these
+        warnings.append(f"{len(poor)} page(s) have garbled text (broken font encoding), e.g. pages {poor[:8]}; set OCR_PROVIDER to read them.")
     empty = [p["page"] for p in pages if not p["text"].strip()]
     if empty and len(empty) < len(pages):
-        warnings.append(f"{len(empty)} page(s) have no text layer (scanned or image-only), e.g. pages {empty[:8]}; OCR is not supported.")
+        warnings.append(f"{len(empty)} page(s) have no text layer (scanned or image-only), e.g. pages {empty[:8]}; they were not read.")
     log.info("extract done pages=%s/%s figures=%s references=%s skipped=%s dropped_margin_blocks=%s body_size=%s toc=%s elapsed=%.2fs",
              len(pages), total, len(figures), n_refs, dict(skipped), dropped_margin, body, len(toc), time.monotonic() - started)
     return {"version": EXTRACTOR_VERSION, "page_count": total, "truncated": truncated, "timed_out": timed_out, "warnings": warnings,
-            "pages": pages, "figures": figures, "toc": toc, "skipped": dict(skipped)}
+            "pages": pages, "figures": figures, "toc": toc, "skipped": dict(skipped), "ocr": ocr_info}

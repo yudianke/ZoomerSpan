@@ -15,11 +15,13 @@ from typing import List, Literal
 from pydantic import BaseModel, ConfigDict
 
 from .chunking import _SENT
+from .quality import is_clean_word, usable_text
 from .types import Chunk
 
 log = logging.getLogger("app.knowledge.extract")
 RELATION_TYPES = ("prerequisite_of", "part_of", "example_of", "contrasts_with", "related_to")
 MAX_CONCEPTS = 40
+MAX_RELATION_SENTENCES = 8000
 
 STOP = set("""a an the and or but if then else of in on at to for from by with without within into onto over under about as is are was were be been being
 am do does did done have has had having it its this that these those there here which who whom whose what when where why how not no nor so than too very can could
@@ -29,7 +31,9 @@ equals equal multiplied divided measured describes describe called known like et
 between among through during before after above below up down out off again further once always never often sometimes usually typically around
 twice half double constant total""".split())
 GENERIC = set("""thing things way ways case cases part parts kind type types form number amount value values result results fact point lot set
-chapter section page figure table unit units level levels""".split())
+chapter section page figure table unit units level levels
+large larger small smaller big look looks different differently name names picture pictures paper area areas new old good high low long short
+make makes give gives find finds name label draw drawing living great important various several""".split())
 
 
 class _Strict(BaseModel):
@@ -93,43 +97,85 @@ def sentences(chunk: Chunk):
     return [s.strip() for s in _SENT.split(chunk.text) if s.strip()]
 
 
-_WORD = re.compile(r"[A-Za-z][A-Za-z\-']*[A-Za-z]|[A-Za-z]")
-_DEF = re.compile(r"^(?:An?|The)?\s*([A-Za-z][A-Za-z\- ]{1,40}?)\s+(?:is|are|refers to|means|describes|represents|denotes|is defined as|can be defined as)\b", re.I)
-_ABBR = re.compile(r"([A-Za-z][A-Za-z\-]+(?: [A-Za-z][A-Za-z\-]+)?)\s*\(([A-Za-z]{1,6})\)")
+_TOKEN = re.compile(r"[^\W_][\w'\-]{0,40}")
 _BOLD = re.compile(r"\*\*([^*\n]{2,60})\*\*|__([^_\n]{2,60})__")
+_DEF_VERBS = r"(?:is|are|refers? to|means?|describes?|represents?|denotes?|is defined as|are defined as|can be defined as)"
+_DEF = re.compile(r"^(?:(?:An?|The)\s+)?([A-Za-z][A-Za-z\- ]{1,40}?)\s+" + _DEF_VERBS + r"\b", re.I)
+_CALLED = re.compile(r"\b(?:called|termed|known as|named)\s+(?:an?\s+|the\s+)?([A-Za-z][A-Za-z\-]*(?:\s+[A-Za-z][A-Za-z\-]*){0,2})", re.I)
+_ABBR = re.compile(r"([A-Za-z][A-Za-z\-]+(?: [A-Za-z][A-Za-z\-]+)?)\s*\(([A-Za-z]{1,6})\)")
+_DET = {"a", "an", "the", "many", "some", "these", "those", "each", "other", "their", "its", "of", "most", "several", "all", "any", "our"}
+DEF_MIN_CHARS, DEF_MAX_CHARS, DEF_MIN_WORDS, DEF_MAX_WORDS = 25, 320, 5, 55
 
 
 def _is_heading(text):
     words = text.split()
-    return 0 < len(words) <= 8 and not re.search(r"[.!?:;,]$", text) and len(text) < 80
+    return (0 < len(words) <= 8 and not re.search(r"[.!?:;,]$", text) and len(text) < 80
+            and all(is_clean_word(w.strip("()\"'")) for w in words)
+            and words[0][:1].isupper() and words[-1].lower() not in STOP
+            and all(w[:1].isupper() or w.lower() in STOP for w in words))
+
+
+def _trim_garbled_lead(sentence):
+    """Drop a corrupted 1-3 char first token (a broken capital such as '1n' for 'An') and recapitalise."""
+    first, _, rest = sentence.partition(" ")
+    if rest and len(first) <= 3 and not is_clean_word(first) and is_clean_word(rest.split(" ", 1)[0].strip(",.;:")):
+        return rest[:1].upper() + rest[1:]
+    return sentence
+
+
+def _tokens(sentence):
+    return [(m.group(0), m.start()) for m in _TOKEN.finditer(sentence)]
 
 
 def _ngrams(sentence):
-    """Yield (phrase, start_char) candidate noun-ish phrases (1-3 words, no stopwords)."""
-    words = [(m.group(0), m.start()) for m in _WORD.finditer(sentence)]
+    """Yield (phrase, start_char, preceded_by_determiner) for 1-3 word candidates without stopwords or garbled tokens."""
+    words = _tokens(sentence)
     for i in range(len(words)):
         for n in (1, 2, 3):
             if i + n > len(words):
                 break
             span = words[i:i + n]
             toks = [w.lower() for w, _ in span]
-            if any(t in STOP or t in GENERIC or len(t) < 2 for t in toks):
+            if any(t in STOP or t in GENERIC or len(t) < 2 or not is_clean_word(w) for t, (w, _) in zip(toks, span)):
                 break
             if n == 1 and len(toks[0]) < 4:
                 continue
-            yield " ".join(w for w, _ in span), span[0][1]
+            det = i > 0 and words[i - 1][0].lower() in _DET
+            yield " ".join(w for w, _ in span), span[0][1], det
 
 
-def heuristic_extract(chunks: list[Chunk], max_concepts: int = MAX_CONCEPTS) -> dict:
+def valid_definition(sentence, forms=()):
+    """A definition must be a plain explanatory sentence: sensible length, no bullets/questions/garbling, and
+    (when `forms` are given) mention the concept."""
+    sentence = sentence.strip()
+    words = sentence.split()
+    if not (DEF_MIN_CHARS <= len(sentence) <= DEF_MAX_CHARS and DEF_MIN_WORDS <= len(words) <= DEF_MAX_WORDS):
+        return False
+    if "•" in sentence or sentence.endswith("?") or not usable_text(sentence, 0.1):
+        return False
+    if sum(c.isalpha() for c in sentence) < 0.7 * len(sentence.replace(" ", "")):
+        return False
+    low = sentence.lower()
+    return not forms or any(f.lower() in low for f in forms if f)
+
+
+def n_words(key):
+    return len(key.split())
+
+
+def heuristic_extract(chunks: list[Chunk], max_concepts: int | None = None) -> dict:
+    """Concepts from headings, bold terms, definition sentences and TF-IDF. A concept's definition is a real
+    definitional sentence ("X is a ...", "X means ...", "called X") or empty; it is never padded."""
     if not chunks:
         return {"concepts": [], "relations": []}
     n_chunks = len(chunks)
-    tf, df = Counter(), Counter()
+    max_concepts = max_concepts or min(120, max(25, n_chunks // 4))
+    tf, df, det_count = Counter(), Counter(), Counter()
     surface = defaultdict(Counter)
     bonus = Counter()
     first_pos = {}
     abbrs = defaultdict(set)
-    definition_of = {}
+    definitions = defaultdict(list)  # key -> [(sentence, chunk)]
     for ci, chunk in enumerate(chunks):
         seen = set()
         if _is_heading(chunk.text):
@@ -139,33 +185,47 @@ def heuristic_extract(chunks: list[Chunk], max_concepts: int = MAX_CONCEPTS) -> 
                 bonus[k] += 4
         for m in _BOLD.finditer(chunk.text):
             term = (m.group(1) or m.group(2)).strip()
-            k = _phrase_key(term)
-            if k:
-                surface[k][term] += 1
-                bonus[k] += 3
+            if all(is_clean_word(w) for w in term.split()):
+                k = _phrase_key(term)
+                if k:
+                    surface[k][term] += 1
+                    bonus[k] += 3
         for si, sent in enumerate(sentences(chunk)):
+            sent = _trim_garbled_lead(sent)
             dm = _DEF.match(sent)
-            if dm:
+            if dm and valid_definition(sent):
                 subj = dm.group(1).strip()
-                if len(subj.split()) <= 4 and not any(w.lower() in STOP for w in subj.split()):
+                if (len(subj.split()) <= 4 and all(is_clean_word(w) for w in subj.split())
+                        and not any(w.lower() in STOP for w in subj.split())):
                     k = _phrase_key(subj)
                     if k:
                         bonus[k] += 3
                         surface[k][subj] += 1
-                        definition_of.setdefault(k, (sent, chunk))
+                        definitions[k].append((sent, chunk))
+            for cm in _CALLED.finditer(sent):
+                term = cm.group(1).strip()
+                words = term.split()
+                while words and (words[-1].lower() in STOP or not is_clean_word(words[-1])):
+                    words.pop()
+                if words and all(is_clean_word(w) and w.lower() not in STOP for w in words) and valid_definition(sent):
+                    k = _phrase_key(" ".join(words))
+                    if k:
+                        bonus[k] += 3
+                        surface[k][" ".join(words)] += 1
+                        definitions[k].append((sent, chunk))
             for am in _ABBR.finditer(sent):
                 full, abbr = am.group(1), am.group(2)
-                # keep trailing word(s) that are not stopwords
                 full_words = [w for w in full.split() if w.lower() not in STOP]
-                if full_words and abbr[0].isupper():
+                if full_words and abbr[0].isupper() and all(is_clean_word(w) for w in full_words):
                     k = _phrase_key(" ".join(full_words))
                     if k:
                         abbrs[k].add(abbr)
                         surface[k][" ".join(full_words)] += 1
                         bonus[k] += 3
-            for phrase, _ in _ngrams(sent):
+            for phrase, _, det in _ngrams(sent):
                 k = _phrase_key(phrase)
                 tf[k] += 1
+                det_count[k] += det
                 surface[k][phrase] += 1
                 if k not in seen:
                     df[k] += 1
@@ -176,6 +236,8 @@ def heuristic_extract(chunks: list[Chunk], max_concepts: int = MAX_CONCEPTS) -> 
         t = tf[k]
         if t < 2 and bonus[k] < 3:
             continue
+        if bonus[k] < 3 and (det_count[k] == 0 or (n_words(k) == 1 and k.endswith("ing"))):
+            continue  # never used as a noun phrase ("the X", "a X"): likely a verb or adjective
         n = len(k.split())
         idf = math.log(1 + n_chunks / max(df[k], 1))
         scores[k] = (t + 0.5) * (0.5 + idf) * (1 + 0.4 * (n - 1)) + 3 * bonus[k]
@@ -191,8 +253,7 @@ def heuristic_extract(chunks: list[Chunk], max_concepts: int = MAX_CONCEPTS) -> 
         chosen.append(k)
         if len(chosen) >= max_concepts:
             break
-    # keys of every chosen concept -> locate surfaces
-    all_sents = [(chunk, s) for chunk in chunks for s in sentences(chunk)]
+    all_sents = [(chunk, s) for chunk in chunks for s in sentences(chunk)][:MAX_RELATION_SENTENCES]
     concepts = []
     for k in chosen:
         forms = surface[k].most_common()
@@ -200,16 +261,12 @@ def heuristic_extract(chunks: list[Chunk], max_concepts: int = MAX_CONCEPTS) -> 
         name = name[:1].upper() + name[1:]
         aliases = [f for f, _ in forms[1:] if f.lower() != name.lower()]
         aliases += sorted(abbrs.get(k, []))
-        # definition: pattern sentence, else first sentence containing the term
-        if k in definition_of:
-            sent, chunk = definition_of[k]
-        else:
-            sent, chunk = next(((s, c) for c, s in all_sents if k in _phrase_key(s) and s != c.text or
-                                (k in _phrase_key(s) and not _is_heading(s))), (None, None))
-        if sent is None:
-            sent, chunk = next(((c.text, c) for c in chunks if k in _phrase_key(c.text)), (name, chunks[0]))
+        names = [name, *aliases]
+        sent, chunk = next(((s, c) for s, c in definitions.get(k, []) if valid_definition(s, names)), ("", None))
+        if chunk is None:  # location only: first chunk that mentions the concept
+            chunk = next((c for c in chunks if k in _phrase_key(c.text)), chunks[0])
         concepts.append({"name": name, "aliases": list(dict.fromkeys(aliases)), "definition": sent,
-                         "page": chunk.page, "section_id": chunk.section_id, "_key": k})
+                         "evidence": sent, "page": chunk.page, "section_id": chunk.section_id, "_key": k})
     relations = _heuristic_relations(concepts, all_sents)
     for c in concepts:
         c.pop("_key", None)
@@ -226,24 +283,46 @@ _PATTERNS = [  # (regex on text between A and B, type, reverse)
 ]
 
 
-def _mention_positions(sentence, concepts):
-    low = sentence.lower()
-    out = []
+_MATCH_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9'\-]*")
+MAX_PHRASE_WORDS = 5
+
+
+def build_matcher(concepts):
+    """Return find(text) -> sorted [(start, end, concept_index)], first occurrence per concept.
+
+    Dictionary lookup over word n-grams (singular/plural folded): O(words), unlike one regex per concept,
+    which is what froze the server on large documents."""
+    forms = {}
     for i, c in enumerate(concepts):
-        best = None
         for form in [c["name"], *c["aliases"]]:
-            if len(form) < 2:
+            words = _MATCH_TOKEN.findall(form)
+            if not words or len(words) > MAX_PHRASE_WORDS or len(form.strip()) < 2:
                 continue
-            m = re.search(r"(?<![A-Za-z])" + re.escape(form.lower()) + r"s?(?![A-Za-z])", low)
-            if m and (best is None or m.start() < best[0]):
-                best = (m.start(), m.end())
-        if best:
-            out.append((best[0], best[1], i))
-    return sorted(out)
+            exact = len(form.strip()) <= 3  # abbreviations such as "W" or "Wh" are case-sensitive
+            key = tuple(w if exact else _key(w) for w in words)
+            forms.setdefault((key, exact), i)
+    if not forms:
+        return lambda text: []
+    max_len = max(len(k[0]) for k in forms)
+
+    def find(text):
+        words = [(m.group(0), m.start(), m.end()) for m in _MATCH_TOKEN.finditer(text)]
+        found = {}
+        for i in range(len(words)):
+            for n in range(1, min(max_len, len(words) - i) + 1):
+                span = words[i:i + n]
+                idx = forms.get((tuple(_key(w) for w, _, _ in span), False))
+                if idx is None:
+                    idx = forms.get((tuple(w for w, _, _ in span), True))
+                if idx is not None and idx not in found:
+                    found[idx] = (span[0][1], span[-1][2])
+        return sorted((s, e, i) for i, (s, e) in found.items())
+    return find
 
 
 def _heuristic_relations(concepts, all_sents):
     found = {}
+    find = build_matcher(concepts)
 
     def add(a, b, typ, sent, chunk):
         if a == b:
@@ -256,7 +335,7 @@ def _heuristic_relations(concepts, all_sents):
     for chunk, sent in all_sents:
         if _is_heading(sent):
             continue
-        pos = _mention_positions(sent, concepts)
+        pos = find(sent)
         for (s1, e1, a), (s2, e2, b) in zip(pos, pos[1:]):
             if a == b:
                 continue
@@ -273,7 +352,7 @@ def _heuristic_relations(concepts, all_sents):
     # a definition that mentions an earlier-introduced concept implies it is a prerequisite
     order = {i: (c["page"], c["section_id"]) for i, c in enumerate(concepts)}
     for j, c in enumerate(concepts):
-        pos = _mention_positions(c["definition"], concepts)
+        pos = find(c["definition"])
         for _, _, i in pos:
             if i != j and order[i] < order[j] and (((i, j), "related_to") in found or ((j, i), "related_to") in found):
                 found.pop(((i, j), "related_to"), None)

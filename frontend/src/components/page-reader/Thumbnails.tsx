@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { pageImageUrl } from "@/lib/api/pages";
 
 const ITEM_H = 148; // px per thumbnail row, fixed so we can window the list
-const OVERSCAN = 4;
+const OVERSCAN = 3; // rows rendered beyond the visible area on each side
 
 type Props = { documentId: string; count: number; page: number; onSelect: (n: number) => void };
 
@@ -17,7 +17,8 @@ export default function Thumbnails({ documentId, count, page, onSelect }: Props)
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setVh(el.clientHeight));
+    // Never trust an unbounded container: cap at the window height so rows stay windowed.
+    const ro = new ResizeObserver(() => setVh(Math.min(el.clientHeight, window.innerHeight)));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -67,7 +68,7 @@ export default function Thumbnails({ documentId, count, page, onSelect }: Props)
     <div
       ref={ref}
       onScroll={(e) => setTop(e.currentTarget.scrollTop)}
-      className="relative h-full w-full overflow-y-auto overscroll-contain"
+      className="absolute inset-0 overflow-y-auto overscroll-contain"
       aria-label="Page thumbnails"
       data-testid="pr-thumbs"
     >

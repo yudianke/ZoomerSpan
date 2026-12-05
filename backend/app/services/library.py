@@ -5,14 +5,21 @@ from starlette.concurrency import run_in_threadpool
 
 from app.schemas import public_chapter
 from .errors import ServiceError
+from .story_bible import outline as story_outline
 from .sections import concept_figures, section_pages
 
 
-def language_options(output_language="auto", keep_terms=True):
-    """Agent kwargs for a language choice; None for the default (source language) so existing caches stay valid."""
-    if not output_language or output_language == "auto":
-        return None
-    return {"output_language": output_language, "keep_terms_in_source_language": bool(keep_terms)}
+def language_options(output_language="en", keep_terms=True):
+    """Agent kwargs for the language choice. The product is English-only: any other value is treated as "en"."""
+    if output_language not in (None, "en"):
+        logging.getLogger(__name__).info("output_language=%r is not supported; using 'en'", output_language)
+    return {"output_language": "en", "keep_terms_in_source_language": bool(keep_terms)}
+
+def language_key(language):
+    """Cache key part for a language choice: "en:<keep source terms 0|1>"."""
+    language = language or language_options()
+    return f"{language['output_language']}:{int(language['keep_terms_in_source_language'])}"
+
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +41,7 @@ class Library:
             job_status, job_id = jobs.get(sid, (None, None))
             if job_status in active or any(k[:2] == (document_id, sid) for k in self.running):
                 out[sid] = ("generating", ready.get(sid), job_id)
-            elif job_status in ("failed", "cancelled", "interrupted") and sid not in ready:
+            elif job_status in ("failed", "interrupted") and sid not in ready:  # a cancelled job is simply "none"
                 out[sid] = ("error", None, job_id)
             elif sid in ready:
                 out[sid] = ("ready", ready[sid], job_id)
@@ -72,8 +79,8 @@ class Library:
                                    progress=progress,
                                    language=language_options(prefs.output_language, prefs.keep_terms_in_source_language))
 
-    def cached(self, document_id, section_id, genre, difficulty):
-        return self.database.cached_chapter(document_id, section_id, genre, difficulty)
+    def cached(self, document_id, section_id, genre=None, difficulty=None, language=None):
+        return self.database.cached_chapter(document_id, section_id, genre, difficulty, language)
 
     async def generate(self, document_id, section_id, genre, difficulty, *, regenerate=True, previous=None,
                        feedback=None, origin="generate", progress=None, language=None):
@@ -81,14 +88,13 @@ class Library:
         entry, pages, records = await self.source(document, section_id)
         section_id = entry["id"] if entry else None
         figures = self.figure_index(document)
-        if language:  # chapter cache is keyed by genre/difficulty only: a custom language always regenerates
-            regenerate = True
+        lang_key = language_key(language)
         if not regenerate and section_id:
-            cached = await run_in_threadpool(self.database.cached_chapter, document_id, section_id, genre, difficulty)
+            cached = await run_in_threadpool(self.database.cached_chapter, document_id, section_id, genre, difficulty, lang_key)
             if cached:
                 log.info("library document=%s section=%s cache=hit chapter=%s", document_id, section_id, cached["id"])
                 return public_chapter(cached, figures)
-        key = (document_id, section_id, genre, difficulty)
+        key = (document_id, section_id, genre, difficulty, lang_key)
         if key in self.running:
             raise ServiceError(409, "This section is already being generated. Poll the document for its status.")
         self.running.add(key)
@@ -96,9 +102,18 @@ class Library:
                  sum(len(p["text"]) for p in pages))
         try:
             extra = {"progress": progress} if progress else {}
-            record = await self.pipeline.generate({"id": document_id, "pages": pages, "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, language=language, **extra)
+            earlier = []
+            if section_id and document.get("sections"):
+                ids = [s["id"] for s in document["sections"]]
+                if section_id in ids:  # the story so far, for cross-section continuity
+                    earlier = await run_in_threadpool(self.database.section_summaries, document_id, ids[:ids.index(section_id)])
+            log.info("library document=%s section=%s earlier_story=%d", document_id, section_id, len(earlier))
+            record = await self.pipeline.generate({"id": document_id, "pages": pages, "earlier_story": earlier,
+                                                  "sections": story_outline(document), "section_id": section_id,
+                                                  "update_bible": origin == "generate",
+                                                  "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, language=language, **extra)
             self.link(record, entry, records, figures)
-            record["section_id"], record["origin"] = section_id, origin
+            record["section_id"], record["origin"], record["language"] = section_id, origin, lang_key
             chapter = public_chapter(record, figures)
             await run_in_threadpool(self.database.add_chapter, record)
             self.errors.pop((document_id, section_id), None)

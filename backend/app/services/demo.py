@@ -24,6 +24,9 @@ QUOTES = {
 }
 
 
+ARC_BEATS = ["ki", "sho", "ten", "ketsu"]
+
+
 def _source(key):
     return {"page": 1, "section_id": "page-1", "quote": QUOTES[key], "paragraph_id": "pg1-p1", "verified": True}
 
@@ -85,13 +88,17 @@ def chapter_draft(previous_chapter=None, feedback=None):
                        "dialogue": [{"speaker": speaker, "text": text}], "alt_text": scene,
                        "concept_ids": ["concept_1"], "image_url": None,
                        "source": source, "sources": [source], "emphasis": terms,
-                       "role": "summary" if i == len(scenes) else "teach"})
+                       "role": "summary" if i == len(scenes) else "teach",
+                       "arc_beat": ARC_BEATS[min(i - 1, 3)]})
     return {
         "title": title, "characters": deepcopy(previous_chapter["characters"] if previous_chapter else CHARACTERS),
         "panels": panels,
         "segments": [{"id": "s1", "title": "Energy and power", "concept_ids": ["concept_1"],
                       "panel_ids": [p["id"] for p in panels]}],
         "story_summary": f"{title}: Nova and Pip use power and time to calculate the energy that lights the bridge.",
+        "arc": {"module_arc_title": "The Lantern Bridge", "beat_summary": "Multiplying power by time tells Nova and Pip how much energy the bridge needs.",
+                "hook": "The bridge is lit, but how do they store energy for the night? Next: batteries and stored energy.",
+                "planted_foreshadowing": [], "resolved_foreshadowing": [], "character_growth": ["Pip: from guessing to calculating with E = P x t."]},
         "quiz": {"id": "q1", "concept_id": "concept_1", "question": question,
                  "options": options, "correct_index": correct, "explanation": explanation},
         "visual_style": "manhwa",

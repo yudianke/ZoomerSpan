@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, create_engine, event, inspect, select, text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, create_engine, event, inspect, or_, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -55,7 +55,16 @@ class ChapterRecord(Base):
     status: Mapped[str] = mapped_column(default="ready")
     section_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     origin: Mapped[str | None] = mapped_column(String, nullable=True)  # "generate" (cacheable) or "answer" (continuation)
+    language: Mapped[str | None] = mapped_column(String, nullable=True)  # "auto" or "<lang>:<keep source terms 0|1>"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+class StoryBibleRecord(Base):
+    """Series-level story plan and progress, one row per document."""
+    __tablename__ = "story_bibles"
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), primary_key=True)
+    bible: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
 class Attempt(Base):
@@ -133,9 +142,19 @@ class Database:
             result["pages"] = self.pages(document_id) or result["pages"]
         return result
 
-    def documents(self) -> list[dict]:
+    def documents(self, visible_to: tuple[str | None, str | None] | None = None) -> list[dict]:
+        """`visible_to=(owner_id, learner_id)` limits the shelf to that caller plus unowned documents."""
+        query = select(Document).order_by(Document.created_at.desc())
+        if visible_to is not None:
+            owner, learner = visible_to
+            allowed = [Document.owner_id.is_(None) & Document.learner_id.is_(None)]
+            if owner:
+                allowed.append(Document.owner_id == owner)
+            if learner:
+                allowed.append(Document.owner_id.is_(None) & (Document.learner_id == learner))
+            query = query.where(or_(*allowed))
         with self.sessions() as session:
-            rows = session.scalars(select(Document).order_by(Document.created_at.desc())).all()
+            rows = session.scalars(query).all()
             return [{**{k: v for k, v in snapshot(row).items() if k not in ("pages", "figures")},
                      "section_count": len(row.sections or [])} for row in rows]
 
@@ -161,13 +180,48 @@ class Database:
                 ChapterRecord.section_id.is_not(None)).order_by(ChapterRecord.created_at)).all()
         return {section: chapter for section, chapter in rows}
 
-    def cached_chapter(self, document_id: str, section_id: str, genre: str, difficulty: str) -> dict | None:
+    def cached_chapter(self, document_id: str, section_id: str, genre: str | None = None,
+                       difficulty: str | None = None, language: str | None = None) -> dict | None:
+        """Newest chapter generated for the section; genre/difficulty/language narrow it when given."""
+        query = select(ChapterRecord).where(ChapterRecord.document_id == document_id, ChapterRecord.section_id == section_id,
+                                            ChapterRecord.origin == "generate")
+        if genre:
+            query = query.where(ChapterRecord.genre == genre)
+        if difficulty:
+            query = query.where(ChapterRecord.difficulty == difficulty)
+        if language == "auto":  # rows from before the column existed are "auto"
+            query = query.where((ChapterRecord.language == "auto") | ChapterRecord.language.is_(None))
+        elif language:
+            query = query.where(ChapterRecord.language == language)
         with self.sessions() as session:
-            row = session.scalars(select(ChapterRecord).where(
-                ChapterRecord.document_id == document_id, ChapterRecord.section_id == section_id,
-                ChapterRecord.genre == genre, ChapterRecord.difficulty == difficulty,
-                ChapterRecord.origin == "generate").order_by(ChapterRecord.created_at.desc())).first()
+            row = session.scalars(query.order_by(ChapterRecord.created_at.desc())).first()
             return snapshot(row) if row else None
+
+    def story_bible(self, document_id: str) -> dict | None:
+        with self.sessions() as session:
+            row = session.get(StoryBibleRecord, document_id)
+            return dict(row.bible) if row else None
+
+    def save_story_bible(self, document_id: str, bible: dict) -> None:
+        with self.sessions.begin() as session:
+            row = session.get(StoryBibleRecord, document_id)
+            if row is None:
+                session.add(StoryBibleRecord(document_id=document_id, bible=bible))
+            else:
+                row.bible, row.updated_at = bible, datetime.now(timezone.utc)
+
+    def section_summaries(self, document_id: str, section_ids: list) -> list:
+        """Story summaries of already generated sections, in the order of section_ids (latest chapter wins)."""
+        if not section_ids:
+            return []
+        with self.sessions() as session:
+            rows = session.scalars(select(ChapterRecord).where(
+                ChapterRecord.document_id == document_id, ChapterRecord.section_id.in_(section_ids),
+                ChapterRecord.origin == "generate").order_by(ChapterRecord.created_at)).all()
+            latest = {r.section_id: r for r in rows}
+            return [{"section_id": sid, "title": latest[sid].draft.get("title", ""),
+                     "summary": latest[sid].draft.get("story_summary") or ""}
+                    for sid in section_ids if sid in latest and latest[sid].draft.get("story_summary")]
 
     def add_chapter(self, record: dict) -> dict:
         with self.sessions.begin() as session:

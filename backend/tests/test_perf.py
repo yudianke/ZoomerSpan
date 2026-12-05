@@ -17,12 +17,12 @@ DELAY = 0.4
 class SlowAgents:
     """Fake agents that take DELAY seconds each and log when they start and finish."""
 
-    def __init__(self, validate_delay=DELAY, render_delay=DELAY):
-        self.marks, self.validate_delay, self.render_delay = [], validate_delay, render_delay
+    def __init__(self, validate_delay=DELAY, render_delay=DELAY, extract_delay=DELAY):
+        self.marks, self.validate_delay, self.render_delay, self.extract_delay = [], validate_delay, render_delay, extract_delay
 
     async def extract_knowledge(self, pages):
         self.marks.append(("extract", "start", time.monotonic()))
-        await asyncio.sleep(DELAY)
+        await asyncio.sleep(self.extract_delay)
         self.marks.append(("extract", "end", time.monotonic()))
         return demo.concepts_for(pages)
 
@@ -82,13 +82,13 @@ def test_rendering_overlaps_validation(settings, lesson):
 
 def test_generation_step_timeout_is_a_504(settings, lesson):
     settings.app_mode = "live"
-    agents = SlowAgents()
+    agents = SlowAgents(extract_delay=5)
     settings.generation_timeout_seconds = 0.05
     with TestClient(create_app(settings, agents=agents.functions(), renderer=agents.render)) as client:
         started = time.monotonic()
         result = generate(client, upload(client, lesson).json()["document_id"])
         assert result.status_code == 504 and "timed out" in result.json()["detail"]
-        assert time.monotonic() - started < DELAY  # the slow step was abandoned, not awaited
+        assert time.monotonic() - started < 3  # the slow step was abandoned, not awaited
 
 
 def test_visual_timeout_falls_back_to_placeholders(settings, lesson):
