@@ -116,7 +116,10 @@ own message concludes that the wording is acceptable, a fair paraphrase, loose, 
 the severity is "warning", never "error". Give a concrete correction for each.
 panel_checks has one entry per panel: compare its dialogue with the source quote and pages. support is
 "supported" if every educational claim in the dialogue is backed by the source, "partial" if some is
-not clearly backed, "unsupported" if a claim is invented or contradicts the source; list those claims in
+not clearly backed, "unsupported" only if the dialogue asserts a false fact, contradicts the source, or invents a specific fact (a
+number, name, cause or mechanism); wording that is loose, compressed, omits a detail or only teases a later
+panel is "partial" at most. A character's catchphrase or speech habit (cast voice) is style, not a claim:
+ignore it; list those claims in
 unsupported_claims and give a correction. decorative is true when the panel's plot or humor does not
 serve any concept (it would distract rather than teach). Story events (who walks where) are not claims.
 covered_concept_ids lists concepts actually taught. answer_correct is true only if the option at

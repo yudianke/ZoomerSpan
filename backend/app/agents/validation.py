@@ -92,7 +92,8 @@ async def validate_chapter(pages, concepts, draft, *, client=None):
     issues += review['issues']
     issues += panel_check_issues(draft, review['panel_checks'])
     uncovered = sorted(ids - set(review['covered_concept_ids']))
-    issues += [_error('coverage', f'concept {c} is not taught', f'teach concept {c} in a panel')
+    # Coverage is planned by strip_plan; a miss is worth flagging but never worth blocking or rewriting the lesson.
+    issues += [_warning('coverage', f'concept {c} is not taught', f'teach concept {c} in a panel')
                for c in uncovered]
     if not review['answer_correct']:
         issues.append(_error('quiz', 'quiz answer is not correct',
