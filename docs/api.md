@@ -83,8 +83,10 @@ Uploads a PDF or TXT, extracts it and returns the full document. Limits: 50 MB, 
 ### `GET /api/documents`
 
 ```json
-[{"id":"4f131b5e-...","title":"Chapter 1 Energy","page_count":4,"created_at":"2026-12-05T19:52:32.378853","section_count":1}]
+[{"id":"4f131b5e-...","title":"Chapter 1 Energy","page_count":4,"created_at":"2026-12-05T19:52:32.378853","section_count":1,"cover_url":"/api/documents/4f131b5e-.../cover","cover_color":"#faa61a"}]
 ```
+
+`cover_url` and `cover_color` (also on `GET /api/documents/{id}` and the upload response) describe the PDF's own cover. `cover_url` is null when the document has none (TXT, or no cover-like page or picture): keep the generated cover. `cover_color` is the main colour `#rrggbb` for a placeholder or card background; it is null until the cover has been rendered once (documents stored before covers existed render lazily on the first `/cover` request).
 
 ### `GET /api/documents/{document_id}`
 
@@ -110,6 +112,12 @@ The same object as the upload response. 404 `Document not found.`
 ### `GET /api/documents/{document_id}/pages/{number}/image?scale=1.5`
 
 PNG of the page. `scale` from 0.5 to 3.0. Cached privately for a day.
+
+### `GET /api/documents/{document_id}/cover`
+
+WebP thumbnail (about 480 px wide, portrait) of the cover. Cached privately for a day and on disk by file hash. Generated on the first request for older documents. 404 `This document has no cover.` when none was found; 504 when rendering exceeds `COVER_TIMEOUT_SECONDS` (20). Looked up by document id only.
+
+Selection: page 1 if it looks like a cover (large picture, large title, little text; blank, copyright and contents pages do not qualify); else the best of pages 2 to 3; else the largest embedded picture on page 1; else none. Backfill all stored documents at once: `python -m app.backfill_covers` from `backend/` (`--force` re-selects).
 
 ### `GET /api/figures/{figure_id}`
 
