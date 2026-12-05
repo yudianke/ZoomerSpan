@@ -19,7 +19,7 @@ JSON is used except for upload. No authentication: this MVP has one local demons
 {"document_id":"11111111-1111-4111-8111-111111111111","title":"Renewable Energy","page_count":2,"truncated":false}
 ```
 
-- Maximum **5 MiB (5,242,880 bytes)** per file. Only `.pdf` and `.txt` are accepted, case-insensitively.
+- Maximum **50 MiB** per file by default (`MAX_UPLOAD_MB`; a 232-page textbook is 32 MB); larger files get `413 {"detail":"File exceeds the 50 MiB limit."}`. Only `.pdf` and `.txt` are accepted, case-insensitively.
 - Content is parsed and validated: PDF signature and PyMuPDF parsing; strict UTF-8 TXT decoding (BOM allowed), with binary/control characters rejected. MIME headers are not trusted.
 - Damaged, encrypted, empty, unsupported or textless documents are rejected. No OCR.
 - PDF `page_count` is the **total original page count**, even when only the first five pages are processed. TXT `page_count` is 1.
