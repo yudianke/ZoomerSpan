@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Quiz question bank is generated and stored right after a section is saved (background in live mode, failures fall back to lazy), concurrent first requests share one build, and the quiz start button shows progress with a 30 s timeout and a Try again button.
 - Bookshelf management: `DELETE /api/documents/{id}` archives (soft delete), `POST .../restore` undoes it, `PATCH` renames, `GET /api/documents?archived=1` lists archived ones; shelf cards get a "⋯" menu (Rename, Remove from library) with an 8-second "Removed · Undo" toast, an "Archived (n)" section restores, the series page can rename; only the owner (or the same anonymous learner) may change a document, unowned samples answer 403.
 - Panels the backend reduced to a textbook quote (`quote_only`) show as a "Textbook excerpt" card with the page and open the source peek; panel issues show as a corner flag only with `?debug=1`, and a `warnings` fact check adds "Some panels were simplified to stay true to the textbook." on the last page.
 - Reviewer tuning: character catchphrases are voice, not claims; only false, contradicted or invented specifics count as unsupported; uncovered concepts are warnings instead of errors.

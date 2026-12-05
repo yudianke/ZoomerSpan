@@ -82,12 +82,13 @@ export type QuizCompletion = {
   concepts: { id: string; name: string; correct: boolean; right: number; total: number }[];
 };
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const started = performance.now();
   let res: Response;
   try {
-    res = await fetch(API_URL + path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    res = await fetch(API_URL + path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
   } catch (error) {
+    if (signal?.aborted) throw new Error("The quiz took too long to load.");
     console.error("[quiz-api] network error", path, error);
     throw new Error(`Cannot reach the backend at ${API_URL}. Is it running?`);
   }
@@ -106,7 +107,7 @@ export type NextOptions = {
   reviewChapterIds?: string[];
 };
 
-export const nextQuestion = (chapterId: string, o: NextOptions = {}) =>
+export const nextQuestion = (chapterId: string, o: NextOptions = {}, signal?: AbortSignal) =>
   post<NextResponse>("/api/quiz/next", {
     chapter_id: chapterId,
     ...(o.sessionId && { session_id: o.sessionId }),
@@ -115,7 +116,7 @@ export const nextQuestion = (chapterId: string, o: NextOptions = {}) =>
     ...(o.passThreshold !== undefined && { pass_threshold: o.passThreshold }),
     retry: o.retry ?? false,
     review_chapter_ids: o.reviewChapterIds ?? [],
-  });
+  }, signal);
 
 export const gradeAnswer = (chapterId: string, questionId: string, answer: QuizAnswer, o: { sessionId?: string; userId?: string; practice?: boolean } = {}) =>
   post<GradeResponse>("/api/quiz/grade", {
