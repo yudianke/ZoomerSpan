@@ -187,7 +187,7 @@ ZoomerSpan runs fully on hosted APIs, behind an OpenAI-compatible gateway, or en
 |---|---|---|---|---|
 | `demo` | None (bundled fixtures) | Off (keyword search only) | Bundled placeholder art | No-key trial and tests. **Shipped** (`APP_MODE=demo`) |
 | `cloud` | OpenAI Responses API | OpenAI embeddings | OpenAI image API | Default live mode. **Shipped** (`OPENAI_*` variables) |
-| `gateway` | Any OpenAI-compatible gateway. The test stage uses the project's `llm.lishuyu.app` gateway with DeepSeek models | Any OpenAI-compatible endpoint | `cloud` or ComfyUI | **In progress** (`zs-llmgw`) |
+| `gateway` | Any OpenAI-compatible gateway. The test stage uses the team's own LLM gateway with DeepSeek models | Any OpenAI-compatible endpoint | `cloud` or ComfyUI | **In progress** (`zs-llmgw`) |
 | `local` | Local OpenAI-compatible server (Ollama, LM Studio, llama.cpp) | Same, via `EMBEDDING_BASE_URL` (**Shipped**) | **ComfyUI** on a LAN GPU box. The test stage uses the LAN GPU machine | LLM and image parts **In progress** (`zs-local`, `zs-n8-image`) |
 
 The learner chooses a profile and tests the connection on the **Settings** page (**Planned**, [mockup](design/screens/10-settings.html)). Keys stay on the server and are never shown after saving.

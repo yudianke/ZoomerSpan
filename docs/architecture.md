@@ -168,7 +168,7 @@ Today the code reads the following variables. A profile is a set of them. The **
 |---|---|---|---|---|---|
 | `demo` | `demo` | None. Bundled fixture chapter for the energy lesson with `genre=fantasy`, `difficulty=beginner` | None (BM25 keyword search) | Bundled placeholders | Shipped |
 | `cloud` | `live` | `OPENAI_API_KEY`, `OPENAI_TEXT_MODEL` | `OPENAI_EMBEDDING_MODEL` (default `text-embedding-3-small`) | `OPENAI_IMAGE_MODEL` (default `gpt-image-2`) | Shipped (live generation is untested at scale) |
-| `gateway` | `live` | OpenAI-compatible base URL and key for the project gateway at `llm.lishuyu.app`, DeepSeek models in the test stage | Same gateway or `EMBEDDING_BASE_URL` | `cloud`, or ComfyUI | In progress (`zs-llmgw`) |
+| `gateway` | `live` | OpenAI-compatible base URL and key for the team's LLM gateway, DeepSeek models in the test stage | Same gateway or `EMBEDDING_BASE_URL` | `cloud`, or ComfyUI | In progress (`zs-llmgw`) |
 | `local` | `live` | Local OpenAI-compatible server (Ollama, LM Studio, llama.cpp) | `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`, `EMBEDDING_API_KEY` (**Shipped**) | ComfyUI on the LAN GPU machine | In progress (`zs-local`, `zs-n8-image`) |
 
 Rules for the provider layer (for whoever implements it):
