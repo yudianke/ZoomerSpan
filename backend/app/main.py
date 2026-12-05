@@ -19,6 +19,7 @@ from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, Document
 from .services import assets, hooks
 from .services.documents import parse_document
 from .services.library import Library
+from .progress import router as progress_router
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
 
@@ -44,7 +45,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
     app.state.library = library
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+                       allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
+    app.include_router(progress_router)
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")
 
     @app.exception_handler(ServiceError)
