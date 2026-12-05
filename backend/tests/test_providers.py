@@ -1,4 +1,5 @@
 import json
+import os
 
 import httpx
 import pytest
@@ -7,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.main import create_app
 from app.providers import probe, store
-from app.providers.resolve import apply_environment, mask_secret, reset_applied, resolve
+from app.providers.resolve import _applied, apply_environment, mask_secret, reset_applied, resolve
 
 SECRET = "sk-test-0123456789abcdef"
 MANAGED = ["APP_MODE", "PROVIDER_PRESET", "VISUAL_MODE", "ADMIN_TOKEN", "SETTINGS_ALLOW_PRIVATE", "LLM_BASE_URL", "LLM_API_KEY", "LLM_TEXT_MODEL",
@@ -22,6 +23,8 @@ def clean_env(monkeypatch, tmp_path):
     monkeypatch.setenv("SETTINGS_FILE", str(tmp_path / "settings.json"))
     reset_applied()
     yield
+    for name in list(_applied):  # leave os.environ as it was for other test modules
+        os.environ.pop(name, None)
     reset_applied()
 
 
@@ -42,7 +45,7 @@ def field(view, provider, key):
 
 def test_default_is_demo_without_models():
     r = resolve({}, {})
-    assert (r.preset, r.app_mode.value, r.visual_mode.value) == ("demo", "demo", "demo")
+    assert (r.preset, r.app_mode.value) == ("demo", "demo")
     assert r.get("LLM_BASE_URL") == "" and r.get("EMBEDDING_BASE_URL") == ""
 
 

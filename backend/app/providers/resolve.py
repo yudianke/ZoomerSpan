@@ -5,7 +5,7 @@ from collections.abc import MutableMapping
 from dataclasses import dataclass, field
 
 from .catalog import (APP_MODE_ENV, FIELDS, IMAGE_ENDPOINT, INHERIT_EMBEDDING, INHERITED, LEGACY, PRESET_DEFAULTS, PRESET_ENV,
-                      PRESETS, VISUAL_MODE_ENV, Field)
+                      PRESETS, Field)
 
 log = logging.getLogger("app.providers.resolve")
 
@@ -25,7 +25,6 @@ class Resolved:
     preset_source: str
     app_mode: Value
     fields: dict[str, Value] = field(default_factory=dict)  # keyed by env name
-    visual_mode: Value | None = None
     derived: dict[str, Value] = field(default_factory=dict)  # OPENAI_* for the image module
 
     def get(self, env: str) -> str:
@@ -91,10 +90,6 @@ def resolve(environ=None, file_data: dict | None = None) -> Resolved:
                 result.derived[env] = Value(external, "env")
             elif result.fields[parent].value:
                 result.derived[env] = Value(result.fields[parent].value, "inherited")
-    if (mode := _external(environ, VISUAL_MODE_ENV)) is not None:
-        result.visual_mode = Value(mode, "env")
-    elif preset == "demo":
-        result.visual_mode = Value("demo", "preset")
     return result
 
 
@@ -108,9 +103,7 @@ def apply_environment(file_data: dict | None = None, environ: MutableMapping | N
     wanted: dict[str, Value] = dict(resolved.fields)
     wanted[APP_MODE_ENV] = resolved.app_mode
     wanted.update(resolved.derived)
-    if resolved.visual_mode:
-        wanted[VISUAL_MODE_ENV] = resolved.visual_mode
-    for name in {*wanted, VISUAL_MODE_ENV, *IMAGE_ENDPOINT}:
+    for name in {*wanted, *IMAGE_ENDPOINT}:
         item = wanted.get(name)
         if item is not None and item.source == "env":
             continue

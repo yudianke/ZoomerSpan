@@ -52,7 +52,6 @@ BY_KEY = {(f.provider, f.key): f for f in FIELDS}
 # Derived switches that are not user-facing fields.
 APP_MODE_ENV = "APP_MODE"
 PRESET_ENV = "PROVIDER_PRESET"
-VISUAL_MODE_ENV = "VISUAL_MODE"
 
 # Older names that the text agents still accept (LLM_* wins). A real-environment value is honoured as a fallback.
 LEGACY = {"LLM_BASE_URL": "OPENAI_BASE_URL", "LLM_API_KEY": "OPENAI_API_KEY", "LLM_TEXT_MODEL": "OPENAI_TEXT_MODEL"}
