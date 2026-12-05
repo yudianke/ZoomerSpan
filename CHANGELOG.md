@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Per-document cast: fixed 2-4 characters with a reference portrait per character attached to every panel render, art-style (B&W manga, color manhwa, American comic) and genre presets, `GET/PUT /api/documents/{id}/cast`, `POST .../cast/regenerate`, and a `CastPicker` component.
 - Visual engine with character references, web-sized panel storage, caching, labeled fallbacks, and four demo illustrations.
 
 - Initial README describing the ZoomerSpan idea, with hero banner.
