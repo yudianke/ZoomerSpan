@@ -22,6 +22,18 @@ must be exported or loaded by the backend; this module does not load dotenv.
 `VISUAL_MODE=auto` calls the provider only when a key exists. `demo` disables
 provider calls. `OPENAI_IMAGE_MODEL` defaults to `gpt-image-2` and is configurable.
 
+## Local ComfyUI provider (free)
+
+`IMAGE_PROVIDER=comfyui` with `COMFYUI_URL=http://<host>:8188` (and `APP_MODE=live` for cast portraits)
+renders every panel and cast portrait on a ComfyUI server running Qwen-Image-2.1 Turbo instead of the
+paid OpenAI API. `comfyui.py` mimics the `images.generate` / `images.edit` calls of the OpenAI client,
+so the cache, raw-response storage, cast references and placeholder fallback work unchanged. Reference
+images are attached natively through the model's edit conditioning (`TextEncodeQwenImage21`).
+Unreachable server, rejected workflow, execution error or timeout (`VISUAL_TIMEOUT_SECONDS`) fall back
+to the labeled placeholder and log the error type. Cache keys include the model name, so switching
+provider never reuses the other provider's art. Default `IMAGE_PROVIDER=openai` is unchanged.
+Tuning env vars (`COMFYUI_UNET`, `COMFYUI_STEPS`, `COMFYUI_REF_RESOLUTION`, ...) are in `.env.example`.
+
 ## Backend integration
 
 ```python

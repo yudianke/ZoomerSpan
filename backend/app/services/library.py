@@ -14,6 +14,11 @@ def language_options(output_language="auto", keep_terms=True):
         return None
     return {"output_language": output_language, "keep_terms_in_source_language": bool(keep_terms)}
 
+def language_key(language):
+    """Cache key part for a language choice: "auto" or e.g. "zh-CN:1" (second part = keep source terms)."""
+    return f"{language['output_language']}:{int(language['keep_terms_in_source_language'])}" if language else "auto"
+
+
 log = logging.getLogger(__name__)
 
 
@@ -72,8 +77,8 @@ class Library:
                                    progress=progress,
                                    language=language_options(prefs.output_language, prefs.keep_terms_in_source_language))
 
-    def cached(self, document_id, section_id, genre, difficulty):
-        return self.database.cached_chapter(document_id, section_id, genre, difficulty)
+    def cached(self, document_id, section_id, genre=None, difficulty=None, language=None):
+        return self.database.cached_chapter(document_id, section_id, genre, difficulty, language)
 
     async def generate(self, document_id, section_id, genre, difficulty, *, regenerate=True, previous=None,
                        feedback=None, origin="generate", progress=None, language=None):
@@ -81,14 +86,13 @@ class Library:
         entry, pages, records = await self.source(document, section_id)
         section_id = entry["id"] if entry else None
         figures = self.figure_index(document)
-        if language:  # chapter cache is keyed by genre/difficulty only: a custom language always regenerates
-            regenerate = True
+        lang_key = language_key(language)
         if not regenerate and section_id:
-            cached = await run_in_threadpool(self.database.cached_chapter, document_id, section_id, genre, difficulty)
+            cached = await run_in_threadpool(self.database.cached_chapter, document_id, section_id, genre, difficulty, lang_key)
             if cached:
                 log.info("library document=%s section=%s cache=hit chapter=%s", document_id, section_id, cached["id"])
                 return public_chapter(cached, figures)
-        key = (document_id, section_id, genre, difficulty)
+        key = (document_id, section_id, genre, difficulty, lang_key)
         if key in self.running:
             raise ServiceError(409, "This section is already being generated. Poll the document for its status.")
         self.running.add(key)
@@ -98,7 +102,7 @@ class Library:
             extra = {"progress": progress} if progress else {}
             record = await self.pipeline.generate({"id": document_id, "pages": pages, "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, language=language, **extra)
             self.link(record, entry, records, figures)
-            record["section_id"], record["origin"] = section_id, origin
+            record["section_id"], record["origin"], record["language"] = section_id, origin, lang_key
             chapter = public_chapter(record, figures)
             await run_in_threadpool(self.database.add_chapter, record)
             self.errors.pop((document_id, section_id), None)
