@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Knowledge layer (`backend/app/knowledge/`): concept wiki + relation graph with evidence sentences, hybrid BM25 + embedding retrieval (RRF), and `/api/search`, `/api/concepts`, `/api/concepts/{id}`, `/api/documents/{id}/graph`; works offline in demo mode.
 - Progress API (`/api/documents/{id}/progress`, mode switch, per-lesson progress, `/api/me/stats`): free vs mandatory unlocking, XP, levels, streaks with freezes, concept mastery, badges and module results.
 - Multi-page PageReader (page image + selectable text layer, zoom, thumbnails, search, figure hotspots, citation highlight) with a mock pages API and a `/dev/page-reader` demo.
 - Knowledge search (`/search`), concept wiki (`/wiki/[conceptId]`) and zoomable concept map (`/graph/[documentId]`), plus `ConceptLink` / `ConceptChips` for the reader; runs on mock data until the knowledge API lands (`NEXT_PUBLIC_KNOWLEDGE_MOCK=0` switches to the real API).
