@@ -16,8 +16,8 @@ router = APIRouter(prefix='/api/documents/{document_id}/cast', tags=['cast'])
 
 
 def cast_enabled():
-    """The pipeline only uses the cast when CAST_ENABLED=true; the endpoints are always available."""
-    return os.getenv('CAST_ENABLED', 'false').lower() in ('1', 'true', 'yes')
+    """The pipeline uses the cast unless CAST_ENABLED=false; the endpoints are always available."""
+    return os.getenv('CAST_ENABLED', 'true').lower() in ('1', 'true', 'yes')
 
 
 class CharacterBody(BaseModel):
@@ -93,8 +93,12 @@ class CastService:
         return self.view(await run_in_threadpool(self.store.load, document_id))
 
     async def prepare(self, document_id):
-        """Pipeline hook: make sure every reference exists; return story and render views of the cast."""
-        cast = await run_in_threadpool(self.store.get_or_create, document_id)
+        """Pipeline hook: ensure every reference exists; return story/render views, or None if the
+        document has no cast yet (a cast is created when its cast is first opened or edited)."""
+        self.store.ensure_tables()
+        cast = await run_in_threadpool(self.store.load, document_id)
+        if cast is None:
+            return None
         await ensure_refs(self.settings, cast, self.store, client=self.client)
         chars = cast['characters']
         story = {'style': cast['style'], 'genre': cast['genre'], 'characters': [
@@ -106,7 +110,7 @@ class CastService:
         log.info('cast prepared document=%s style=%s genre=%s characters=%d', document_id, cast['style'],
                  cast['genre'], len(chars))
         return {'story': story, 'render': render, 'style': cast['style'], 'genre': cast['genre'],
-                'characters': story['characters']}
+                'characters': [{k: c[k] for k in ('id', 'name', 'description')} for c in story['characters']]}
 
 
 def service(request: Request) -> CastService:

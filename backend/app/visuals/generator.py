@@ -83,8 +83,8 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
                     args = dict(model=model, prompt=prompt, size='1024x1024', quality='low', output_format='webp')
                     started = time.monotonic()
                     if panel_refs:
-                        images = [(cid + '.webp', data_, 'image/webp') for cid, data_ in panel_refs]
-                        request = client.images.edit(image=images, **args)
+                        files = [(cid + '.webp', data_, 'image/webp') for cid, data_ in panel_refs]
+                        request = client.images.edit(image=files, **args)
                     elif reference is None:
                         request = client.images.generate(**args)
                     else:
