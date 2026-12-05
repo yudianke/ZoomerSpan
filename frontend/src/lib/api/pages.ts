@@ -71,3 +71,22 @@ export function toFractionBox(b: BBox, page?: { width?: number; height?: number 
   const h = page?.height || 792;
   return [b[0] / w, b[1] / h, b[2] / w, b[3] / h];
 }
+
+let locateBroken = false; // set after the first failure so a backend without /locate is not hammered
+
+/** Ask the backend where `quote` sits on `page`. Returns null when unsupported or not found. */
+export async function locate(id: string, page: number, quote: string): Promise<BBox[] | null> {
+  if (isMockDoc(id) || locateBroken || !quote.trim()) return null;
+  try {
+    const q = new URLSearchParams({ page: String(page), quote: quote.slice(0, 500) });
+    const res = await getJson<{ page?: number; bboxes?: BBox[] }>(
+      `${API_URL}/api/documents/${encodeURIComponent(id)}/locate?${q}`,
+      `locate p${page}`,
+    );
+    return res.bboxes?.length ? res.bboxes : null;
+  } catch (e) {
+    locateBroken = true;
+    console.warn("[zs] page-reader locate unavailable, using client-side fuzzy match", e);
+    return null;
+  }
+}
