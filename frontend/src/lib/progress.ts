@@ -48,7 +48,8 @@ function read(): All {
 export function updateProgress(docId: string, patch: (p: DocProgress) => DocProgress | void) {
   const all = read();
   const prev: DocProgress = all[docId] ?? { sections: {} };
-  const next = (patch(structuredClone(prev)) ?? prev) as DocProgress;
+  const draft = structuredClone(prev);
+  const next = (patch(draft) ?? draft) as DocProgress;
   next.updatedAt = Date.now();
   const merged = { ...all, [docId]: next };
   raw = JSON.stringify(merged);

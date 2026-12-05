@@ -67,6 +67,16 @@ export function PanelCard({ panel, index, chapter, docId, eager }: { panel: Pane
           </p>
         ))}
         <p className="text-xs text-muted">
+          {panel.source?.page && (
+            <Link
+              href={`/doc/${docId}/read?page=${panel.source.page}${panel.source.quote ? `&highlight=${encodeURIComponent(panel.source.quote.slice(0, 200))}` : ""}`}
+              aria-label={`Source of panel ${index + 1}: original page ${panel.source.page}`}
+              title={panel.source.quote ?? "Open the source page"}
+              className="mr-2 inline-block rounded-full border border-brand px-2.5 py-0.5 font-bold text-brand hover:bg-sky"
+            >
+              p.{panel.source.page}
+            </Link>
+          )}
           Panel {index + 1}
           {concepts.map((c) => (
             <span key={c.id}> · {c.name} (<Link href={`/doc/${docId}/read?page=${c.source_page}`} className="font-bold text-brand underline">source p.{c.source_page}</Link>)</span>

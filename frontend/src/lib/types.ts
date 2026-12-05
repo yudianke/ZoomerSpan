@@ -9,6 +9,8 @@ export type Panel = {
   image_url: string | null;
   alt_text: string;
   concept_ids: string[];
+  /** Citation into the original document (zs-story); absent on older chapters. */
+  source?: { page: number; section_id?: string; quote?: string } | null;
 };
 export type Quiz = { id: string; concept_id: string; question: string; options: string[] };
 export type Chapter = {

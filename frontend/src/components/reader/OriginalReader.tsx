@@ -31,7 +31,8 @@ export default function OriginalReader() {
   const total = doc.page_count;
   const page = Math.min(total, Math.max(1, Number(search.get("page")) || progress?.lastPage || 1));
   const zoom = progress?.zoom ?? 1;
-  const [view, setView] = useState<"page" | "text">("page");
+  const highlight = search.get("highlight") ?? "";
+  const [view, setView] = useState<"page" | "text">(highlight ? "text" : "page");
   const [data, setData] = useState<{ n: number; page: Loaded } | null>(null);
   const [failed, setFailed] = useState<{ n: number; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -159,7 +160,7 @@ export default function OriginalReader() {
         ) : (
           <article aria-busy={!current} className="card mx-auto max-w-2xl space-y-3 p-6 leading-relaxed">
             {!current && <div className="h-48 animate-pulse rounded bg-soft" />}
-            {current?.blocks.map((b, i) => <Block key={i} block={b} refs={current.references} onFigure={openFigure} />)}
+            {current?.blocks.map((b, i) => <Block key={i} block={b} refs={current.references} onFigure={openFigure} highlight={highlight} />)}
           </article>
         )}
 
@@ -192,10 +193,20 @@ export default function OriginalReader() {
   );
 }
 
-function Block({ block, refs, onFigure }: { block: PageData["blocks"][number]; refs: PageData["references"]; onFigure: (id: string) => void }) {
+function Block({ block, refs, onFigure, highlight }: { block: PageData["blocks"][number]; refs: PageData["references"]; onFigure: (id: string) => void; highlight: string }) {
   if (block.type === "heading") return <h2 className="text-2xl font-bold">{block.text}</h2>;
   if (block.type === "caption") return <p className="border-l-4 border-line pl-3 text-sm italic text-muted">{block.text}</p>;
   const texts = [...new Set(refs.map((r) => r.text))].sort((a, b) => b.length - a.length);
+  const hl = highlight && block.text.toLowerCase().includes(highlight.toLowerCase()) ? block.text.toLowerCase().indexOf(highlight.toLowerCase()) : -1;
+  if (hl >= 0) {
+    return (
+      <p>
+        {block.text.slice(0, hl)}
+        <mark className="rounded bg-amber-200 px-0.5">{block.text.slice(hl, hl + highlight.length)}</mark>
+        {block.text.slice(hl + highlight.length)}
+      </p>
+    );
+  }
   if (!texts.length) return <p>{block.text}</p>;
   const re = new RegExp(`(${texts.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`);
   return (

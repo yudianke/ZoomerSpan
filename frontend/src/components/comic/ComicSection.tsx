@@ -12,6 +12,7 @@ import { awardModuleClear, BADGES, buildModules, deriveProgress, lessonsOf, reco
 import { log, logError } from "@/lib/log";
 import { DEFAULT_READER, patchSection, readDocProgress, readStreak, updateProgress, useDocProgress, type ReaderSettings } from "@/lib/progress";
 import type { AnswerResponse, Mastery, SectionChapter } from "@/lib/types";
+import ConceptChips from "@/components/knowledge/ConceptChips";
 import { Concepts, PanelCard } from "./ChapterView";
 
 export default function ComicSection() {
@@ -277,15 +278,18 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
         <h2 className="text-3xl font-bold">{section.title}</h2>
       </div>
       <Concepts chapter={chapter} mastery={mastery} docId={docId} />
-      <Quiz
-        key={chapter.chapter_id}
-        quiz={chapter.quiz}
-        result={result}
-        busy={busy}
-        offline={false}
-        onSubmit={submit}
-        onContinue={onContinue}
-      />
+      <div className="rounded-xl bg-white p-3 text-ink empty:hidden"><ConceptChips documentId={docId} sectionId={sid} /></div>
+      <div className="text-ink">
+        <Quiz
+          key={chapter.chapter_id}
+          quiz={chapter.quiz}
+          result={result}
+          busy={busy}
+          offline={false}
+          onSubmit={submit}
+          onContinue={onContinue}
+        />
+      </div>
       {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 font-bold text-red-800">{error} You can submit again.</p>}
       {mode === "free" && !result && !passed && (
         <p className="text-center"><button type="button" onClick={() => { skipQuiz(docId, sid); router.push(next ? `/doc/${docId}/section/${next.id}` : `/doc/${docId}`); }} className="font-bold text-white underline">Skip the quiz (Free mode)</button></p>
