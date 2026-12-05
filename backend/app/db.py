@@ -169,6 +169,19 @@ class Database:
                 ChapterRecord.origin == "generate").order_by(ChapterRecord.created_at.desc())).first()
             return snapshot(row) if row else None
 
+    def section_summaries(self, document_id: str, section_ids: list) -> list:
+        """Story summaries of already generated sections, in the order of section_ids (latest chapter wins)."""
+        if not section_ids:
+            return []
+        with self.sessions() as session:
+            rows = session.scalars(select(ChapterRecord).where(
+                ChapterRecord.document_id == document_id, ChapterRecord.section_id.in_(section_ids),
+                ChapterRecord.origin == "generate").order_by(ChapterRecord.created_at)).all()
+            latest = {r.section_id: r for r in rows}
+            return [{"section_id": sid, "title": latest[sid].draft.get("title", ""),
+                     "summary": latest[sid].draft.get("story_summary") or ""}
+                    for sid in section_ids if sid in latest and latest[sid].draft.get("story_summary")]
+
     def add_chapter(self, record: dict) -> dict:
         with self.sessions.begin() as session:
             row = ChapterRecord(**record)

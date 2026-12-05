@@ -35,7 +35,9 @@ def source_issues(pages, draft):
             issues.append(_warning(pid, 'panel has no source quote', 'cite a verbatim quote'))
             continue
         quote = ' '.join(str(src.get('quote', '')).split())
-        if not quote or quote not in text.get(src.get('page'), ''):
+        if src.get('page') not in text:  # e.g. a recap citing an earlier section: page not provided
+            log.info('validate: %s cites page %s outside the given pages; not checked', pid, src.get('page'))
+        elif not quote or quote not in text.get(src.get('page'), ''):
             issues.append(_error(pid, f"source quote is not on page {src.get('page')}",
                                  'copy a verbatim 15-40 word quote from the page this panel teaches'))
         elif not MIN_QUOTE_WORDS <= len(quote.split()) <= MAX_QUOTE_WORDS:
@@ -51,6 +53,31 @@ def source_issues(pages, draft):
     return issues
 
 
+def panel_check_issues(draft, checks):
+    """Turn the reviewer's per-panel verdicts into issues: unsupported claims must be rewritten."""
+    by_id = {c['panel_id']: c for c in checks}
+    issues, decorative = [], 0
+    for panel in draft.get('panels', []):
+        pid, check = panel.get('id'), by_id.get(panel.get('id'))
+        if check is None:
+            issues.append(_warning(pid, 'panel was not fact-checked against the source', 'review this panel'))
+            continue
+        claims = '; '.join(check['unsupported_claims'])[:300]
+        fix = check['correction'] or 'say only what the source quote supports'
+        if check['support'] == 'unsupported':
+            issues.append(_error(pid, f'dialogue is not supported by the source: {claims}', fix))
+        elif check['support'] == 'partial':
+            issues.append(_warning(pid, f'dialogue is only partly supported by the source: {claims}', fix))
+        if check['decorative']:
+            decorative += 1
+            issues.append(_warning(pid, 'panel is decorative and does not serve a concept', 'tie it to a concept or cut it'))
+    if decorative * 3 > len(draft.get('panels', [])) and decorative > 1:
+        issues.append(_error('story', f'{decorative} decorative panels: the plot overshadows the concepts',
+                             'cut or rewrite the decorative panels so each one teaches a concept'))
+    log.info('validate: panel checks %s', {c['panel_id']: c['support'] for c in checks})
+    return issues
+
+
 async def validate_chapter(pages, concepts, draft, *, client=None):
     """Return {status, notes, passed, issues, uncovered_concept_ids, answer_correct, correction_instructions}."""
     pages, concepts = normalize_pages(pages), concept_list(concepts)
@@ -59,10 +86,11 @@ async def validate_chapter(pages, concepts, draft, *, client=None):
     issues += source_issues(pages, draft)
     log.info('validate: %d deterministic issues (%d errors)', len(issues),
              sum(i['severity'] == 'error' for i in issues))
-    view = {k: draft.get(k) for k in ('title', 'characters', 'panels', 'quiz')}
+    view = {k: draft.get(k) for k in ('title', 'characters', 'panels', 'quiz')}  # panels carry their source
     review = await ask('validate', REVIEW, {'pages': pages, 'concepts': concepts, 'draft': view},
                        Review, client=client)
     issues += review['issues']
+    issues += panel_check_issues(draft, review['panel_checks'])
     uncovered = sorted(ids - set(review['covered_concept_ids']))
     issues += [_error('coverage', f'concept {c} is not taught', f'teach concept {c} in a panel')
                for c in uncovered]

@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Story generation uses retrieval context (earlier sections and prerequisite concepts from the knowledge module, plus story summaries of earlier sections) for pretraining recaps and cross-section continuity; the validator fact-checks every panel against its source and rejects unsupported claims or plots that overshadow the concepts.
 - Story agent grounds every panel in the textbook: verbatim `source`/`sources` quotes (page, section_id) that are verified and repaired in code, `emphasis` key terms, `role`, concept `segments`, 1-2 concepts per panel and `story_summary`; the validator re-checks quotes on the cited page. Public API fields are additive; `AGENT_CACHE_NAMESPACE` default is now `v2-story`.
 - Library API: whole-textbook PDF extraction (ordered text, figures, captions, references), Module/Lesson sections, page images and on-demand per-section generation with caching.
 - Frontend now mounts the PageReader for original text, the ConceptChips on lesson end pages, and syncs lesson progress, quiz results and mode with the progress API (X-Learner-Id) when the document API is real, falling back to local progress.

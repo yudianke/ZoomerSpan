@@ -4,6 +4,7 @@ import logging
 from .grounding import (MAX_CONCEPTS_PER_PANEL, MAX_PANEL_LINES, MAX_PANEL_WORDS, build_segments,
                         clean_emphasis, panel_words, repair_sources, segments_valid,
                         source_paragraphs)
+from .context import build_context
 from .llm import ask
 from .prompts import CAST_RULES, STORY
 from .schemas import Chapter
@@ -63,17 +64,21 @@ def structure_errors(chapter, concept_ids):
 
 
 async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, feedback=None,
-                           *, client=None, cast=None, pages=None, document_id=None, retrieve=None):
+                           *, client=None, cast=None, pages=None, document_id=None, retrieve=None,
+                           earlier_story=None):
     """Return a chapter shaped like assets/demo/chapter.json (includes the private answer).
 
     pages: the source pages ([{page, text, section_id?}]); panels cite verbatim quotes from them.
     Without pages the concepts' verified excerpts are the only citable text.
+    document_id / retrieve / earlier_story feed optional retrieval context (prerequisites, earlier
+    sections, the story so far); without them, or if retrieval fails, generation is unchanged.
     """
     concepts = concept_list(concepts)
     ids = {c['id'] for c in concepts}
     previous = previous_chapter or {}
     style = genre if genre in ('manga', 'manhwa') else previous.get('visual_style', 'manhwa')
-    paragraphs = source_paragraphs(pages, concepts)
+    context = await build_context(concepts, pages, document_id, earlier_story, retrieve)
+    paragraphs = source_paragraphs(pages, concepts, context.get('earlier_sections', []))
     payload = {'concepts': concepts, 'genre': genre, 'difficulty': difficulty,
                'source_paragraphs': paragraphs}
     if previous:
@@ -81,6 +86,8 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
                                        ('title', 'characters', 'panels', 'story_summary')}
     if feedback:
         payload['feedback'] = feedback
+    if context:
+        payload['context'] = context
     log.info('story: %d concepts, %d source paragraphs, genre=%s', len(concepts), len(paragraphs), genre)
     if cast:  # fixed per-document cast: characters, style and dialogue voices
         payload['cast'] = cast

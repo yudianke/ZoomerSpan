@@ -159,7 +159,7 @@ def section_pages(entry, pages):
     for page in pages:
         texts = [b["text"] for b in page["blocks"] if lo <= (page["page"], b["i"]) < hi]
         if texts:
-            out.append({"page": page["page"], "text": "\n\n".join(texts)})
+            out.append({"page": page["page"], "section_id": entry["id"], "text": "\n\n".join(texts)})
     return out
 
 

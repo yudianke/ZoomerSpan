@@ -90,7 +90,8 @@ class Pipeline:
                     prior_draft = {**prior_draft, "characters": cast["characters"]}
                 log.info("pipeline chapter=%s cast style=%s genre=%s", chapter_id, cast["style"], cast["genre"])
             # pages/document_id let the story agent cite verbatim source quotes (older agents ignore them).
-            extras = {"pages": document["pages"], "document_id": str(document["id"])}
+            extras = {"pages": document["pages"], "document_id": str(document["id"]),
+                      "earlier_story": document.get("earlier_story") or []}
             raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
                                          previous_chapter=prior_draft, feedback=feedback, optional=extras, **cast_kwargs)
             draft = validate_draft(raw, concepts, prior_draft)

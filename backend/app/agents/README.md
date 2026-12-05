@@ -42,3 +42,8 @@ result = await personalize(draft, selected_index)  # keep draft server-side
 chapter `segments` and `story_summary`. At most 2 concepts, 4 lines and 80 words per panel.
 `validate_chapter` re-checks every quote against its page (error) and emphasis terms (warning).
 Helpers live in `grounding.py`. Changing the story prompt or schema: bump `AGENT_CACHE_NAMESPACE`.
+
+Context and fact check: `context.py` retrieves earlier-section passages and prerequisite concepts
+(`app.knowledge`, optional; failures are logged and ignored) and `generate_chapter(..., earlier_story=[{section_id,
+title, summary}])` carries the story so far. `validate_chapter` returns reviewer `panel_checks`
+(`supported|partial|unsupported`, `decorative`): unsupported is an error, partial or decorative a warning.

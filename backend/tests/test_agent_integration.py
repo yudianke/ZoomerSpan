@@ -33,10 +33,10 @@ def test_real_agent_exports_through_backend_with_fake_provider(settings, lesson,
             panel["sources"] = [panel["source"]]
         draft["quiz"]["concept_id"] = concept_id
         return draft
-    passed = {"issues": [], "covered_concept_ids": [concept_id], "answer_correct": True}
+    passed = {"issues": [], "covered_concept_ids": [concept_id], "answer_correct": True, "panel_checks": []}
     failed = {"issues": [{"severity":"error", "location":"p1", "message":"Clarify assumptions",
                           "correction":"Mention constant power and no losses"}],
-              "covered_concept_ids":[concept_id], "answer_correct":True}
+              "covered_concept_ids":[concept_id], "answer_correct":True, "panel_checks":[]}
     corrected = output_draft()
     corrected["panels"][0]["dialogue"][0]["text"] += " We assume constant power and no losses."
     outputs = [{"concepts":[concept]}, output_draft()]
