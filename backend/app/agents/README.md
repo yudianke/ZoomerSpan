@@ -61,3 +61,5 @@ Character arcs live in the bible (`character_arcs`), not in the cast tables.
 Yonkoma format: a lesson is `strip_count` (2-4, by concept count) strips of exactly 4 panels. `build_strips` (grounding.py)
 assigns `strip_id`, `beat` and `arc_beat` (ki, sho, ten, ketsu) by position and `segments` mirrors `strips`.
 Each panel has at most 2 bubbles of about 15 words. Public panel limit is 16.
+
+Graceful validation: `revise_panels(concepts, draft, panel_ids, notes)` rewrites only the strips that contain the failing panels. The pipeline publishes after one correction round: `validation.status` is `warnings` if checks still fail, panels carry `issues`, and panels whose facts failed two rounds show only the source quote (`quote_only`, speaker "Textbook").

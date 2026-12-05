@@ -61,7 +61,9 @@
       "role": "teach",
       "arc_beat": "ki",
       "beat": "ki",
-      "strip_id": "s1"
+      "strip_id": "s1",
+      "quote_only": false,
+      "issues": []
     },
     {
       "id": "p2",
@@ -99,7 +101,9 @@
       "role": "teach",
       "arc_beat": "sho",
       "beat": "sho",
-      "strip_id": "s1"
+      "strip_id": "s1",
+      "quote_only": false,
+      "issues": []
     },
     {
       "id": "p3",
@@ -138,7 +142,9 @@
       "role": "teach",
       "arc_beat": "ten",
       "beat": "ten",
-      "strip_id": "s1"
+      "strip_id": "s1",
+      "quote_only": false,
+      "issues": []
     },
     {
       "id": "p4",
@@ -176,7 +182,9 @@
       "role": "summary",
       "arc_beat": "ketsu",
       "beat": "ketsu",
-      "strip_id": "s1"
+      "strip_id": "s1",
+      "quote_only": false,
+      "issues": []
     },
     {
       "id": "p5",
@@ -214,7 +222,9 @@
       "role": "teach",
       "arc_beat": "ki",
       "beat": "ki",
-      "strip_id": "s2"
+      "strip_id": "s2",
+      "quote_only": false,
+      "issues": []
     },
     {
       "id": "p6",
@@ -252,7 +262,9 @@
       "role": "teach",
       "arc_beat": "sho",
       "beat": "sho",
-      "strip_id": "s2"
+      "strip_id": "s2",
+      "quote_only": false,
+      "issues": []
     },
     {
       "id": "p7",
@@ -290,7 +302,9 @@
       "role": "teach",
       "arc_beat": "ten",
       "beat": "ten",
-      "strip_id": "s2"
+      "strip_id": "s2",
+      "quote_only": false,
+      "issues": []
     },
     {
       "id": "p8",
@@ -328,7 +342,9 @@
       "role": "summary",
       "arc_beat": "ketsu",
       "beat": "ketsu",
-      "strip_id": "s2"
+      "strip_id": "s2",
+      "quote_only": false,
+      "issues": []
     }
   ],
   "quiz": {

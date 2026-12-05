@@ -18,6 +18,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- A lesson is never lost to a failed check: the correction round rewrites only the failing strips, and anything still failing is published with `validation.status: "warnings"`, per-panel `issues`, and `quote_only` panels (dialogue replaced by the textbook quote) when facts failed two rounds; an unavailable reviewer publishes `not_run`.
+- Retrieval for story context skips documents that are not indexed yet and is capped at 3 seconds.
 - Garbled-font pages and scanned pages now get separate extraction warnings; with OCR off, garbled pages keep their original text layer.
 - Self-hosting: provider presets (`demo`, `local`, `cloud`, `gateway`), a `/settings` page and `GET/PUT /api/settings` + `POST /api/settings/test` to choose and test LLM, embedding and image servers (Ollama, LM Studio, llama.cpp, vLLM, ComfyUI), Dockerfiles with `docker-compose.yml` (optional `ollama` profile), `scripts/dev.sh`, and a README Self-hosting guide; development CORS accepts any localhost port; the connection test refuses link-local and cloud-metadata addresses (checked on the resolved IP), pins the checked address and never follows redirects.
 - Hand-drawn SVG placeholders (`backend/app/visuals/sketch.py`): demo mode, failed or missing image providers and cast portraits draw deterministic sketchy comic cells (characters from the cast, real dialogue in bubbles, scene props, tone or halftone, ki/sho/ten/ketsu beats) instead of flat colour blocks.

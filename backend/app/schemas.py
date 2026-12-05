@@ -234,6 +234,8 @@ class Panel(BaseModel):
     arc_beat: Literal["ki", "sho", "ten", "ketsu"] | None = None
     beat: Literal["ki", "sho", "ten", "ketsu"] | None = None  # same as arc_beat
     strip_id: str | None = None
+    quote_only: bool = False  # dialogue could not be verified twice: the panel shows only the textbook quote
+    issues: list[str] = []  # unresolved validation notes for this panel
 
 
 class Quiz(BaseModel):
@@ -244,7 +246,7 @@ class Quiz(BaseModel):
 
 
 class ValidationResult(BaseModel):
-    status: Literal["passed", "failed", "not_run"]
+    status: Literal["passed", "warnings", "failed", "not_run"]  # warnings: published with unresolved checks
     notes: list[str]
 
 
@@ -345,6 +347,7 @@ def public_chapter(record: dict, figures: dict | None = None) -> Chapter:
             image_url=p.get("image_url"), alt_text=p["alt_text"], concept_ids=p["concept_ids"],
             source=p.get("source"), sources=p.get("sources") or [], emphasis=p.get("emphasis") or [],
             role=p.get("role"), arc_beat=p.get("arc_beat"), beat=p.get("beat"), strip_id=p.get("strip_id"),
+            quote_only=bool(p.get("quote_only")), issues=p.get("issues") or [],
         ) for p in draft["panels"]],
         segments=draft.get("segments") or [], strips=draft.get("strips") or [], story_summary=draft.get("story_summary"), arc=draft.get("arc"),
         quiz=Quiz(id=draft["quiz"]["id"], concept_id=draft["quiz"]["concept_id"],

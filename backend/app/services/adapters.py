@@ -20,6 +20,7 @@ MODULES = {
     "generate_chapter": "app.agents.story",
     "validate_chapter": "app.agents.validation",
     "make_bible": "app.agents.bible",
+    "revise_panels": "app.agents.story",
 }
 
 
