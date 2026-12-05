@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDoc } from "@/components/doc/DocContext";
 import ConceptChips from "@/components/knowledge/ConceptChips";
+import { ReadingSettings, TextModeChapter, ViewModeToggle, useA11ySettings, useInertChrome, useReducedMotion } from "@/components/a11y";
 import { CitationPeek, type Citation } from "@/components/page-reader";
 import { ModuleResult, RewardLayer } from "@/components/progress";
 import Quiz from "@/components/Quiz";
@@ -33,6 +34,8 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
   const titles = useMemo(() => Object.fromEntries(lessons.map((l) => [l.id, l.title])), [lessons]);
   const section = doc.sections.find((s) => s.id === sid)!;
   const settings: ReaderSettings = { ...DEFAULT_READER, ...p?.reader };
+  useInertChrome();
+  const textMode = useA11ySettings().settings.textMode; // text version instead of the art
   const saved = p?.sections[sid];
 
   const total = chapter.panels.length; // pages: 0..total-1 panels, `total` = end page
@@ -46,7 +49,7 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
   const started = useRef(0);
   const scrolled = useRef(false);
   const sent = useRef({ pct: 0, at: 0, end: false });
-  const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = useReducedMotion();
 
   const remember = useCallback((n: number) => {
     setCur(n);
@@ -197,7 +200,7 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-ink text-white">
-      <header className="flex items-center gap-2 border-b border-white/15 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/15 px-3 py-2">
         <Link href={`/doc/${docId}`} className="rounded-lg px-3 py-1.5 font-bold hover:bg-white/10" aria-label={t("common.backSeries")}>←</Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-bold">{chapter.title}</h1>
@@ -206,8 +209,10 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
         <Link href={`/doc/${docId}/section/${prev?.id ?? sid}`} aria-disabled={!prev} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${prev ? "hover:bg-white/10" : "pointer-events-none opacity-30"}`}>{t("reader.prev")}</Link>
         <Link href={nextLocked || !next ? `/doc/${docId}/section/${sid}` : `/doc/${docId}/section/${next.id}`} aria-disabled={!next || nextLocked} title={nextLocked ? t("reader.unlockTitle") : undefined} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${next && !nextLocked ? "hover:bg-white/10" : "pointer-events-none opacity-30"}`}>{t("reader.next")}</Link>
         <Link href={`/doc/${docId}/read?page=${chapter.source_pages?.[0] ?? section.page_start}`} className="hidden rounded-lg px-3 py-1.5 text-sm font-bold hover:bg-white/10 sm:block">{t("reader.original", { page: chapter.source_pages?.[0] ?? section.page_start })}</Link>
+        <ViewModeToggle tone="dark" />
+        <ReadingSettings tone="dark" />
         <button type="button" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className="rounded-lg px-3 py-1.5 text-sm font-bold hover:bg-white/10">{t("reader.settings")}</button>
-      </header>
+      </div>
       <div className="px-3 py-1.5">
         <ProgressBar value={cur} max={total} label={t("reader.progressLabel", { pct })} />
       </div>
@@ -227,7 +232,12 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
       )}
 
       <div id="reader-scroll" className="relative min-h-0 flex-1 overflow-y-auto px-3 py-4">
-        {settings.view === "scroll" ? (
+        {textMode ? (
+          <div className="space-y-6">
+            <TextModeChapter chapter={chapter} docId={docId} />
+            {endPage}
+          </div>
+        ) : settings.view === "scroll" ? (
           <div className="space-y-6">
             {chapter.panels.map((panel, i) => (
               <div key={panel.id} data-page={i}><PanelCard panel={panel} index={i} chapter={chapter} docId={docId} eager={i < 2} onSource={(c) => setPeek({ ...c })} /></div>
@@ -241,7 +251,7 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
         ) : (
           endPage
         )}
-        {settings.view === "paged" && settings.taps && cur < total && (
+        {!textMode && settings.view === "paged" && settings.taps && cur < total && (
           <>
             <button type="button" tabIndex={-1} aria-hidden onClick={() => goto(cur + tap(-1))} className="absolute inset-y-0 left-0 w-[22%]" />
             <button type="button" tabIndex={-1} aria-hidden onClick={() => goto(cur + tap(1))} className="absolute inset-y-0 right-0 w-[22%]" />
@@ -249,7 +259,7 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
         )}
       </div>
 
-      {settings.view === "paged" && (
+      {!textMode && settings.view === "paged" && (
         <footer className="flex items-center justify-between border-t border-white/15 px-3 py-2 text-sm">
           <button type="button" onClick={() => goto(cur - 1)} disabled={cur <= 0} className="rounded-lg px-4 py-1.5 font-bold hover:bg-white/10 disabled:opacity-30">{t("reader.prevBtn")}</button>
           <span aria-live="polite">{cur < total ? t("reader.panelOf", { n: cur + 1, total }) : t("reader.endLabel")}</span>

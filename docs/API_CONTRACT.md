@@ -110,7 +110,7 @@ Every HTTP error has a string detail: `{"detail":"A clear error message."}`. Val
 | --- | --- |
 | 400 | Malformed multipart/HTTP request |
 | 404 | Document/chapter missing, quiz not in chapter, media missing |
-| 413 | File exceeds 5 MiB |
+| 413 | File exceeds the upload limit (`MAX_UPLOAD_MB`, default 50 MiB) |
 | 415 | Unsupported file extension/type |
 | 422 | Invalid/empty/textless PDF or TXT, bad UUID/request fields/index, unsupported demo lesson/style |
 | 500 | Unexpected internal/storage failure (sanitized) |
@@ -132,3 +132,31 @@ Stateless-ish: the server keeps the question bank per chapter (`quiz_questions`)
 - `POST /api/quiz/grade` `{chapter_id, question_id, session_id?, user_id?, practice=false, selected_index | selected_bool | order[] | pairs{} | text}` returns `{correct, score, grader (exact|keyword|llm), feedback, explanation, correct_answer, source{page, section_id, excerpt, panel_id}, progress, points_earned}`. Short answers: LLM rubric in live mode, keyword-group fallback otherwise.
 - `POST /api/quiz/inline` `{chapter_id, concept_id?, limit=2}` returns easy single/true-false items for embedded checks; grade them with `practice=true` (not scored).
 - `POST /api/answer` is unchanged for old clients; its response additionally has optional `concept_id, explanation, source_page, section_id, source_excerpt, panel_id`, and the request accepts optional `user_id`. Attempts from all paths are logged in `quiz_attempts` via `record_attempt(user_id, concept, correct, question_id)`.
+
+## Document library (`/api/documents`)
+
+Extraction results are available as soon as the upload returns. bbox values are fractions (0..1) of the page, origin top-left, `[x0, y0, x1, y1]`; `width`/`height` are page size in PDF points. Image URLs are relative to the API origin.
+
+| Method | Path | Response |
+| --- | --- | --- |
+| POST | `/api/documents` | multipart `file` -> Document (below). Limits: `MAX_UPLOAD_MB` (50), `MAX_PDF_PAGES` (600); damaged-but-readable PDFs are accepted with a `warnings` entry |
+| GET | `/api/documents` | `[{id, title, page_count, created_at, section_count}]`, newest first |
+| GET | `/api/documents/{id}` | Document |
+| GET | `/api/documents/{id}/pages/{n}` | `{page, width, height, image_url, text_quality, blocks:[{type: heading|paragraph|caption, text, bbox, level?, figure_id?}], figures:[Figure], references:[{text, label, target_figure_id, context}]}` |
+| GET | `/api/documents/{id}/pages/{n}/image?scale=1.5` | PNG of the page (scale 0.5-3, cached) |
+| GET | `/api/figures/{figure_id}` | figure image (WebP for photos, PNG for vector figures/tables), rendered lazily and cached |
+| GET | `/api/documents/{id}/locate?quote=&page=&section_id=` | `{page, method: exact|normalized|windows|block|fuzzy, width, height, bboxes, bboxes_pt}`; 404 if the quote is not found. Without `page`, searches the section's pages (or the whole document) |
+| POST | `/api/documents/{id}/sections/{sid}/generate` | body `{genre?, difficulty?, regenerate?, output_language?, keep_terms_in_source_language?}`. Cached -> `{status:"ready", chapter}`; else queues a `generate_section` job -> `{status, job_id}` (poll `/api/jobs/{job_id}`; `result` is the Chapter). `?wait=true` returns the Chapter inline |
+| GET | `/api/documents/{id}/sections/{sid}/generate` | latest cached Chapter (optionally filtered by `genre`, `difficulty`, `output_language`), else 404 |
+
+```json
+{"id": "…", "document_id": "…", "title": "Grade 5A English Learners", "page_count": 232, "processed_page_count": 232,
+ "truncated": false, "status": "ready", "warnings": [], "outline_source": "outline",
+ "sections": [{"id": "s4", "title": "Many different plants and animals", "level": 2, "outline_level": 4, "kind": "lesson",
+   "parent_id": "s3", "module_id": "s3", "order": 3, "part": 1, "parts": 1, "page_start": 16, "page_end": 28, "word_count": 1998,
+   "figure_ids": ["<doc>-fig_p17_1"], "generation": "none", "chapter_id": null, "job_id": null}],
+ "figures": [{"id": "<doc>-fig_p17_1", "page": 17, "type": "figure", "kind": "raster", "label": "Figure 1.1",
+   "caption": "Figure 1.1: …", "bbox": [0.1, 0.2, 0.6, 0.5], "width": 480, "height": 320, "url": "/api/figures/<doc>-fig_p17_1"}]}
+```
+
+Sections: level 1 = Module, level 2 = Lesson (`parent_id` is the enclosing module); long sections are split into `part i/parts`. `generation` is `none|generating|ready|error`. Chapters gained `section_id`, `source_pages`, `figures` (the figures their concepts cite) and per-concept `figure_ids`. `kind: "caption_only"` figures (a captioned table without a drawable region) have `url: null`.

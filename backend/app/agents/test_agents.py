@@ -81,7 +81,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(chapter['visual_style'], 'manga')
 
     async def test_validation_flags_wrong_answer_and_coverage(self):
-        api = Fake({'issues': [], 'covered_concept_ids': [], 'answer_correct': False})
+        api = Fake({'issues': [], 'covered_concept_ids': [], 'answer_correct': False, 'panel_checks': []})
         report = await validate_chapter(PAGES, SAMPLE['knowledge'], SAMPLE['chapter'], client=api)
         self.assertFalse(report['passed'])
         self.assertEqual(report['status'], 'failed')
@@ -163,7 +163,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         draft = copy.deepcopy(SAMPLE['chapter'])
         draft['panels'][0]['source']['quote'] = 'Plants love Mondays and eat pizza on the weekend.'
         draft['panels'][1]['emphasis'] = ['pizza']
-        api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True})
+        api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True, 'panel_checks': []})
         report = await validate_chapter(PAGES, SAMPLE['knowledge'], draft, client=api)
         self.assertEqual(report['status'], 'failed')
         locations = [(i['severity'], i['location']) for i in report['issues']]
@@ -171,8 +171,59 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(('warning', 'p2'), locations)
         self.assertEqual(len(report['correction_instructions']), 1)
 
+    async def test_validation_panel_checks_flag_unsupported_and_decorative(self):
+        def check(pid, support='supported', decorative=False, claims=()):
+            return {'panel_id': pid, 'support': support, 'unsupported_claims': list(claims),
+                    'decorative': decorative, 'correction': 'say what the source says' if claims else ''}
+        checks = [check('p1', 'unsupported', claims=['frogs eat grass']), check('p2', 'partial', claims=['x']),
+                  check('p3', decorative=True), check('p4', decorative=True)]
+        api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True,
+                    'panel_checks': checks})
+        report = await validate_chapter(PAGES, SAMPLE['knowledge'], SAMPLE['chapter'], client=api)
+        self.assertEqual(report['status'], 'failed')
+        notes = ' | '.join(report['correction_instructions'])
+        self.assertIn('p1', notes)
+        self.assertIn('story', notes)  # two decorative panels out of four overshadow the concepts
+        self.assertNotIn('p2:', notes)  # partial support is only a warning
+        sev = {(i['location'], i['severity']) for i in report['issues']}
+        self.assertIn(('p2', 'warning'), sev)
+
+    async def test_validation_skips_quotes_from_pages_not_provided(self):
+        draft = copy.deepcopy(SAMPLE['chapter'])
+        draft['panels'][0]['source'].update(page=9, quote='A recap quote from an earlier section of the book.')
+        api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True, 'panel_checks': []})
+        report = await validate_chapter(PAGES, SAMPLE['knowledge'], draft, client=api)
+        self.assertTrue(report['passed'], report['issues'])
+
+    async def test_story_uses_retrieval_context_and_survives_its_failure(self):
+        async def retrieve(query, document_id, k):
+            return [{'id': 'c9', 'page': 2, 'text': 'same page chunk', 'concepts': [{'id': 'kg1', 'name': 'x'}]},
+                    {'id': 'c1', 'page': 1, 'section_id': 'sec-0', 'text': 'Earlier section: atoms form molecules.'}]
+        pre = lambda cid: [{'name': 'Atoms', 'definition': 'The smallest units.', 'page': 1}]
+        cur = [{'page': 2, 'text': PAGES[0]}]
+        api = Fake(CHAPTER)
+        story = [{'section_id': 'sec-0', 'title': 'Before', 'summary': 'Nova found a map.'}]
+        await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api, pages=cur,
+                               document_id='d1', retrieve=retrieve, earlier_story=story)
+        ctx = json.loads(api.calls[0]['input'])['context']
+        self.assertEqual(ctx['earlier_story'][0]['summary'], 'Nova found a map.')
+        self.assertEqual(ctx['earlier_sections'][0]['section_id'], 'sec-0')
+        self.assertIn({'id': 'c1', 'page': 1, 'section_id': 'sec-0', 'text': 'Earlier section: atoms form molecules.'},
+                      json.loads(api.calls[0]['input'])['source_paragraphs'])
+        from .context import build_context
+        ctx = await build_context(SAMPLE['knowledge'], cur, 'd1', retrieve=retrieve,
+                                  prerequisites=pre)
+        self.assertEqual(ctx['prerequisites'][0]['name'], 'Atoms')
+
+        async def boom(*a):
+            raise RuntimeError('index down')
+        api = Fake(CHAPTER)
+        await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api, pages=cur,
+                               document_id='d1', retrieve=boom)
+        self.assertNotIn('context', json.loads(api.calls[0]['input']))
+
     async def test_validation_accepts_grounded_sample(self):
-        api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True})
+        api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True, 'panel_checks': []})
         report = await validate_chapter(PAGES, SAMPLE['knowledge'], SAMPLE['chapter'], client=api)
         self.assertTrue(report['passed'], report['issues'])
 

@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 from uuid import UUID
@@ -6,6 +7,7 @@ from fastapi import APIRouter
 from starlette.concurrency import run_in_threadpool
 
 from app.services.errors import ServiceError
+from . import bank as bank_mod
 from . import service
 from .grading import correct_answer_text, grade_objective
 from .models import (GradeRequest, GradeResponse, InlineRequest, InlineResponse, NextRequest, NextResponse)
@@ -38,6 +40,23 @@ def create_router(database, settings):
                 pool.append({**q, "id": f"r_{UUID(str(cid)).hex}_{q['id']}", "_orig": q["id"]})
         return pool
 
+    async def extend_for_retry(chapter, bank, everything, session_id, needed):
+        """Retry must not re-serve earlier questions: add variants when too few unseen ones remain."""
+        seen = {a["question_id"] for a in everything if a["session_id"] != session_id}
+        unseen = [q for q in bank if q["id"] not in seen]
+        if len(unseen) >= needed:
+            return bank
+        rnd = len({a["session_id"] for a in everything if a["session_id"] != session_id}) or 1
+        have = {q["id"] for q in bank}
+        extra = [v for v in bank_mod.make_variants(bank, chapter["concepts"], rnd) if v["id"] not in have]
+        if extra:
+            bank = bank + extra
+            await run_in_threadpool(store.update_bank, chapter["id"], json.dumps(bank, ensure_ascii=False))
+        fresh = len([q for q in bank if q["id"] not in seen])
+        log.info("quiz retry chapter=%s round=%s unseen_before=%s variants_added=%s unseen_now=%s degraded_to_repeats=%s",
+                 chapter["id"], rnd, len(unseen), len(extra), fresh, fresh < needed)
+        return bank
+
     @router.post("/next", response_model=NextResponse)
     async def next_question(req: NextRequest):
         chapter, bank = await chapter_bank(req.chapter_id)
@@ -46,6 +65,8 @@ def create_router(database, settings):
         everything = await run_in_threadpool(store.attempts, req.user_id, str(req.chapter_id))
         history = service.first_attempts([a for a in everything if a["session_id"] == session_id])
         earlier = {a["question_id"] for a in everything if a["session_id"] != session_id} if req.retry else set()
+        if req.retry:
+            bank = await extend_for_retry(chapter, bank, everything, session_id, req.max_questions)
         reviews = await review_pool([str(i) for i in req.review_chapter_ids], req.user_id, set())
         reviews = reviews[:2]
         total = min(req.max_questions, len(bank) + len(reviews))
