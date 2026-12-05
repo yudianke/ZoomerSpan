@@ -70,7 +70,7 @@ def resolve(environ=None, file_data: dict | None = None) -> Resolved:
     for env, spec in by_env.items():
         if (external := _external(environ, env)) is not None:
             result.fields[env] = Value(external, "env")
-        elif (legacy := LEGACY.get(env)) and (old := _external(environ, legacy)) is not None:
+        elif preset != "local" and (legacy := LEGACY.get(env)) and (old := _external(environ, legacy)) is not None:
             result.fields[env] = Value(old, "env")  # older variable name, still honoured by the text agents
         elif spec.key in file_data.get(spec.provider, {}):
             result.fields[env] = Value(file_data[spec.provider][spec.key], "file")
@@ -88,6 +88,8 @@ def resolve(environ=None, file_data: dict | None = None) -> Resolved:
         for env, parent in IMAGE_ENDPOINT.items():
             if (external := _external(environ, env)) is not None:
                 result.derived[env] = Value(external, "env")
+            elif env == "OPENAI_BASE_URL" and _external(environ, "OPENAI_API_KEY") is not None:
+                continue  # the user brought their own OpenAI key: keep the SDK's default endpoint
             elif result.fields[parent].value:
                 result.derived[env] = Value(result.fields[parent].value, "inherited")
     return result

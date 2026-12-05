@@ -270,6 +270,9 @@ def test_image_module_gets_the_llm_endpoint_in_hosted_presets_only():
     assert r.derived["OPENAI_BASE_URL"].value == "https://gw/v1" and r.derived["OPENAI_API_KEY"].value == SECRET
     assert resolve({}, {"preset": "local"}).derived == {}  # ComfyUI: nothing leaks into OPENAI_*
     assert resolve({"OPENAI_API_KEY": "real"}, {"preset": "cloud"}).derived["OPENAI_API_KEY"].source == "env"
+    own = resolve({"OPENAI_API_KEY": "mine"}, {"preset": "local", "image": {"provider": "openai"}})
+    assert own.derived["OPENAI_API_KEY"].value == "mine" and "OPENAI_BASE_URL" not in own.derived
+    assert own.get("LLM_API_KEY") == "local"  # the OpenAI key is never sent to the local text server
     apply_environment({"preset": "gateway", "llm": {"api_key": SECRET}})
     assert os.environ["OPENAI_API_KEY"] == SECRET
     apply_environment({"preset": "local"})
