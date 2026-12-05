@@ -6,7 +6,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+<<<<<<< HEAD
 - Progress API (`/api/documents/{id}/progress`, mode switch, per-lesson progress, `/api/me/stats`): free vs mandatory unlocking, XP, levels, streaks with freezes, concept mastery, badges and module results.
+=======
+- Knowledge search (`/search`), concept wiki (`/wiki/[conceptId]`) and zoomable concept map (`/graph/[documentId]`), plus `ConceptLink` / `ConceptChips` for the reader; uses the real knowledge API and falls back to sample data when it is unavailable (`NEXT_PUBLIC_KNOWLEDGE_MOCK=1/0` forces mock/real).
+>>>>>>> origin/main
 - Visual engine with character references, web-sized panel storage, caching, labeled fallbacks, and four demo illustrations.
 
 - Initial README describing the ZoomerSpan idea, with hero banner.
