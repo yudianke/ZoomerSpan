@@ -34,6 +34,15 @@ class Settings:
     min_section_words: int = 80
     max_section_words: int = 1500  # longer sections are split into balanced parts of roughly this size
     assets_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/assets")
+    # Optional accounts (backend/app/auth). Off by default: the anonymous X-Learner-Id flow is unchanged.
+    auth_enabled: bool = False
+    auth_session_days: int = 30
+    auth_cookie_name: str = "zs_session"
+    auth_cookie_secure: bool = False  # set true behind HTTPS
+    auth_min_password_length: int = 8
+    auth_login_max_attempts: int = 5  # failed logins per IP+email per window; the per-IP cap is 6x
+    auth_register_max_per_window: int = 10
+    auth_rate_window_seconds: float = 900
 
     def __post_init__(self):
         if self.app_mode not in {"demo", "live"}:
@@ -85,4 +94,17 @@ class Settings:
             min_section_words=int(os.getenv("MIN_SECTION_WORDS", "80")),
             max_section_words=int(os.getenv("MAX_SECTION_WORDS", "1500")),
             assets_dir=Path(os.getenv("ASSETS_DIR", "data/assets")),
+            auth_enabled=os.getenv("AUTH_ENABLED", "false").lower() == "true",
+            auth_session_days=int(os.getenv("AUTH_SESSION_DAYS", "30")),
+            auth_cookie_secure=os.getenv("AUTH_COOKIE_SECURE", "false").lower() == "true",
+            auth_login_max_attempts=int(os.getenv("AUTH_LOGIN_MAX_ATTEMPTS", "5")),
+            auth_rate_window_seconds=float(os.getenv("AUTH_RATE_WINDOW_SECONDS", "900")),
         )
+
+
+def quiz_pass_threshold() -> float:
+    """Single source for the quiz pass mark (0-1): env QUIZ_PASS_THRESHOLD, default 0.7. Used by quiz and progress."""
+    try:
+        return min(1.0, max(0.0, float(os.getenv("QUIZ_PASS_THRESHOLD", "0.7"))))
+    except ValueError:
+        return 0.7
