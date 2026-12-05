@@ -35,17 +35,43 @@ def _limit_memory(megabytes):
             pass
 
 
+def find_cover_page(pdf):
+    """1-based number of the page that scores as a cover among the first pages (same rules as services/cover.py), or None."""
+    from . import cover
+    scored = []
+    for index in range(min(pdf.page_count, cover.CANDIDATE_PAGES)):
+        try:
+            scored.append((index, cover.score_page(cover._page_features(pdf[index]))))
+        except Exception:  # noqa: BLE001 - a damaged page must not hide the others
+            continue
+    good = sorted((s for s in scored if s[1] >= cover.COVER_THRESHOLD), key=lambda s: (s[0] != 0, -(s[1] - 0.02 * s[0])))
+    return good[0][0] + 1 if good else None
+
+
+def parse_open_pdf(pdf, settings, file_hash):
+    """{"info", "extraction"} for an opened document (runs in the child, or in-process when EXTRACT_SUBPROCESS=false)."""
+    from .pdf_extract import extract_pdf
+    info = {"needs_pass": bool(pdf.needs_pass), "page_count": pdf.page_count, "is_repaired": bool(pdf.is_repaired),
+            "metadata": {k: v for k, v in (pdf.metadata or {}).items() if k == "title"}}
+    extraction = None
+    if not info["needs_pass"] and info["page_count"]:
+        extraction = extract_pdf(pdf, settings, file_hash)
+        try:
+            extraction["cover_page"] = find_cover_page(pdf)
+        except Exception as exc:  # noqa: BLE001 - the title falls back to other sources
+            log.warning("extract_proc cover_page_failed error_type=%s", type(exc).__name__)
+            extraction["cover_page"] = None
+    return {"info": info, "extraction": extraction}
+
+
 def extract_worker(conn, content, settings, file_hash):
     """Child entry point: parse `content`, send ("ok", {"info", "extraction"}) or ("error", name)."""
     try:
         _limit_memory(settings.extract_memory_mb)
         import pymupdf
-        from .pdf_extract import extract_pdf
         with pymupdf.open(stream=content, filetype="pdf") as pdf:
-            info = {"needs_pass": bool(pdf.needs_pass), "page_count": pdf.page_count, "is_repaired": bool(pdf.is_repaired),
-                    "metadata": {k: v for k, v in (pdf.metadata or {}).items() if k == "title"}}
-            extraction = None if info["needs_pass"] or not info["page_count"] else extract_pdf(pdf, settings, file_hash)
-        conn.send(("ok", {"info": info, "extraction": extraction}))
+            result = parse_open_pdf(pdf, settings, file_hash)
+        conn.send(("ok", result))
     except BaseException as exc:  # noqa: BLE001 - report anything, the parent decides
         try:
             conn.send(("error", type(exc).__name__))
