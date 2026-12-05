@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 <<<<<<< HEAD
 - Library API: whole-textbook PDF extraction (ordered text, figures, captions, references), Module/Lesson sections, page images and on-demand per-section generation with caching.
 =======
+- Frontend now mounts the PageReader for original text, the ConceptChips on lesson end pages, and syncs lesson progress, quiz results and mode with the progress API (X-Learner-Id) when the document API is real, falling back to local progress.
 - CitationPeek drawer and citation highlights (bbox, backend /locate or fuzzy quote match, fade-out) for jumping from a comic panel to its source page.
 - Background jobs (`/api/jobs`): generate a chapter in the background with step progress, panels as they finish, polling and SSE, cancel, retry with backoff and restart resume.
 >>>>>>> origin/main

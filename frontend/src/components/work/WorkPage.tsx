@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Cover from "@/components/Cover";
 import { useDoc } from "@/components/doc/DocContext";
 import StatusDot from "@/components/doc/StatusDot";
 import { getSectionChapter } from "@/lib/docs-api";
-import { BADGES, buildModules, deriveProgress, lessonsOf, setMode, unlockHint, type LessonState } from "@/lib/learning";
+import { BADGES, buildModules, lessonsOf, setMode, unlockHint, type LessonState } from "@/lib/learning";
+import { useProgressView } from "@/lib/useProgressView";
 import { log } from "@/lib/log";
-import { readStreak, useDocProgress, type LearnMode } from "@/lib/progress";
+import { useDocProgress, type LearnMode } from "@/lib/progress";
 import type { Character, Section } from "@/lib/types";
 import ProgressBar from "./ProgressBar";
 
@@ -25,17 +26,16 @@ export default function WorkPage() {
   const { id } = useParams<{ id: string }>();
   const { doc } = useDoc();
   const p = useDocProgress(id);
-  const streak = useSyncExternalStore(() => () => {}, readStreak, () => 0);
   const mods = useMemo(() => buildModules(doc), [doc]);
   const lessons = useMemo(() => lessonsOf(mods), [mods]);
-  const view = useMemo(() => deriveProgress(doc, p, streak), [doc, p, streak]);
+  const view = useProgressView(doc, id);
   const [cast, setCast] = useState<Character[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
 
-  const done = lessons.filter((l) => view.sections[l.id].status === "completed").length;
+  const done = lessons.filter((l) => view.sections[l.id]?.status === "completed").length;
   const resume =
-    lessons.find((l) => l.id === p?.lastSectionId && ["in_progress", "available"].includes(view.sections[l.id].status)) ??
-    lessons.find((l) => ["in_progress", "available"].includes(view.sections[l.id].status));
+    lessons.find((l) => l.id === (view.currentSectionId ?? p?.lastSectionId) && ["in_progress", "available"].includes(view.sections[l.id]?.status)) ??
+    lessons.find((l) => ["in_progress", "available"].includes(view.sections[l.id]?.status));
   const resumeModule = mods.find((m) => resume && m.lessons.includes(resume));
 
   // The cast of a series comes from its first generated chapter.
@@ -86,7 +86,7 @@ export default function WorkPage() {
         </div>
       </section>
 
-      {!p?.mode ? (
+      {!view.modeChosen ? (
         <section aria-labelledby="mode-h" className="card mt-6 p-6">
           <h2 id="mode-h" className="text-2xl font-bold">How do you want to learn?</h2>
           <p className="text-muted">You can change this later.</p>
@@ -128,8 +128,8 @@ export default function WorkPage() {
 
       <section aria-label="Modules" className="mt-8 space-y-4">
         <h2 className="text-2xl font-bold">Modules</h2>
-        {mods.map((m, mi) => {
-          const mp = view.modules[mi];
+        {mods.map((m) => {
+          const mp = view.modules.find((x) => x.id === m.id) ?? { completed: 0, total: m.lessons.length };
           const expanded = isOpen(m.id);
           return (
             <article key={m.id} className="card p-5 [content-visibility:auto]">
@@ -146,7 +146,7 @@ export default function WorkPage() {
               {expanded && (
                 <ol id={`mod-${m.id}`} className="mt-4 divide-y divide-line border-t border-line">
                   {m.lessons.map((l) => (
-                    <Lesson key={l.id} docId={id} lesson={l} index={lessons.indexOf(l) + 1} state={view.sections[l.id].status} readPct={view.sections[l.id].read_pct} hint={view.sections[l.id].status === "locked" ? unlockHint(doc, mods, l.id) : ""} />
+                    <Lesson key={l.id} docId={id} lesson={l} index={lessons.indexOf(l) + 1} state={view.sections[l.id]?.status ?? "available"} readPct={view.sections[l.id]?.read_pct ?? 0} hint={view.sections[l.id]?.status === "locked" ? view.hints[l.id] ?? unlockHint(doc, mods, l.id) : ""} />
                   ))}
                 </ol>
               )}
