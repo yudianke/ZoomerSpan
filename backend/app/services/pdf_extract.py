@@ -520,6 +520,9 @@ def extract_pdf(pdf, settings, file_hash=None):
     except Exception:
         toc = []
     poor = [p["page"] for p in pages if p["text"].strip() and p["text_quality"] < 0.6]
+    low = [(p["page"], p["text_quality"]) for p in pages if p["text"].strip() and p["text_quality"] < settings.ocr_min_text_quality]
+    if low:
+        log.warning("extract low text_quality pages=%s threshold=%s (garbled font encoding?)", low[:20], settings.ocr_min_text_quality)
     if poor and not candidates:  # OCR planning already warned about these
         warnings.append(f"{len(poor)} page(s) have garbled text (broken font encoding), e.g. pages {poor[:8]}; set OCR_PROVIDER to read them.")
     empty = [p["page"] for p in pages if not p["text"].strip()]
