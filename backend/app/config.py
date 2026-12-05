@@ -24,7 +24,7 @@ class Settings:
     visual_timeout_seconds: float = 120
     agent_cache_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/agent_cache")
     agent_cache_enabled: bool = True
-    agent_cache_namespace: str = "v2-story"
+    agent_cache_namespace: str = "v3-story-lang"
     # Document ingestion. A whole textbook (hundreds of pages) must be extractable; generation is per section.
     max_upload_bytes: int = 50 * 1024 * 1024
     max_pdf_pages: int = 600
@@ -84,7 +84,7 @@ class Settings:
             visual_timeout_seconds=float(os.getenv("VISUAL_TIMEOUT_SECONDS", "120")),
             agent_cache_dir=Path(os.getenv("AGENT_CACHE_DIR", "data/agent_cache")),
             agent_cache_enabled=os.getenv("AGENT_CACHE_ENABLED", "true").lower() == "true",
-            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v2-story"),
+            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v3-story-lang"),
             max_upload_bytes=int(float(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024),
             max_pdf_pages=int(os.getenv("MAX_PDF_PAGES", "600")),
             extract_timeout_seconds=float(os.getenv("EXTRACT_TIMEOUT_SECONDS", "90")),

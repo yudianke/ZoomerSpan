@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  KNOWN_DOCUMENTS, RELATION_KINDS, isSampleData, getGraph, relationKind,
-  type ConceptGraphData, type RelationKind,
+  RELATION_TYPES, getGraph, isSampleData, listDocumentOptions, typeColor,
+  type ConceptGraphData, type DocumentOption, type RelationType,
 } from "@/lib/api/knowledge";
 
 const W = 1000;
@@ -30,7 +30,7 @@ function layout(data: ConceptGraphData): Map<string, Pos> {
     .map((e) => [idx.get(e.source), idx.get(e.target)] as const)
     .filter((e): e is readonly [number, number] => e[0] != null && e[1] != null && e[0] !== e[1]);
   const area = W * H;
-  const kk = Math.sqrt(area / Math.max(n, 1)) * 0.8;
+  const kk = Math.min(Math.sqrt(area / Math.max(n, 1)) * 0.8, 130);
   const dx = new Float64Array(n);
   const dy = new Float64Array(n);
   const iters = n > 400 ? 120 : 250;
@@ -62,12 +62,14 @@ function layout(data: ConceptGraphData): Map<string, Pos> {
       dx[b] += ex * f; dy[b] += ey * f;
     }
     for (let i = 0; i < n; i++) {
-      dx[i] += (W / 2 - xs[i]) * 0.02; // gravity keeps components together
-      dy[i] += (H / 2 - ys[i]) * 0.02;
+      dx[i] += (W / 2 - xs[i]) * 0.08; // gravity keeps components together
+      dy[i] += (H / 2 - ys[i]) * 0.08;
       const d = Math.sqrt(dx[i] * dx[i] + dy[i] * dy[i]) || 0.01;
       const m = Math.min(d, temp);
       xs[i] += (dx[i] / d) * m;
       ys[i] += (dy[i] / d) * m;
+      xs[i] = Math.min(W - 40, Math.max(40, xs[i])); // keep isolated nodes near the cluster
+      ys[i] = Math.min(H - 40, Math.max(40, ys[i]));
     }
     temp *= 0.97;
   }
@@ -80,12 +82,17 @@ export default function ConceptGraph({ documentId }: { documentId: string }) {
   const focus = useSearchParams().get("focus");
   const [data, setData] = useState<ConceptGraphData | null>(null);
   const [error, setError] = useState("");
-  const [hidden, setHidden] = useState<Set<RelationKind>>(new Set());
+  const [docs, setDocs] = useState<DocumentOption[]>([]);
+  const [hidden, setHidden] = useState<Set<RelationType>>(new Set());
   const [hover, setHover] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
   const view = useRef({ x: 0, y: 0, k: 1 });
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+
+  useEffect(() => {
+    listDocumentOptions().then(setDocs).catch((e) => console.warn("[zs] document list failed", e));
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -152,12 +159,25 @@ export default function ConceptGraph({ documentId }: { documentId: string }) {
     return () => svg.removeEventListener("wheel", onWheel);
   }, [data]);
 
-  // Reset the camera on new data, or center on the focused concept.
+  // Fit the whole graph in view (padding for labels).
+  function fit(): { x: number; y: number; k: number } {
+    if (!pos || !pos.size) return { x: 0, y: 0, k: 1 };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pos.values()) {
+      x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+    }
+    const pad = 50;
+    const k = Math.min(3, Math.min((W - 2 * pad) / Math.max(x1 - x0, 1), (H - 2 * pad) / Math.max(y1 - y0, 1)));
+    return { k, x: W / 2 - ((x0 + x1) / 2) * k, y: H / 2 - ((y0 + y1) / 2) * k };
+  }
+
+  // Fit on new data, or center on the focused concept.
   useEffect(() => {
     if (!pos) return;
     const f = focus ? pos.get(focus) : null;
-    view.current = f ? { x: W / 2 - f.x * 2, y: H / 2 - f.y * 2, k: 2 } : { x: 0, y: 0, k: 1 };
+    view.current = f ? { x: W / 2 - f.x * 2, y: H / 2 - f.y * 2, k: 2 } : fit();
     apply();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos, focus]);
 
   function zoomBy(factor: number) {
@@ -198,7 +218,7 @@ export default function ConceptGraph({ documentId }: { documentId: string }) {
   };
   const justDragged = useRef(false);
 
-  function toggle(k: RelationKind) {
+  function toggle(k: RelationType) {
     setHidden((h) => {
       const n = new Set(h);
       if (n.has(k)) n.delete(k);
@@ -208,7 +228,7 @@ export default function ConceptGraph({ documentId }: { documentId: string }) {
   }
 
   const hovNb = hover ? neighbors.get(hover) : null;
-  const edgeVisible = (type: string) => !hidden.has(relationKind(type));
+  const edgeVisible = (type: string) => !hidden.has(type as RelationType);
 
   return (
     <div>
@@ -223,8 +243,8 @@ export default function ConceptGraph({ documentId }: { documentId: string }) {
           aria-label="Document"
           className="ml-auto rounded-lg border border-line bg-white px-3 py-1.5"
         >
-          {!KNOWN_DOCUMENTS.some((d) => d.id === documentId) && <option value={documentId}>{documentId}</option>}
-          {KNOWN_DOCUMENTS.map((d) => (
+          {!docs.some((d) => d.id === documentId) && <option value={documentId}>{documentId}</option>}
+          {docs.map((d) => (
             <option key={d.id} value={d.id}>{d.title}</option>
           ))}
         </select>
@@ -232,14 +252,14 @@ export default function ConceptGraph({ documentId }: { documentId: string }) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Relationship types">
-        {RELATION_KINDS.map((k) => (
+        {RELATION_TYPES.map((k) => (
           <button
-            key={k.kind}
+            key={k.type}
             type="button"
-            aria-pressed={!hidden.has(k.kind)}
-            onClick={() => toggle(k.kind)}
+            aria-pressed={!hidden.has(k.type)}
+            onClick={() => toggle(k.type)}
             className="flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1 font-semibold hover:bg-sky"
-            style={{ opacity: hidden.has(k.kind) ? 0.4 : 1 }}
+            style={{ opacity: hidden.has(k.type) ? 0.4 : 1 }}
           >
             <span className="inline-block h-1 w-5 rounded" style={{ background: k.color }} />
             {k.label}
@@ -248,7 +268,7 @@ export default function ConceptGraph({ documentId }: { documentId: string }) {
         <span className="ml-auto flex overflow-hidden rounded-lg border border-line">
           <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.4)} className="bg-white px-3 py-1 text-lg font-bold text-brand hover:bg-sky">+</button>
           <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.4)} className="border-l border-line bg-white px-3 py-1 text-lg font-bold text-brand hover:bg-sky">−</button>
-          <button type="button" onClick={() => { view.current = { x: 0, y: 0, k: 1 }; apply(); }} className="border-l border-line bg-white px-3 py-1 font-semibold text-brand hover:bg-sky">Reset</button>
+          <button type="button" onClick={() => { view.current = fit(); apply(); }} className="border-l border-line bg-white px-3 py-1 font-semibold text-brand hover:bg-sky">Reset</button>
         </span>
       </div>
 
@@ -274,7 +294,7 @@ export default function ConceptGraph({ documentId }: { documentId: string }) {
                   const a = pos.get(e.source);
                   const b = pos.get(e.target);
                   if (!a || !b || !edgeVisible(e.type)) return null;
-                  const color = RELATION_KINDS.find((k) => k.kind === relationKind(e.type))!.color;
+                  const color = typeColor(e.type);
                   const lit = hover && (e.source === hover || e.target === hover);
                   return (
                     <line
