@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
-  RELATION_KINDS, USE_MOCK, getConcept, pageHref, prerequisiteChain, relationKind, sectionHref,
+  RELATION_KINDS, isSampleData, getConcept, pageHref, prerequisiteChain, relationKind, sectionHref,
   type ConceptDetail,
 } from "@/lib/api/knowledge";
 
@@ -44,7 +44,7 @@ export default function ConceptWiki({ conceptId }: { conceptId: string }) {
       <nav className="mb-4 text-sm text-muted"><Link href="/search" className="hover:text-brand">Search</Link> / Concept</nav>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-4xl font-extrabold text-navy">{concept.name}</h1>
-        {USE_MOCK && <span className="rounded-full bg-soft px-2.5 py-1 text-xs text-muted">Sample data</span>}
+        {isSampleData() && <span className="rounded-full bg-soft px-2.5 py-1 text-xs text-muted">Sample data</span>}
       </div>
       {concept.aliases.length > 0 && (
         <p className="mt-2 text-muted">Also known as: {concept.aliases.join(", ")}</p>
