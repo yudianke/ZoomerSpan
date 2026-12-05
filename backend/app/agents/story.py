@@ -1,4 +1,5 @@
 """Story Generation Agent."""
+import re
 from .llm import ask
 from .prompts import STORY
 from .schemas import Chapter
@@ -13,6 +14,10 @@ def concept_list(concepts):
     return list(concepts)
 
 
+def _valid_id(value):
+    return isinstance(value, str) and bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,95}', value))
+
+
 def structure_errors(chapter, concept_ids):
     """Deterministic checks, shared with the validator."""
     errors = []
@@ -21,13 +26,19 @@ def structure_errors(chapter, concept_ids):
         errors.append('a chapter needs 4-6 panels')
     if [p.get('id') for p in panels] != [f'p{i}' for i in range(1, len(panels) + 1)]:
         errors.append('panel ids must be p1, p2, ... in order')
-    names = {c.get('name') for c in chapter.get('characters', [])}
+    characters = chapter.get('characters', [])
+    names = {c.get('name') for c in characters}
+    ids = [c.get('id') for c in characters]
+    if not ids or len(set(ids)) != len(ids) or not all(map(_valid_id, ids + [quiz.get('id')])):
+        errors.append('character and quiz ids must be unique ASCII slugs')
     for p in panels:
         if not p.get('dialogue') or not p.get('image_prompt'):
             errors.append(f"{p.get('id')}: dialogue and image_prompt are required")
         if any(line.get('speaker') not in names for line in p.get('dialogue', [])):
             errors.append(f"{p.get('id')}: speaker is not a listed character")
-        if set(p.get('concept_ids', [])) - concept_ids:
+        if not p.get('alt_text') or not p.get('scene'):
+            errors.append(f"{p.get('id')}: scene and alt_text are required")
+        if not p.get('concept_ids') or set(p['concept_ids']) - concept_ids:
             errors.append(f"{p.get('id')}: unknown concept id")
     options = quiz.get('options', [])
     if not 3 <= len(options) <= 4 or len(set(options)) != len(options):

@@ -30,11 +30,11 @@ def normalize_pages(pages):
 
 
 def _squash(text):
-    return re.sub(r'\s+', ' ', text).strip().casefold()
+    return ' '.join(text.split())
 
 
 async def extract_knowledge(pages, *, client=None):
-    """Return {learning_objectives, concepts}; every concept has a verbatim source excerpt."""
+    """Return a list of concepts; each has a verbatim source excerpt and a learning objective."""
     pages = normalize_pages(pages)
     text = {}
     for p in pages:
@@ -59,4 +59,5 @@ async def extract_knowledge(pages, *, client=None):
             raise ValueError('no source_excerpt was copied verbatim from its source_page')
         data['concepts'] = kept
 
-    return await ask('extract', EXTRACT, {'pages': pages}, Knowledge, client=client, check=check)
+    result = await ask('extract', EXTRACT, {'pages': pages}, Knowledge, client=client, check=check)
+    return result['concepts']

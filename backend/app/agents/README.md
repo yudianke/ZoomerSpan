@@ -19,13 +19,15 @@ from app.agents import (AgentError, extract_knowledge, generate_chapter,
 knowledge = await extract_knowledge(pages)   # ["text", ...] or [{"page": 1, "text": ...}]
 draft = await generate_chapter(knowledge, "adventure", "beginner")
 report = await validate_chapter(pages, knowledge, draft)
-if not report["passed"]:                     # regenerate once, then validate again
+if report["status"] == "failed":                     # regenerate once, then validate again
     draft = await generate_chapter(knowledge, "adventure", "beginner",
                                    feedback=report["correction_instructions"])
 response = public_chapter(draft)             # strips the answer key
 result = await personalize(draft, selected_index)  # keep draft server-side
 ```
 
+- `knowledge` is a list of concepts, each with a `learning_objective`.
+- The backend calls these agents when `APP_MODE=live` (see `docs/BACKEND_HANDOFF.md`).
 - `draft` has the fields of `assets/demo/chapter.json` and can go to `render_panels`.
 - `AgentError` means no live result: serve the demo chapter. `ValueError` means bad input.
 - Settings are in `.env.example`; this module does not load dotenv.

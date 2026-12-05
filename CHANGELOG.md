@@ -6,9 +6,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Visual engine with character references, web-sized panel storage, caching, labeled fallbacks, and four demo illustrations.
+
 - Initial README describing the ZoomerSpan idea, with hero banner.
 - AGENTS.md and CLAUDE.md with team commit-and-push rules and hackathon timeline.
 - Task ownership and feature-branch workflow in AGENTS.md, matching issues #1–#4.
 - Task 1 backend: persistent uploads, safe public chapter API, no-key energy demo, server-graded adaptive continuations, and live agent/visual adapters with bounded validation and timeouts.
 - AI agents for knowledge extraction, story generation, academic validation and personalized follow-ups.
 - Backend services accept Task 2's shipped knowledge/validation envelopes while preserving the public v1 API and honest live failure behavior.
+- Integrated backend, AI agents and visual engine: matched agent return shapes to the backend contract and added their dependencies.
