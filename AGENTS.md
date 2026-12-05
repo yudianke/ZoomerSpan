@@ -49,6 +49,10 @@ Unpushed work does not exist for the team.
 
 The repo is **public**. API keys live in `.env` (gitignored) and are read from environment variables. Never commit, log or paste a key. List required variable names in `.env.example`.
 
+## Local live LLM tests
+
+Live tests use our gateway with DeepSeek, not paid OpenAI: in `backend/.env` set `LLM_API_KEY` (your own key), `LLM_BASE_URL=https://api.lishuyu.app/llm/v1`, `LLM_TEXT_MODEL=deepseek/deepseek-flash`, `LLM_API_STYLE=chat`, `APP_MODE=live`. Embeddings: `EMBEDDING_BASE_URL` (same URL), `EMBEDDING_MODEL=openai/text-embedding-3-small`, `EMBEDDING_API_KEY` (same key). Request a key from the gateway admin or create one at `https://llm.lishuyu.app/keys`; details in the README section "Live LLM through the gateway". Never commit or paste a key.
+
 ## Build rules
 
 - Scope: one chapter in, a few comic pages and a short quiz out. Anything else waits.
