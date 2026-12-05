@@ -8,6 +8,7 @@ import os
 import time
 from pathlib import Path
 from .prompts import cast_panel_prompt, panel_prompt
+from .providers import image_model, make_client, provider_configured
 from .storage import DEFAULT_MEDIA_ROOT, DEMO_ROOT, atomic_write, identifier, optimize, placeholder
 
 log = logging.getLogger(__name__)
@@ -45,16 +46,15 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
     mode = os.getenv('VISUAL_MODE', 'auto')
     if mode not in ('auto', 'live', 'demo'):
         raise ValueError('VISUAL_MODE must be auto, live or demo')
-    model = os.getenv('OPENAI_IMAGE_MODEL', 'gpt-image-2')
+    model = image_model()
     timeout = float(os.getenv('VISUAL_TIMEOUT_SECONDS', '90'))
     if timeout <= 0:
         raise ValueError('VISUAL_TIMEOUT_SECONDS must be positive')
     root = Path(media_root or os.getenv('VISUAL_MEDIA_ROOT', str(DEFAULT_MEDIA_ROOT))).resolve()
     folder = root / chapter_id
     owned_client = False
-    if client is None and mode != 'demo' and os.getenv('OPENAI_API_KEY'):
-        from openai import AsyncOpenAI
-        client = AsyncOpenAI(timeout=timeout, max_retries=0)
+    if client is None and mode != 'demo' and provider_configured():
+        client = make_client(timeout)
         owned_client = True
     demo = json.loads((DEMO_ROOT / 'chapter.json').read_text()) if (DEMO_ROOT / 'chapter.json').exists() else {}
     demo_matches = all(draft.get(k) == demo.get(k) for k in ('characters', 'panels', 'visual_style'))
