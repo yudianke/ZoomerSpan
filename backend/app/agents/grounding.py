@@ -181,6 +181,16 @@ def strip_count(concepts):
     return max(MIN_STRIPS, min(MAX_STRIPS, len(concepts)))
 
 
+def strip_plan(concepts):
+    """Which concepts each strip teaches: contiguous groups, or one concept per strip when concepts are few."""
+    n, m = strip_count(concepts), len(concepts)
+    if m >= n:
+        groups = [concepts[j * m // n:(j + 1) * m // n] for j in range(n)]
+    else:
+        groups = [[concepts[j % m]] for j in range(n)]
+    return [{'strip': f's{j + 1}', 'concept_ids': [c['id'] for c in group]} for j, group in enumerate(groups)]
+
+
 def build_strips(panels, concepts, titles=None):
     """Group panels into 4-panel strips and force ki/sho/ten/ketsu by position (yonkoma).
 

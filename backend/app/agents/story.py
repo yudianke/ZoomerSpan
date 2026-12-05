@@ -3,11 +3,11 @@ import re
 import logging
 from .grounding import (MAX_CONCEPTS_PER_PANEL, MAX_LINE_WORDS, MAX_PANEL_LINES, MAX_STRIPS,
                         MIN_STRIPS, STRIP_PANELS, build_strips, clean_emphasis, panel_words,
-                        repair_sources, source_paragraphs, strip_count)
+                        repair_sources, source_paragraphs, strip_count, strip_plan)
 from .context import build_context
 from .llm import ask
-from .prompts import CAST_RULES, LANGUAGE_RULES, REVISE, STORY
-from .schemas import Chapter, Revision
+from .prompts import CAST_RULES, LANGUAGE_RULES, OPENING, REST, REVISE, STORY
+from .schemas import Chapter, Opening, Remainder, Revision
 
 log = logging.getLogger(__name__)
 
@@ -25,12 +25,12 @@ def _valid_id(value):
     return isinstance(value, str) and bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,95}', value))
 
 
-def structure_errors(chapter, concept_ids):
+def structure_errors(chapter, concept_ids, partial=False):
     """Deterministic checks, shared with the validator."""
     errors = []
     panels, quiz = chapter.get('panels', []), chapter.get('quiz') or {}
     stripped = bool(panels) and all(p.get('strip_id') for p in panels)
-    if stripped:  # yonkoma: 2-4 strips of exactly 4 panels each
+    if stripped and not partial:  # yonkoma: 2-4 strips of exactly 4 panels each
         counts = {}
         for p in panels:
             counts[p['strip_id']] = counts.get(p['strip_id'], 0) + 1
@@ -44,7 +44,7 @@ def structure_errors(chapter, concept_ids):
     characters = chapter.get('characters', [])
     names = {c.get('name') for c in characters}
     ids = [c.get('id') for c in characters]
-    if not ids or len(set(ids)) != len(ids) or not all(map(_valid_id, ids + [quiz.get('id')])):
+    if not ids or len(set(ids)) != len(ids) or not all(map(_valid_id, ids + ([] if partial else [quiz.get('id')]))):
         errors.append('character and quiz ids must be unique ASCII slugs')
     for p in panels:
         if not p.get('dialogue') or not p.get('image_prompt'):
@@ -64,18 +64,93 @@ def structure_errors(chapter, concept_ids):
                               f"shorten it")
         elif len(lines) > 4 or panel_words(p) > 80:
             errors.append(f"{p.get('id')}: keep a panel to 4 lines and 80 words")
-    arc = chapter.get('arc')
-    if arc is not None and not str(arc.get('hook', '')).strip():
-        errors.append('arc.hook is required: end on a hook that points to the next lesson concept')
-    options = quiz.get('options', [])
-    if not 3 <= len(options) <= 4 or len(set(options)) != len(options):
-        errors.append('quiz needs 3-4 distinct options')
-    index = quiz.get('correct_index')
-    if not isinstance(index, int) or not 0 <= index < len(options):
-        errors.append('quiz correct_index is out of range')
-    if quiz.get('concept_id') not in concept_ids:
-        errors.append('quiz concept_id is unknown')
+    if not partial:
+        arc = chapter.get('arc')
+        if arc is not None and not str(arc.get('hook', '')).strip():
+            errors.append('arc.hook is required: end on a hook that points to the next lesson concept')
+        options = quiz.get('options', [])
+        if not 3 <= len(options) <= 4 or len(set(options)) != len(options):
+            errors.append('quiz needs 3-4 distinct options')
+        index = quiz.get('correct_index')
+        if not isinstance(index, int) or not 0 <= index < len(options):
+            errors.append('quiz correct_index is out of range')
+        if quiz.get('concept_id') not in concept_ids:
+            errors.append('quiz concept_id is unknown')
     return errors
+
+
+class _Plan:
+    """Everything the story calls share: payload, source paragraphs and the code-side repairs."""
+
+    def __init__(self, concepts, genre, difficulty, previous_chapter, feedback, cast, paragraphs, context,
+                 story_bible, keep_terms):
+        self.concepts, self.cast, self.paragraphs = concepts, cast, paragraphs
+        self.ids = {c['id'] for c in concepts}
+        self.previous = previous_chapter or {}
+        self.story_bible = story_bible
+        style = genre if genre in ('manga', 'manhwa') else self.previous.get('visual_style', 'manhwa')
+        self.payload = {'concepts': concepts, 'genre': genre, 'difficulty': difficulty,
+                        'source_paragraphs': paragraphs, 'strip_count': strip_count(concepts),
+                        'strip_plan': strip_plan(concepts)}
+        if self.previous:
+            self.payload['previous_chapter'] = {k: self.previous.get(k) for k in
+                                                ('title', 'characters', 'panels', 'story_summary')}
+        if feedback:
+            self.payload['feedback'] = feedback
+        if context:
+            self.payload['context'] = context
+        if story_bible:  # series plan: main plot, this module's arc, character arcs, open foreshadowing
+            self.payload['story_bible'] = story_bible
+        # Product language is fixed to English; the quiz is part of the chapter, so it follows.
+        self.payload['output_language'] = 'en'
+        self.payload['keep_terms_in_source_language'] = bool(keep_terms)
+        if cast:  # fixed per-document cast: characters, style and dialogue voices
+            self.payload['cast'] = cast
+            style = cast.get('style') or style
+        self.style = style
+
+    def instructions(self, extra=''):
+        return STORY + extra + (CAST_RULES if self.cast else '') + LANGUAGE_RULES
+
+    @classmethod
+    async def create(cls, concepts, genre, difficulty, previous_chapter, feedback, cast, pages, document_id,
+                     retrieve, earlier_story, story_bible, keep_terms):
+        concepts = concept_list(concepts)
+        context = await build_context(concepts, pages, document_id, earlier_story, retrieve)
+        paragraphs = source_paragraphs(pages, concepts, context.get('earlier_sections', []))
+        log.info('story: %d concepts, %d source paragraphs, genre=%s', len(concepts), len(paragraphs), genre)
+        return cls(concepts, genre, difficulty, previous_chapter, feedback, cast, paragraphs, context,
+                   story_bible, keep_terms)
+
+    def fix_characters(self, data):
+        if self.cast:
+            data['characters'] = [{k: c[k] for k in ('id', 'name', 'description')} for c in self.cast['characters']]
+        elif self.previous.get('characters'):
+            # Identity continuity is enforced in code, not trusted to the model.
+            data['characters'] = [dict(c) for c in self.previous['characters']]
+
+    def repair_panels(self, panels):
+        """Grounding is repaired in code (never rejected): quotes become verbatim, terms real."""
+        stats = repair_sources(panels, self.concepts, self.paragraphs)
+        for panel in panels:
+            clean_emphasis(panel, self.concepts)
+        log.info('story: sources %s, emphasis %s', stats, [len(p['emphasis']) for p in panels])
+
+    def set_strips(self, data):
+        """Yonkoma structure is enforced in code: strips of 4, beats by position; segments mirror strips."""
+        titles = {x['id']: x['title'] for x in data.get('strips', []) if x.get('title')}
+        data['strips'] = build_strips(data['panels'], self.concepts, titles)
+        data['segments'] = [dict(x) for x in data['strips']]
+
+    def set_arc_title(self, data):
+        module = (self.story_bible or {}).get('current_module') or {}
+        if module.get('arc_title'):  # the series page shows this title, so it comes from the bible
+            data['arc']['module_arc_title'] = module['arc_title']
+
+    def finish(self, chapter):
+        chapter['visual_style'] = self.style
+        chapter['concepts'] = self.concepts
+        return chapter
 
 
 async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, feedback=None,
@@ -89,58 +164,77 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
     document_id / retrieve / earlier_story feed optional retrieval context (prerequisites, earlier
     sections, the story so far); without them, or if retrieval fails, generation is unchanged.
     """
-    concepts = concept_list(concepts)
-    ids = {c['id'] for c in concepts}
-    previous = previous_chapter or {}
-    style = genre if genre in ('manga', 'manhwa') else previous.get('visual_style', 'manhwa')
-    context = await build_context(concepts, pages, document_id, earlier_story, retrieve)
-    paragraphs = source_paragraphs(pages, concepts, context.get('earlier_sections', []))
-    payload = {'concepts': concepts, 'genre': genre, 'difficulty': difficulty,
-               'source_paragraphs': paragraphs, 'strip_count': strip_count(concepts)}
-    if previous:
-        payload['previous_chapter'] = {k: previous.get(k) for k in
-                                       ('title', 'characters', 'panels', 'story_summary')}
-    if feedback:
-        payload['feedback'] = feedback
-    if context:
-        payload['context'] = context
-    if story_bible:  # series plan: main plot, this module's arc, character arcs, open foreshadowing
-        payload['story_bible'] = story_bible
-    # Product language is fixed to English; the quiz is part of the chapter, so it follows.
-    payload['output_language'] = 'en'
-    payload['keep_terms_in_source_language'] = bool(keep_terms_in_source_language)
-    log.info('story: %d concepts, %d source paragraphs, genre=%s', len(concepts), len(paragraphs), genre)
-    if cast:  # fixed per-document cast: characters, style and dialogue voices
-        payload['cast'] = cast
-        style = cast.get('style') or style
+    plan = await _Plan.create(concepts, genre, difficulty, previous_chapter, feedback, cast, pages, document_id,
+                              retrieve, earlier_story, story_bible, keep_terms_in_source_language)
 
     def check(data):
-        if cast:
-            data['characters'] = [{k: c[k] for k in ('id', 'name', 'description')} for c in cast['characters']]
-        elif previous.get('characters'):
-            # Identity continuity is enforced in code, not trusted to the model.
-            data['characters'] = [dict(c) for c in previous['characters']]
-        # Grounding is repaired in code (never rejected): quotes become verbatim, terms real.
-        stats = repair_sources(data['panels'], concepts, paragraphs)
-        for panel in data['panels']:
-            clean_emphasis(panel, concepts)
-        # Yonkoma structure is enforced in code: strips of 4, beats by position; segments mirror strips.
-        titles = {x['id']: x['title'] for x in data.get('strips', []) if x.get('title')}
-        data['strips'] = build_strips(data['panels'], concepts, titles)
-        data['segments'] = [dict(x) for x in data['strips']]
-        log.info('story: sources %s, emphasis %s', stats,
-                 [len(p['emphasis']) for p in data['panels']])
-        module = (story_bible or {}).get('current_module') or {}
-        if module.get('arc_title'):  # the series page shows this title, so it comes from the bible
-            data['arc']['module_arc_title'] = module['arc_title']
-        errors = structure_errors(data, ids)
+        plan.fix_characters(data)
+        plan.repair_panels(data['panels'])
+        plan.set_strips(data)
+        plan.set_arc_title(data)
+        errors = structure_errors(data, plan.ids)
         if errors:
             raise ValueError('; '.join(errors))
 
-    chapter = await ask('story', STORY + (CAST_RULES if cast else '') + LANGUAGE_RULES, payload, Chapter, client=client, check=check)
-    chapter['visual_style'] = style
-    chapter['concepts'] = concepts
-    return chapter
+    chapter = await ask('story', plan.instructions(), plan.payload, Chapter, client=client, check=check)
+    return plan.finish(chapter)
+
+
+async def generate_opening(concepts, genre, difficulty, previous_chapter=None, feedback=None,
+                           *, client=None, cast=None, pages=None, document_id=None, retrieve=None,
+                           earlier_story=None, output_language="en", keep_terms_in_source_language=True,
+                           story_bible=None):
+    """Staged writing, part 1: title, characters and strip s1 only, quick enough to read while the rest is written."""
+    plan = await _Plan.create(concepts, genre, difficulty, previous_chapter, feedback, cast, pages, document_id,
+                              retrieve, earlier_story, story_bible, keep_terms_in_source_language)
+
+    def check(data):
+        plan.fix_characters(data)
+        if len(data['panels']) != STRIP_PANELS:
+            raise ValueError(f'return exactly {STRIP_PANELS} panels (strip s1: p1-p{STRIP_PANELS}); '
+                             f'got {len(data["panels"])}')
+        plan.repair_panels(data['panels'])
+        plan.set_strips(data)
+        errors = structure_errors(data, plan.ids, partial=True)
+        if errors:
+            raise ValueError('; '.join(errors))
+
+    return await ask('story_open', plan.instructions(OPENING), plan.payload, Opening, client=client, check=check)
+
+
+async def generate_chapter_rest(concepts, genre, difficulty, opening, previous_chapter=None, feedback=None,
+                                *, client=None, cast=None, pages=None, document_id=None, retrieve=None,
+                                earlier_story=None, output_language="en", keep_terms_in_source_language=True,
+                                story_bible=None):
+    """Staged writing, part 2: strips 2..N, summary, arc and quiz; returns the complete chapter."""
+    plan = await _Plan.create(concepts, genre, difficulty, previous_chapter, feedback, cast, pages, document_id,
+                              retrieve, earlier_story, story_bible, keep_terms_in_source_language)
+    first = opening['panels']
+    plan.payload['opening'] = {'title': opening['title'], 'characters': opening['characters'], 'panels': first}
+
+    def check(data):
+        n = len(data['panels'])
+        if n % STRIP_PANELS or not MIN_STRIPS - 1 <= n // STRIP_PANELS <= MAX_STRIPS - 1:
+            raise ValueError(f'return {MIN_STRIPS - 1}-{MAX_STRIPS - 1} further strips of {STRIP_PANELS} panels '
+                             f'(ids from p{len(first) + 1}); got {n} panels')
+        for i, panel in enumerate(data['panels'], len(first) + 1):
+            panel['id'] = f'p{i}'  # numbering is fixed by code
+        plan.repair_panels(data['panels'])
+        full = {**data, 'title': opening['title'], 'characters': opening['characters'],
+                'panels': [*first, *data['panels']]}
+        plan.set_strips(full)
+        plan.set_arc_title(full)
+        errors = structure_errors(full, plan.ids)
+        if errors:
+            raise ValueError('; '.join(errors))
+        data['arc'] = full['arc']
+
+    data = await ask('story_rest', plan.instructions(REST), plan.payload, Remainder, client=client, check=check)
+    chapter = {'title': opening['title'], 'characters': opening['characters'],
+               'panels': [*first, *data['panels']], 'story_summary': data['story_summary'],
+               'arc': data['arc'], 'quiz': data['quiz'], 'strips': data['strips']}
+    plan.set_strips(chapter)
+    return plan.finish(chapter)
 
 
 async def revise_panels(concepts, draft, panel_ids, notes, *, client=None, pages=None, cast=None,

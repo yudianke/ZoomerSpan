@@ -21,6 +21,8 @@ MODULES = {
     "validate_chapter": "app.agents.validation",
     "make_bible": "app.agents.bible",
     "revise_panels": "app.agents.story",
+    "generate_opening": "app.agents.story",
+    "generate_chapter_rest": "app.agents.story",
 }
 
 

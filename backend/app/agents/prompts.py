@@ -11,6 +11,7 @@ STORY = f"""You write one educational comic lesson as a set of yonkoma (four-pan
 and difficulty. {GUARD}
 The comic exists to teach the concepts; the story only serves them.
 Format: the lesson is strip_count strips, each with exactly 4 panels, so panels p1, p2, ... number 4 x strip_count.
+strip_plan says which concept_ids each strip teaches; follow it.
 Each strip teaches ONE concept (or one aspect of one concept) in four beats, in this order:
   ki (panel 1): the situation, a quick setup (use the pretraining recap here when context.prerequisites exist);
   sho (panel 2): a problem or a common misconception comes up;
@@ -83,6 +84,18 @@ characters. Output the story bible:
 - foreshadowing: 3-8 seeds (id as a short slug, text, pays_off_in_module) planted early and paid off
   later; each pays off through a concept, not through coincidence.
 Keep everything short and concrete. Write everything in English."""
+
+OPENING = """
+STAGED WRITING, part 1 of 2: write ONLY the opening strip s1 (panels p1-p4) following strip_plan[0]. Return
+title, characters and strips with just s1. Do not wrap up the whole lesson: later strips continue the story.
+"""
+
+REST = """
+STAGED WRITING, part 2 of 2: the opening strip s1 (p1-p4) is already written, see `opening`; do not repeat it.
+Return strips s2 onward following strip_plan: panels numbered from p5 in order, their strips entries (without
+s1), story_summary for the WHOLE lesson, arc, and the quiz. Continue the same story, characters and tone; the
+last strip ends the lesson and carries the hook.
+"""
 
 REVISE = f"""You fix a few four-panel strips of an educational comic after fact-checking. {GUARD}
 Input: strips_to_rewrite (panels that failed), notes (what was wrong, with a correction), the rest of the

@@ -15,6 +15,7 @@ from test_api import answer, assert_public, generate, upload
 @pytest.mark.parametrize("requires_correction", [False, True])
 def test_real_agent_exports_through_backend_with_fake_provider(settings, lesson, tmp_path, monkeypatch, requires_correction):
     settings.app_mode = "live"
+    monkeypatch.setenv("STORY_STAGED", "false")  # this test scripts the single-call story; see the staged test below
     monkeypatch.setenv("AGENT_RAW_DIR", str(tmp_path / "provider_raw"))
     monkeypatch.setenv("OPENAI_API_KEY", "")
     for name in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_TEXT_MODEL", "LLM_API_STYLE"):
@@ -90,3 +91,60 @@ def test_inconsistent_task2_validation_cannot_pass():
     result["answer_correct"] = True
     assert normalize_agent_result("validate_chapter", result)["status"] == "passed"
     assert normalize_agent_result("extract_knowledge", {"learning_objectives":[], "concepts":[{"id":"c1"}]}) == [{"id":"c1"}]
+
+
+def test_staged_story_shows_first_strip_before_the_rest(settings, lesson, tmp_path, monkeypatch):
+    """Opening strip (4 panels) is reported as soon as its call returns; the second call completes the lesson."""
+    import asyncio
+    settings.app_mode = "live"
+    monkeypatch.setenv("AGENT_RAW_DIR", str(tmp_path / "provider_raw"))
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    concepts = demo.concepts_for([{"page": 1, "text": lesson.decode()}])
+    concept = {**concepts[0], "definitions": [], "formulas": ["E = P x t"], "examples": [], "learning_objective": "Calculate energy"}
+    concept_id = "energy_and_power"
+    full = demo.chapter_draft()
+    full.pop("visual_style"), full.pop("segments")
+    for panel in full["panels"]:
+        panel.pop("image_url"), panel.pop("beat")
+        panel["concept_ids"] = [concept_id]
+        panel["source"].pop("verified")
+        panel["sources"] = [panel["source"]]
+    full["quiz"]["concept_id"] = concept_id
+    first = {"title": full["title"], "characters": full["characters"], "panels": full["panels"][:4],
+             "strips": full["strips"][:1]}
+    rest = {"panels": full["panels"][4:], "strips": full["strips"][1:], "story_summary": full["story_summary"],
+            "arc": full["arc"], "quiz": full["quiz"]}
+    passed = {"issues": [], "covered_concept_ids": [concept_id], "answer_correct": True, "panel_checks": []}
+    outputs, calls = [{"concepts": [concept]}, first, rest, passed], []
+
+    async def create(**kwargs):
+        calls.append(kwargs)
+        payload = json.dumps(outputs.pop(0))
+        return SimpleNamespace(output_text=payload, model_dump_json=lambda: json.dumps({"text": payload}))
+
+    fake_client = SimpleNamespace(responses=SimpleNamespace(create=create))
+
+    async def fake_ask(step, instructions, payload, schema, **kwargs):
+        return await llm.ask(step, instructions, payload, schema, client=fake_client, check=kwargs.get("check"))
+    for module in (knowledge, story, validation):
+        monkeypatch.setattr(module, "ask", fake_ask)
+
+    async def placeholder(*args):
+        return {"images": {}, "visual_mode": "placeholder"}
+
+    events = []
+
+    async def progress(step, **info):
+        events.append((step, len(calls), [p["id"] for p in (info.get("partial") or {}).get("draft_panels", [])]))
+
+    with TestClient(create_app(settings, renderer=placeholder)) as client:
+        document_id = upload(client, lesson).json()["document_id"]
+        chapter = asyncio.run(client.app.state.library.generate(document_id, None, "fantasy", "beginner", progress=progress))
+    assert [p.id for p in chapter.panels] == [f"p{i}" for i in range(1, 9)]
+    assert [s.panel_ids for s in chapter.strips] == [[f"p{i}" for i in range(1, 5)], [f"p{i}" for i in range(5, 9)]]
+    assert chapter.arc.hook and chapter.quiz.id == "q1"
+    first_ready = [e for e in events if e[2] == ["p1", "p2", "p3", "p4"]]
+    assert first_ready and first_ready[0][1] == 2  # reported after exactly extract + opening, before the rest was requested
+    assert "part 1 of 2" in calls[1]["instructions"] and "part 2 of 2" in calls[2]["instructions"]
+    assert json.loads(calls[2]["input"])["opening"]["panels"][0]["id"] == "p1"
+    assert not outputs
