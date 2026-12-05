@@ -6,10 +6,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Quiz calls send the learner id (shared with progress and review) instead of the default `demo` user; reopening a lesson loads the latest generated chapter instead of 404ing on a different genre; generation labels (Story/Art/Fact check) only show with `?debug=1`; the audio capsule shrinks to an icon on phones.
 - Page reader: server locate is only disabled on network/5xx errors (404 falls back to fuzzy match per quote), search hits highlight the whole text block instead of drifting character boxes, and the thumbnail strip stays windowed (about 3 pages beyond the viewport) even in an unbounded parent.
 
 ### Added
 
+- Comic reader: quick-check practice questions between panels (reported as practice), spaced-review questions from earlier lessons in the section quiz, source badges and concept sources open the source peek with the passage highlighted from `/locate` (fuzzy match as fallback), an end-of-lesson "up next" block that says why the next lesson is locked or not drawn yet, and the tap guide shows only once.
+- Security review (`docs/security-review.md`) and fixes: request-body caps, per-IP rate and in-flight limits with 429, job queue cap, slug-only genre/difficulty, page-render pixel clamp, hardening headers, CORS `expose_headers` and wildcard guard, `react/no-danger` lint.
 - Knowledge indexing is bounded (600k chars / 1500 chunks per document, logged) and no longer starves the server on huge uploads; concept definitions come only from definition sentences (never padded), and garbled PDF text (broken font encodings) is skipped.
 - Series page and comic reader take XP, level, streak, badges, lock state and module results from the progress API (reading progress, quiz results and every quiz attempt are reported; XP toasts, unlock banner and module-clear screen come from the server); the local XP model is now only an offline fallback.
 - Story arcs: a per-document story bible (main plot, module arcs, character arcs, foreshadowing) planned once and stored, every lesson told in ki-sho-ten-ketsu beats (`arc_beat`) with a concept-driven twist and a hook to the next lesson (`arc`), the bible updated after each lesson, and `GET /api/documents/{id}/story` for the series page.

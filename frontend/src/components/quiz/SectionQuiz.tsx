@@ -20,7 +20,8 @@ export type SectionQuizProps = {
   /** Fires every time an attempt finishes. */
   onComplete?: (result: QuizCompletion) => void;
   onSkip?: () => void;
-  onOpenPage?: (page: number, sectionId: string | null) => void;
+  /** `quote` is the source excerpt of the missed question, used to highlight the passage. */
+  onOpenPage?: (page: number, sectionId: string | null, quote?: string) => void;
   onOpenPanel?: (panelId: string) => void;
 };
 
@@ -102,7 +103,7 @@ export default function SectionQuiz({
     }
   }
 
-  const openPage = (page: number, sectionId: string | null) => (onOpenPage ? onOpenPage(page, sectionId) : (window.location.hash = `page-${page}`));
+  const openPage = (page: number, sectionId: string | null, quote?: string) => (onOpenPage ? onOpenPage(page, sectionId, quote) : (window.location.hash = `page-${page}`));
   const total = progress?.total ?? maxQuestions;
 
   return (
@@ -159,7 +160,7 @@ export default function SectionQuiz({
                   <p className="mt-2"><span className="font-bold">Answer:</span> {graded.correct_answer}</p>
                   <blockquote className="mt-2 border-l-4 border-brand pl-3 text-sm text-muted">“{graded.source.excerpt}” <span className="whitespace-nowrap">(page {graded.source.page})</span></blockquote>
                   <p className="mt-3 flex flex-wrap gap-3">
-                    <button type="button" className="btn btn-outline !py-1.5" onClick={() => openPage(graded.source.page, graded.source.section_id)}>Back to source, page {graded.source.page}</button>
+                    <button type="button" className="btn btn-outline !py-1.5" onClick={() => openPage(graded.source.page, graded.source.section_id, graded.source.excerpt)}>Back to source, page {graded.source.page}</button>
                     {graded.source.panel_id && (
                       <button type="button" className="btn btn-outline !py-1.5" onClick={() => (onOpenPanel ?? scrollToPanel)(graded.source.panel_id!)}>Back to the comic panel</button>
                     )}
