@@ -58,6 +58,23 @@ class Dialogue(BaseModel):
     text: Text
 
 
+class Source(BaseModel):
+    """Verbatim textbook quote a panel is built on; the reader links it back to the page."""
+    model_config = ConfigDict(extra="ignore")
+    page: int
+    section_id: str = ""
+    quote: str = ""
+    paragraph_id: str = ""
+    verified: bool = True
+
+
+class Segment(BaseModel):
+    id: str
+    title: str = ""
+    concept_ids: list[str] = []
+    panel_ids: list[str] = []
+
+
 class Panel(BaseModel):
     id: Identifier
     scene: Text
@@ -65,6 +82,11 @@ class Panel(BaseModel):
     image_url: str | None = None
     alt_text: Text
     concept_ids: list[Identifier] = Field(min_length=1)
+    # Learning-science fields: all optional so older drafts and clients keep working.
+    source: Source | None = None
+    sources: list[Source] = []
+    emphasis: list[str] = []
+    role: Literal["pretraining", "teach", "summary"] | None = None
 
 
 class Quiz(BaseModel):
@@ -87,6 +109,8 @@ class Chapter(BaseModel):
     characters: list[Character] = Field(min_length=1)
     panels: list[Panel] = Field(min_length=1, max_length=6)
     quiz: Quiz
+    segments: list[Segment] = []
+    story_summary: str | None = None
     validation: ValidationResult
     generation_mode: Literal["live", "demo"]
     visual_mode: Literal["live", "cached", "placeholder"]
@@ -120,6 +144,8 @@ class Draft(BaseModel):
     panels: list[PrivatePanel] = Field(min_length=1, max_length=6)
     quiz: PrivateQuiz
     visual_style: str = "manhwa"
+    segments: list[Segment] = []
+    story_summary: str | None = None
 
     @model_validator(mode="after")
     def unique_ids(self):
@@ -140,7 +166,10 @@ def public_chapter(record: dict) -> Chapter:
         panels=[Panel(
             id=p["id"], scene=p["scene"], dialogue=[Dialogue(**d) for d in p["dialogue"]],
             image_url=p.get("image_url"), alt_text=p["alt_text"], concept_ids=p["concept_ids"],
+            source=p.get("source"), sources=p.get("sources") or [], emphasis=p.get("emphasis") or [],
+            role=p.get("role"),
         ) for p in draft["panels"]],
+        segments=draft.get("segments") or [], story_summary=draft.get("story_summary"),
         quiz=Quiz(id=draft["quiz"]["id"], concept_id=draft["quiz"]["concept_id"],
                   question=draft["quiz"]["question"], options=draft["quiz"]["options"]),
         validation=ValidationResult(**record["validation"]),

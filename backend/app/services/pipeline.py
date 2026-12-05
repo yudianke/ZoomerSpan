@@ -64,8 +64,10 @@ class Pipeline:
         else:
             concepts = previous["concepts"] if previous else await self.agents.call("extract_knowledge", document["pages"])
             concepts = validate_concepts(concepts, document["pages"])
+            # pages/document_id let the story agent cite verbatim source quotes (older agents ignore them).
+            extras = {"pages": document["pages"], "document_id": str(document["id"])}
             raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
-                                         previous_chapter=prior_draft, feedback=feedback)
+                                         previous_chapter=prior_draft, feedback=feedback, optional=extras)
             draft = validate_draft(raw, concepts, prior_draft)
             for attempt in range(2):
                 result = await self.agents.call("validate_chapter", document["pages"], concepts, draft)
@@ -83,7 +85,7 @@ class Pipeline:
                 correction = {"kind": "validation_correction", "notes": validation["notes"],
                               "learning_feedback": feedback, "draft_to_revise": draft}
                 raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
-                                             previous_chapter=prior_draft, feedback=correction)
+                                             previous_chapter=prior_draft, feedback=correction, optional=extras)
                 draft = validate_draft(raw, concepts, prior_draft)
             visual_draft = {**draft, "concepts": concepts, "genre": genre, "difficulty": difficulty}
             visual = await self.visuals.render(visual_draft, chapter_id)

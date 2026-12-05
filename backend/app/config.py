@@ -24,7 +24,7 @@ class Settings:
     visual_timeout_seconds: float = 120
     agent_cache_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/agent_cache")
     agent_cache_enabled: bool = True
-    agent_cache_namespace: str = "v1"
+    agent_cache_namespace: str = "v2-story"
 
     def __post_init__(self):
         if self.app_mode not in {"demo", "live"}:
@@ -63,5 +63,5 @@ class Settings:
             visual_timeout_seconds=float(os.getenv("VISUAL_TIMEOUT_SECONDS", "120")),
             agent_cache_dir=Path(os.getenv("AGENT_CACHE_DIR", "data/agent_cache")),
             agent_cache_enabled=os.getenv("AGENT_CACHE_ENABLED", "true").lower() == "true",
-            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v1"),
+            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v2-story"),
         )
