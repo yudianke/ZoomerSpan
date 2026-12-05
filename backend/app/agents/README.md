@@ -42,7 +42,7 @@ result = await personalize(draft, selected_index)  # keep draft server-side
 `emphasis` (terms found verbatim in the dialogue), `role` (`pretraining|teach|summary`),
 chapter `segments` and `story_summary`. At most 2 concepts, 4 lines and 80 words per panel.
 `validate_chapter` re-checks every quote against its page (error) and emphasis terms (warning).
-Helpers live in `grounding.py`. Changing the story prompt or schema: bump `AGENT_CACHE_NAMESPACE` (now `v4-story-en`: `LANGUAGE_RULES` is always appended).
+Helpers live in `grounding.py`. Changing the story prompt or schema: bump `AGENT_CACHE_NAMESPACE` (now `v5-story-en`: `LANGUAGE_RULES` is always appended).
 The product language is English: `generate_chapter(..., output_language='en', keep_terms_in_source_language=True)` writes dialogue, captions and quiz in English whatever the source language; `source.quote` stays verbatim in the source language.
 
 
@@ -50,3 +50,10 @@ Context and fact check: `context.py` retrieves earlier-section passages and prer
 (`app.knowledge`, optional; failures are logged and ignored) and `generate_chapter(..., earlier_story=[{section_id,
 title, summary}])` carries the story so far. `validate_chapter` returns reviewer `panel_checks`
 (`supported|partial|unsupported`, `decorative`): unsupported is an error, partial or decorative a warning.
+
+Story arcs: `bible.py` plans the whole work once per document (`make_bible(title, sections, characters)`: logline,
+main conflict, per-module arc, character arcs, foreshadowing) and keeps a code-maintained `progress`
+(`update_bible`). `generate_chapter(..., story_bible=bible_view(...))` writes each lesson in `arc_beat`s ki, sho, ten,
+ketsu with a chapter `arc` {module_arc_title, beat_summary, hook, planted/resolved_foreshadowing, character_growth}.
+`services/story_bible.py` stores the bible (table `story_bibles`); `STORY_BIBLE_ENABLED=false` turns it off.
+Character arcs live in the bible (`character_arcs`), not in the cast tables.

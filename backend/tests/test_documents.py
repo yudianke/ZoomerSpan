@@ -357,3 +357,19 @@ def test_knowledge_indexes_real_section_ids(client, settings):
     assert all(c.doc_id == doc["id"] and c.page >= 1 for c in chunks)
     hits = client.get("/api/search", params={"q": "solar panel electricity", "document_id": doc["id"]}).json()
     assert hits and hits[0]["section_id"] in section_ids
+
+
+def test_cancelled_job_shows_none_and_failed_job_shows_error(client, settings):
+    import asyncio
+    settings.min_section_words = 10
+    doc = post_doc(client, build_textbook(pages=4, outline=True))
+    manager = client.app.state.jobs
+    first, second = doc["sections"][1]["id"], doc["sections"][2]["id"]
+
+    store = manager.store
+    for sid, final in ((first, "cancelled"), (second, "failed")):  # rows written straight to a terminal state
+        payload = {"document_id": doc["id"], "section_id": sid, "genre": "fantasy", "difficulty": "beginner"}
+        job_id, _ = store.enqueue("generate_section", payload, f"{doc['id']}:{sid}:x", 1)
+        store.finish(job_id, final, error="boom" if final == "failed" else None)
+    status = {s["id"]: s["generation"] for s in client.get(f"/api/documents/{doc['id']}").json()["sections"]}
+    assert status[first] == "none" and status[second] == "error", status

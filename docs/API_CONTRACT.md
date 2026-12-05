@@ -19,7 +19,7 @@ JSON is used except for upload. No authentication: this MVP has one local demons
 {"document_id":"11111111-1111-4111-8111-111111111111","title":"Renewable Energy","page_count":2,"truncated":false}
 ```
 
-- Maximum **5 MiB (5,242,880 bytes)** per file. Only `.pdf` and `.txt` are accepted, case-insensitively.
+- Maximum **50 MiB** per file by default (`MAX_UPLOAD_MB`; a 232-page textbook is 32 MB); larger files get `413 {"detail":"File exceeds the 50 MiB limit."}`. Only `.pdf` and `.txt` are accepted, case-insensitively.
 - Content is parsed and validated: PDF signature and PyMuPDF parsing; strict UTF-8 TXT decoding (BOM allowed), with binary/control characters rejected. MIME headers are not trusted.
 - Damaged, encrypted, empty, unsupported or textless documents are rejected. No OCR.
 - PDF `page_count` is the **total original page count**, even when only the first five pages are processed. TXT `page_count` is 1.
@@ -132,6 +132,15 @@ Stateless-ish: the server keeps the question bank per chapter (`quiz_questions`)
 - `POST /api/quiz/grade` `{chapter_id, question_id, session_id?, user_id?, practice=false, selected_index | selected_bool | order[] | pairs{} | text}` returns `{correct, score, grader (exact|keyword|llm), feedback, explanation, correct_answer, source{page, section_id, excerpt, panel_id}, progress, points_earned}`. Short answers: LLM rubric in live mode, keyword-group fallback otherwise.
 - `POST /api/quiz/inline` `{chapter_id, concept_id?, limit=2}` returns easy single/true-false items for embedded checks; grade them with `practice=true` (not scored).
 - `POST /api/answer` is unchanged for old clients; its response additionally has optional `concept_id, explanation, source_page, section_id, source_excerpt, panel_id`, and the request accepts optional `user_id`. Attempts from all paths are logged in `quiz_attempts` via `record_attempt(user_id, concept, correct, question_id)`.
+
+## Spaced review (`backend/app/review/`)
+
+Learner = `X-Learner-Id` header (same as progress); `X-Timezone` sets the "today" boundary. Scheduling is FSRS-6 (`fsrs` package, MIT), daily intervals, target retention 0.9. Cards are created lazily from what the learner has learned: concept definitions (knowledge layer or chapter concepts), a variant of a quiz question from `quiz_attempts` (picked with the quiz service's own selector), and the best comic panel per concept.
+
+- `GET /api/review/queue?document_id=&limit=50` returns `{due_count, new_count, tomorrow_count, cards[]}`; card = `{id, kind: concept|quiz|panel, document_id, concept, is_new, reps, lapses, due, retrievability, front: {text, options?, image_url?}, back: {text, explanation?, source?}}`. Overdue cards first, then at most 15 new cards per day.
+- `POST /api/review/{card_id}/answer` `{grade: again|hard|good|easy | 1-4}` returns `{correct, next_due, interval_days, remaining, tomorrow_count, xp_gained, xp, level, level_up, streak_days, badges, concept: {name, level, previous_level}}`. 409 when the card is not due. XP (hard 2, good 4, easy 5, again 0), concept mastery and the study streak are written through the progress service.
+- `GET /api/review/stats?document_id=` returns `{due_count, tomorrow_count, forecast_7d[], total_cards, by_kind, reviewed_today, retention_7d, xp, level, streak_days, algorithm}`.
+- Quiz identity: the quiz API defaults `user_id` to `demo`; the review service reads `quiz_attempts` for the learner id and falls back to `demo` rows. Clients should send `user_id` = X-Learner-Id to `/api/quiz/*`.
 
 ## Document library (`/api/documents`)
 

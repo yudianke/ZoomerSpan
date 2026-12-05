@@ -5,6 +5,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.schemas import public_chapter
 from .errors import ServiceError
+from .story_bible import outline as story_outline
 from .sections import concept_figures, section_pages
 
 
@@ -40,7 +41,7 @@ class Library:
             job_status, job_id = jobs.get(sid, (None, None))
             if job_status in active or any(k[:2] == (document_id, sid) for k in self.running):
                 out[sid] = ("generating", ready.get(sid), job_id)
-            elif job_status in ("failed", "cancelled", "interrupted") and sid not in ready:
+            elif job_status in ("failed", "interrupted") and sid not in ready:  # a cancelled job is simply "none"
                 out[sid] = ("error", None, job_id)
             elif sid in ready:
                 out[sid] = ("ready", ready[sid], job_id)
@@ -108,6 +109,8 @@ class Library:
                     earlier = await run_in_threadpool(self.database.section_summaries, document_id, ids[:ids.index(section_id)])
             log.info("library document=%s section=%s earlier_story=%d", document_id, section_id, len(earlier))
             record = await self.pipeline.generate({"id": document_id, "pages": pages, "earlier_story": earlier,
+                                                  "sections": story_outline(document), "section_id": section_id,
+                                                  "update_bible": origin == "generate",
                                                   "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, language=language, **extra)
             self.link(record, entry, records, figures)
             record["section_id"], record["origin"], record["language"] = section_id, origin, lang_key

@@ -171,6 +171,40 @@ class Segment(BaseModel):
     panel_ids: list[str] = []
 
 
+class Arc(BaseModel):
+    """Where this lesson sits in the series story (module arc, what happened, the hook to the next lesson)."""
+    module_arc_title: str = ""
+    beat_summary: str = ""
+    hook: str = ""
+    planted_foreshadowing: list[str] = []
+    resolved_foreshadowing: list[str] = []
+    character_growth: list[str] = []
+
+
+class StoryModule(BaseModel):
+    module_id: str
+    arc_title: str = ""
+    summary: str = ""
+    started: bool = False
+
+
+class StoryCharacter(BaseModel):
+    name: str
+    role: str = ""
+    start: str = ""
+    latest_growth: str = ""
+
+
+class StoryOut(BaseModel):
+    """GET /api/documents/{id}/story: public part of the story bible (no climax or foreshadowing)."""
+    status: Literal["none", "ready"]
+    logline: str = ""
+    protagonist_goal: str = ""
+    central_conflict: str = ""
+    modules: list[StoryModule] = []
+    characters: list[StoryCharacter] = []
+
+
 class Panel(BaseModel):
     id: Identifier
     scene: Text
@@ -183,6 +217,7 @@ class Panel(BaseModel):
     sources: list[Source] = []
     emphasis: list[str] = []
     role: Literal["pretraining", "teach", "summary"] | None = None
+    arc_beat: Literal["ki", "sho", "ten", "ketsu"] | None = None
 
 
 class Quiz(BaseModel):
@@ -207,6 +242,7 @@ class Chapter(BaseModel):
     quiz: Quiz
     segments: list[Segment] = []
     story_summary: str | None = None
+    arc: Arc | None = None
     validation: ValidationResult
     generation_mode: Literal["live", "demo"]
     visual_mode: Literal["live", "cached", "placeholder"]
@@ -252,6 +288,7 @@ class Draft(BaseModel):
     visual_style: str = "manhwa"
     segments: list[Segment] = []
     story_summary: str | None = None
+    arc: Arc | None = None
 
     @model_validator(mode="after")
     def unique_ids(self):
@@ -289,9 +326,9 @@ def public_chapter(record: dict, figures: dict | None = None) -> Chapter:
             id=p["id"], scene=p["scene"], dialogue=[Dialogue(**d) for d in p["dialogue"]],
             image_url=p.get("image_url"), alt_text=p["alt_text"], concept_ids=p["concept_ids"],
             source=p.get("source"), sources=p.get("sources") or [], emphasis=p.get("emphasis") or [],
-            role=p.get("role"),
+            role=p.get("role"), arc_beat=p.get("arc_beat"),
         ) for p in draft["panels"]],
-        segments=draft.get("segments") or [], story_summary=draft.get("story_summary"),
+        segments=draft.get("segments") or [], story_summary=draft.get("story_summary"), arc=draft.get("arc"),
         quiz=Quiz(id=draft["quiz"]["id"], concept_id=draft["quiz"]["concept_id"],
                   question=draft["quiz"]["question"], options=draft["quiz"]["options"]),
         validation=ValidationResult(**record["validation"]),

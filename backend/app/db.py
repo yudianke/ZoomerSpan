@@ -59,6 +59,14 @@ class ChapterRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
+class StoryBibleRecord(Base):
+    """Series-level story plan and progress, one row per document."""
+    __tablename__ = "story_bibles"
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), primary_key=True)
+    bible: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 class Attempt(Base):
     __tablename__ = "attempts"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -188,6 +196,19 @@ class Database:
         with self.sessions() as session:
             row = session.scalars(query.order_by(ChapterRecord.created_at.desc())).first()
             return snapshot(row) if row else None
+
+    def story_bible(self, document_id: str) -> dict | None:
+        with self.sessions() as session:
+            row = session.get(StoryBibleRecord, document_id)
+            return dict(row.bible) if row else None
+
+    def save_story_bible(self, document_id: str, bible: dict) -> None:
+        with self.sessions.begin() as session:
+            row = session.get(StoryBibleRecord, document_id)
+            if row is None:
+                session.add(StoryBibleRecord(document_id=document_id, bible=bible))
+            else:
+                row.bible, row.updated_at = bible, datetime.now(timezone.utc)
 
     def section_summaries(self, document_id: str, section_ids: list) -> list:
         """Story summaries of already generated sections, in the order of section_ids (latest chapter wins)."""

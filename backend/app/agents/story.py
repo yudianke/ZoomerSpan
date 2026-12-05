@@ -52,6 +52,16 @@ def structure_errors(chapter, concept_ids):
         if len(p.get('dialogue', [])) > MAX_PANEL_LINES or panel_words(p) > MAX_PANEL_WORDS:
             errors.append(f"{p.get('id')}: keep a panel to {MAX_PANEL_LINES} lines and "
                           f"{MAX_PANEL_WORDS} words; cut anything that does not teach the concept")
+    beats = [p.get('arc_beat') for p in panels]
+    if beats and all(beats):  # story arc: ki -> sho -> ten -> ketsu, never backwards, ending on ketsu
+        order = ['ki', 'sho', 'ten', 'ketsu']
+        if [order.index(b) for b in beats] != sorted(order.index(b) for b in beats) or beats[-1] != 'ketsu':
+            errors.append('arc_beat must run ki, sho, ten, ketsu in order and the last panel must be ketsu')
+        if 'ten' not in beats:
+            errors.append('the lesson needs a ten (twist) panel where the concept turns the situation around')
+    arc = chapter.get('arc')
+    if arc is not None and not str(arc.get('hook', '')).strip():
+        errors.append('arc.hook is required: end on a hook that points to the next lesson concept')
     options = quiz.get('options', [])
     if not 3 <= len(options) <= 4 or len(set(options)) != len(options):
         errors.append('quiz needs 3-4 distinct options')
@@ -65,7 +75,8 @@ def structure_errors(chapter, concept_ids):
 
 async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, feedback=None,
                            *, client=None, cast=None, pages=None, document_id=None, retrieve=None,
-                           earlier_story=None, output_language="en", keep_terms_in_source_language=True):
+                           earlier_story=None, output_language="en", keep_terms_in_source_language=True,
+                           story_bible=None):
     """Return a chapter shaped like assets/demo/chapter.json (includes the private answer).
 
     pages: the source pages ([{page, text, section_id?}]); panels cite verbatim quotes from them.
@@ -88,6 +99,8 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
         payload['feedback'] = feedback
     if context:
         payload['context'] = context
+    if story_bible:  # series plan: main plot, this module's arc, character arcs, open foreshadowing
+        payload['story_bible'] = story_bible
     # Product language is fixed to English; the quiz is part of the chapter, so it follows.
     payload['output_language'] = 'en'
     payload['keep_terms_in_source_language'] = bool(keep_terms_in_source_language)
@@ -110,6 +123,9 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
             data['segments'] = build_segments(data['panels'], concepts)
         log.info('story: sources %s, emphasis %s', stats,
                  [len(p['emphasis']) for p in data['panels']])
+        module = (story_bible or {}).get('current_module') or {}
+        if module.get('arc_title'):  # the series page shows this title, so it comes from the bible
+            data['arc']['module_arc_title'] = module['arc_title']
         errors = structure_errors(data, ids)
         if errors:
             raise ValueError('; '.join(errors))
