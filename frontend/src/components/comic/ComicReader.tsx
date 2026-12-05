@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDoc } from "@/components/doc/DocContext";
 import ConceptChips from "@/components/knowledge/ConceptChips";
-import { ReadingSettings, TextModeChapter, ViewModeToggle, useA11ySettings, useInertChrome, useReducedMotion } from "@/components/a11y";
+import { ReadingSettings, TextModeChapter, ViewModeToggle, useA11ySettings, useFocusTrap, useInertChrome, useReducedMotion } from "@/components/a11y";
 import { CitationPeek, type Citation } from "@/components/page-reader";
 import { ModuleResult, RewardLayer } from "@/components/progress";
 import Quiz from "@/components/Quiz";
@@ -114,6 +114,15 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
     }
   }, [cur, total, sid, report]);
 
+  // Paged mode: after turning the page, focus moves to the new strip's heading (or the end-of-lesson heading) for screen readers and keyboards.
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (firstPage.current) { firstPage.current = false; return; }
+    if (settings.view !== "paged" || textMode) return;
+    const h = document.querySelector<HTMLElement>(cur >= total ? "#end h2" : `#strip-${cur} h2`);
+    h?.focus({ preventScroll: true });
+  }, [cur, total, settings.view, textMode]);
+
   // Keyboard: arrows turn pages in paged mode, scroll mode keeps native scrolling.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -207,12 +216,17 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
 
   const tap = (dir: 1 | -1) => (settings.invert ? -dir : dir);
   const pct = Math.round((Math.min(cur, total) / total) * 100);
+  const moduleRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(moduleRef, !!moduleResult, clearModuleResult);
+  const guideRef = useRef<HTMLDivElement>(null);
+  const closeGuide = () => { setGuide(false); setReader({ guideSeen: true }); };
+  useFocusTrap(guideRef, guide, closeGuide);
   const nextModule = moduleResult ? mods[mods.findIndex((m) => m.id === moduleResult.module_id) + 1] : undefined;
   const endPage = (
     <section id="end" data-page={total} aria-label={t("reader.endLabel")} className="mx-auto max-w-2xl space-y-5 py-6">
       <div className="card p-6 text-center text-ink">
         <p className="text-sm font-bold uppercase text-brand">{t("reader.endLabel")}</p>
-        <h2 className="text-3xl font-bold">{section.title}</h2>
+        <h2 className="text-3xl font-bold outline-offset-4" tabIndex={-1}>{section.title}</h2>
       </div>
       <Concepts chapter={chapter} mastery={mastery} docId={docId} onSource={(c) => setPeek({ ...c, sectionId: sid })} />
       <div className="rounded-xl bg-white p-3 text-ink empty:hidden"><ConceptChips documentId={docId} sectionId={sid} /></div>
@@ -325,7 +339,7 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
       {peek && <CitationPeek documentId={docId} citation={peek} onClose={() => setPeek(null)} onOpenFull={(c) => router.push(`/doc/${docId}/read?page=${c.page}${c.quote ? `&highlight=${encodeURIComponent(c.quote.slice(0, 200))}` : ""}`)} />}
 
       {guide && (
-        <div role="dialog" aria-label={t("reader.guideTitle")} onClick={() => { setGuide(false); setReader({ guideSeen: true }); }} className="absolute inset-0 z-20 grid grid-cols-[1fr_2fr_1fr] bg-black/70 text-center text-lg font-bold">
+        <div ref={guideRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={t("reader.guideTitle")} onClick={closeGuide} className="absolute inset-0 z-20 grid grid-cols-[1fr_2fr_1fr] bg-black/70 text-center text-lg font-bold">
           <div className="flex items-center justify-center bg-brand/40">{settings.invert ? t("reader.guideNext") : t("reader.guidePrev")}</div>
           <div className="flex items-center justify-center">{t("reader.tapStart")}<br />{t("reader.arrowsToo")}</div>
           <div className="flex items-center justify-center bg-brand/40">{settings.invert ? t("reader.guidePrev") : t("reader.guideNext")}</div>
@@ -333,7 +347,7 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
       )}
 
       {moduleResult && (
-        <div className="absolute inset-0 z-[60] overflow-auto bg-white/95 p-4 pt-12 text-ink">
+        <div ref={moduleRef} role="dialog" aria-modal="true" aria-label={t("reader.moduleDone")} tabIndex={-1} className="absolute inset-0 z-[60] overflow-auto bg-white/95 p-4 pt-12 text-ink">
           <ModuleResult
             result={moduleResult}
             continueLabel={nextModule ? t("reader.nextModule") : t("common.backSeries")}

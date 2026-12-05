@@ -1,10 +1,15 @@
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+# Never read or write a developer's real data/settings.json while testing.
+os.environ.setdefault("SETTINGS_FILE", str(Path(tempfile.mkdtemp(prefix="zs-test-settings-")) / "settings.json"))
 
 from app.config import Settings
 from app.main import create_app

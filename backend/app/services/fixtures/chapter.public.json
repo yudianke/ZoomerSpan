@@ -31,7 +31,7 @@
       "dialogue": [
         {
           "speaker": "Nova",
-          "text": "We need energy to light the bridge. Our solar crystal can help!"
+          "text": "The bridge is dark. Our solar crystal might help!"
         }
       ],
       "image_url": null,
@@ -56,10 +56,14 @@
         }
       ],
       "emphasis": [
-        "energy"
+        "solar crystal"
       ],
       "role": "teach",
-      "arc_beat": "ki"
+      "arc_beat": "ki",
+      "beat": "ki",
+      "strip_id": "s1",
+      "quote_only": false,
+      "issues": []
     },
     {
       "id": "p2",
@@ -67,7 +71,7 @@
       "dialogue": [
         {
           "speaker": "Pip",
-          "text": "Power tells us how quickly energy is transferred. This crystal delivers constant power of 200 W."
+          "text": "200 W! Is that how much energy it holds?"
         }
       ],
       "image_url": null,
@@ -92,23 +96,187 @@
         }
       ],
       "emphasis": [
-        "Power",
-        "constant power"
+        "200 W"
       ],
       "role": "teach",
-      "arc_beat": "sho"
+      "arc_beat": "sho",
+      "beat": "sho",
+      "strip_id": "s1",
+      "quote_only": false,
+      "issues": []
     },
     {
       "id": "p3",
+      "scene": "Nova points at the label.",
+      "dialogue": [
+        {
+          "speaker": "Nova",
+          "text": "Power is how quickly energy is transferred, measured in watts."
+        }
+      ],
+      "image_url": null,
+      "alt_text": "Nova points at the label.",
+      "concept_ids": [
+        "concept_1"
+      ],
+      "source": {
+        "page": 1,
+        "section_id": "page-1",
+        "quote": "Power describes how quickly energy is transferred. Power is measured in watts (W).",
+        "paragraph_id": "pg1-p1",
+        "verified": true
+      },
+      "sources": [
+        {
+          "page": 1,
+          "section_id": "page-1",
+          "quote": "Power describes how quickly energy is transferred. Power is measured in watts (W).",
+          "paragraph_id": "pg1-p1",
+          "verified": true
+        }
+      ],
+      "emphasis": [
+        "Power",
+        "watts"
+      ],
+      "role": "teach",
+      "arc_beat": "ten",
+      "beat": "ten",
+      "strip_id": "s1",
+      "quote_only": false,
+      "issues": []
+    },
+    {
+      "id": "p4",
+      "scene": "Pip nods as the label glows.",
+      "dialogue": [
+        {
+          "speaker": "Pip",
+          "text": "So watts tell speed, not stored energy. Got it!"
+        }
+      ],
+      "image_url": null,
+      "alt_text": "Pip nods as the label glows.",
+      "concept_ids": [
+        "concept_1"
+      ],
+      "source": {
+        "page": 1,
+        "section_id": "page-1",
+        "quote": "Power describes how quickly energy is transferred. Power is measured in watts (W).",
+        "paragraph_id": "pg1-p1",
+        "verified": true
+      },
+      "sources": [
+        {
+          "page": 1,
+          "section_id": "page-1",
+          "quote": "Power describes how quickly energy is transferred. Power is measured in watts (W).",
+          "paragraph_id": "pg1-p1",
+          "verified": true
+        }
+      ],
+      "emphasis": [
+        "watts"
+      ],
+      "role": "summary",
+      "arc_beat": "ketsu",
+      "beat": "ketsu",
+      "strip_id": "s1",
+      "quote_only": false,
+      "issues": []
+    },
+    {
+      "id": "p5",
       "scene": "Nova draws four hour tokens on a map.",
       "dialogue": [
         {
           "speaker": "Nova",
-          "text": "Assuming no losses, energy equals power multiplied by time: E = P x t."
+          "text": "The crystal shines at 200 W for four hours."
         }
       ],
       "image_url": null,
       "alt_text": "Nova draws four hour tokens on a map.",
+      "concept_ids": [
+        "concept_1"
+      ],
+      "source": {
+        "page": 1,
+        "section_id": "page-1",
+        "quote": "A solar panel delivering a constant 200 W for 4 hours supplies 800 Wh of energy.",
+        "paragraph_id": "pg1-p1",
+        "verified": true
+      },
+      "sources": [
+        {
+          "page": 1,
+          "section_id": "page-1",
+          "quote": "A solar panel delivering a constant 200 W for 4 hours supplies 800 Wh of energy.",
+          "paragraph_id": "pg1-p1",
+          "verified": true
+        }
+      ],
+      "emphasis": [
+        "200 W"
+      ],
+      "role": "teach",
+      "arc_beat": "ki",
+      "beat": "ki",
+      "strip_id": "s2",
+      "quote_only": false,
+      "issues": []
+    },
+    {
+      "id": "p6",
+      "scene": "Pip scratches his head.",
+      "dialogue": [
+        {
+          "speaker": "Pip",
+          "text": "So how much energy is that in total?"
+        }
+      ],
+      "image_url": null,
+      "alt_text": "Pip scratches his head.",
+      "concept_ids": [
+        "concept_1"
+      ],
+      "source": {
+        "page": 1,
+        "section_id": "page-1",
+        "quote": "For constant power and no losses, energy equals power multiplied by time: E = P x t.",
+        "paragraph_id": "pg1-p1",
+        "verified": true
+      },
+      "sources": [
+        {
+          "page": 1,
+          "section_id": "page-1",
+          "quote": "For constant power and no losses, energy equals power multiplied by time: E = P x t.",
+          "paragraph_id": "pg1-p1",
+          "verified": true
+        }
+      ],
+      "emphasis": [
+        "energy"
+      ],
+      "role": "teach",
+      "arc_beat": "sho",
+      "beat": "sho",
+      "strip_id": "s2",
+      "quote_only": false,
+      "issues": []
+    },
+    {
+      "id": "p7",
+      "scene": "Nova writes a formula across the map.",
+      "dialogue": [
+        {
+          "speaker": "Nova",
+          "text": "Constant power, no losses: energy equals power times time, E = P x t."
+        }
+      ],
+      "image_url": null,
+      "alt_text": "Nova writes a formula across the map.",
       "concept_ids": [
         "concept_1"
       ],
@@ -132,15 +300,19 @@
         "E = P x t"
       ],
       "role": "teach",
-      "arc_beat": "ten"
+      "arc_beat": "ten",
+      "beat": "ten",
+      "strip_id": "s2",
+      "quote_only": false,
+      "issues": []
     },
     {
-      "id": "p4",
+      "id": "p8",
       "scene": "Four glowing tokens lead toward the bridge.",
       "dialogue": [
         {
           "speaker": "Pip",
-          "text": "Multiply watts by hours to get watt-hours. Can you calculate our total for four hours?"
+          "text": "Watts times hours gives watt-hours. Can you work out our total?"
         }
       ],
       "image_url": null,
@@ -168,7 +340,11 @@
         "watt-hours"
       ],
       "role": "summary",
-      "arc_beat": "ketsu"
+      "arc_beat": "ketsu",
+      "beat": "ketsu",
+      "strip_id": "s2",
+      "quote_only": false,
+      "issues": []
     }
   ],
   "quiz": {
@@ -184,7 +360,7 @@
   "segments": [
     {
       "id": "s1",
-      "title": "Energy and power",
+      "title": "What is power?",
       "concept_ids": [
         "concept_1"
       ],
@@ -193,6 +369,47 @@
         "p2",
         "p3",
         "p4"
+      ]
+    },
+    {
+      "id": "s2",
+      "title": "Energy = P x t",
+      "concept_ids": [
+        "concept_1"
+      ],
+      "panel_ids": [
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ]
+    }
+  ],
+  "strips": [
+    {
+      "id": "s1",
+      "title": "What is power?",
+      "concept_ids": [
+        "concept_1"
+      ],
+      "panel_ids": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ]
+    },
+    {
+      "id": "s2",
+      "title": "Energy = P x t",
+      "concept_ids": [
+        "concept_1"
+      ],
+      "panel_ids": [
+        "p5",
+        "p6",
+        "p7",
+        "p8"
       ]
     }
   ],

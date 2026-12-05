@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import logging
 from contextlib import asynccontextmanager
@@ -15,19 +16,20 @@ from starlette.exceptions import HTTPException
 from . import auth
 from .auth import Identity, get_current_learner, get_identity
 from .auth import access
-from .config import Settings
+from .config import Settings, cors_origin_regex
 from .db import Database
 from . import jobs
 from .knowledge import install as install_knowledge
 from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, DocumentOut, DocumentSummary, ErrorResponse,
                       GenerateRequest, HealthResponse, LocateResponse, PageOut, Preferences, ReferenceOut, SectionGenerateResponse, SectionOut, UploadResponse,
                       LANG_PATTERN, SLUG_PATTERN, StoryOut, figure_out, public_chapter)
-from .services import assets, hooks
+from .services import assets, cover as covers, hooks
 from .services.documents import parse_document
 from .services import locate as locate_service
 from .services.knowledge_source import sections_chunk_source
 from .services.library import Library, language_key, language_options
 from .progress import router as progress_router
+from .providers import install as install_providers
 from .security import SecurityMiddleware
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
@@ -65,12 +67,15 @@ def create_app(settings=None, *, agents=None, renderer=None):
     jobs.setup(app, database=database, pipeline=pipeline, library=library)
     pipeline.story_service = StoryService(database, pipeline)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
+    app.state.cors_origin_regex = cors_origin_regex(settings)  # dev: any localhost port; production: CORS_ORIGINS only
     # Added before CORS so CORS stays outermost and 413/429 responses stay readable by the browser.
     app.add_middleware(SecurityMiddleware, max_upload_bytes=settings.max_upload_bytes)
-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_credentials=True, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"],
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_origin_regex=app.state.cors_origin_regex,
+                       allow_credentials=True, allow_methods=["GET", "POST", "PUT"],
+                       allow_headers=["Content-Type", "Authorization", "X-Admin-Token", "X-Learner-Id", "X-Timezone"],
                        expose_headers=["X-Search-Mode", "Retry-After"])
     app.include_router(progress_router)
+    install_providers(app)
     auth.install(app)  # /api/auth/*; a no-op for everything else unless AUTH_ENABLED=true
     try:  # spaced repetition needs the `fsrs` package (see requirements.txt); the rest of the API works without it
         from .review import router as review_router
@@ -118,11 +123,31 @@ def create_app(settings=None, *, agents=None, renderer=None):
             document = await run_in_threadpool(database.add_document, parsed)
             log.info("upload document=%s output_pages=%s figures=%s sections=%s truncated=%s", document["id"],
                      len(document["pages"]), len(document["figures"]), len(document["sections"]), document["truncated"])
+            await ingest_cover(document)
             summary = {k: v for k, v in document.items() if k != "pages"}
             await hooks.run_post_extract({"document": summary, "pages": document["pages"]})
             return document
         finally:
             await file.close()
+
+    def cover_fields(document) -> dict:
+        """cover_url/cover_color from the cached cover metadata (a file read, no rendering). A document whose cover was
+        not analysed yet advertises the URL and renders lazily on the first request; a known "none" advertises nothing."""
+        if not document.get("asset_key"):
+            return {"cover_url": None, "cover_color": None}
+        meta = covers.read_meta(settings, document["asset_key"])
+        if meta is not None and meta["method"] == "none":
+            return {"cover_url": None, "cover_color": None}
+        return {"cover_url": f"/api/documents/{document['id']}/cover", "cover_color": meta["color"] if meta else None}
+
+    async def ingest_cover(document):
+        """Best-effort cover at upload time, so the shelf card has its colour at once. Never fails the upload."""
+        if not document.get("asset_key"):
+            return
+        try:
+            await asyncio.wait_for(run_in_threadpool(covers.ensure_cover, settings, document["asset_key"]), settings.cover_timeout_seconds)
+        except Exception as error:  # noqa: BLE001 - the cover is decoration; the first GET .../cover retries
+            log.warning("upload document=%s cover_failed error_type=%s", document["id"], type(error).__name__)
 
     async def job_states(document_id):
         """section_id -> (status, job_id) of the newest generate_section job for each section of this document."""
@@ -140,7 +165,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return DocumentOut(id=document["id"], document_id=document["id"], title=document["title"],
                            page_count=document["page_count"], processed_page_count=document.get("processed_pages") or document["page_count"],
                            truncated=document["truncated"], warnings=document["warnings"], outline_source=document["outline_source"],
-                           created_at=document["created_at"], sections=sections,
+                           created_at=document["created_at"], sections=sections, **cover_fields(document),
                            figures=[figure_out(f) for f in document["figures"]])
 
     @app.post("/api/upload", response_model=UploadResponse)
@@ -158,7 +183,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     async def list_documents(identity: Identity = Depends(get_identity)):
         # With accounts on, a shelf shows the caller's own documents plus unowned ones (samples, legacy uploads).
         visible = (identity.owner_id, identity.anon_id) if settings.auth_enabled else None
-        return await run_in_threadpool(database.documents, visible)
+        rows = await run_in_threadpool(database.documents, visible)
+        return [{**row, **cover_fields(row)} for row in rows]
 
     @app.get("/api/documents/{document_id}", response_model=DocumentOut)
     async def get_document(document_id: UUID):
@@ -190,6 +216,22 @@ def create_app(settings=None, *, agents=None, renderer=None):
             raise ServiceError(404, "This document has no page images.")
         path = await run_in_threadpool(assets.page_image, settings, document["asset_key"], number, scale)
         return file_response(path, "image/png")
+
+    @app.get("/api/documents/{document_id}/cover")
+    async def get_cover(document_id: UUID):
+        """The document's own cover thumbnail (WebP, ~480 px wide). Looked up by document id only; 404 = no real cover."""
+        document = await run_in_threadpool(database.document, str(document_id))
+        if not document["asset_key"]:
+            raise ServiceError(404, "This document has no cover.")
+        try:
+            meta = await asyncio.wait_for(run_in_threadpool(covers.ensure_cover, settings, document["asset_key"]),
+                                          settings.cover_timeout_seconds)
+        except asyncio.TimeoutError:
+            log.warning("cover document=%s timeout=%ss", document_id, settings.cover_timeout_seconds)
+            raise ServiceError(504, "The cover is taking too long to render. Please retry.") from None
+        if meta is None:
+            raise ServiceError(404, "This document has no cover.")
+        return file_response(covers.cover_path(settings, document["asset_key"]), "image/webp")
 
     @app.get("/api/documents/{document_id}/story", response_model=StoryOut)
     async def get_story(document_id: UUID):

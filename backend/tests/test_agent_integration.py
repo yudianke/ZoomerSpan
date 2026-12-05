@@ -27,7 +27,9 @@ def test_real_agent_exports_through_backend_with_fake_provider(settings, lesson,
     def output_draft(feedback=None):
         draft = demo.chapter_draft(feedback=feedback)
         draft.pop("visual_style")
+        draft.pop("segments")  # derived from strips by the story agent
         for panel in draft["panels"]:
+            panel.pop("beat")  # derived from arc_beat by the story agent
             panel.pop("image_url")
             panel["concept_ids"] = [concept_id]
             # "verified" is added by the story agent, never produced by the model.
@@ -42,7 +44,9 @@ def test_real_agent_exports_through_backend_with_fake_provider(settings, lesson,
     corrected = output_draft()
     corrected["panels"][0]["dialogue"][0]["text"] += " We assume constant power and no losses."
     outputs = [{"concepts":[concept]}, output_draft()]
-    outputs += [failed, corrected, passed] if requires_correction else [passed]
+    # A failed panel triggers a partial revision: the reviewer named p1, so only its strip (p1-p4) is rewritten.
+    revision = {"panels": corrected["panels"][:4]}
+    outputs += [failed, revision, passed] if requires_correction else [passed]
     outputs += [output_draft({"kind":"remediation"}), passed]
     calls = []
     async def create(**kwargs):
@@ -71,8 +75,9 @@ def test_real_agent_exports_through_backend_with_fake_provider(settings, lesson,
         feedback = json.loads(calls[-2]["input"])["feedback"]
         assert feedback["kind"] == "remediation" and feedback["concept_id"] == concept_id
         if requires_correction:
-            correction = json.loads(calls[3]["input"])["feedback"]
-            assert correction["kind"] == "validation_correction" and correction["notes"]
+            revise = json.loads(calls[3]["input"])
+            assert revise["notes"] and [p["id"] for p in revise["strips_to_rewrite"]] == ["p1", "p2", "p3", "p4"]
+            assert "p5" in [p["id"] for p in revise["rest_of_lesson"]]
         assert not outputs
     raw = list((tmp_path / "provider_raw").glob("*.raw.json"))
     assert raw and all(json.loads(path.read_text()) for path in raw)

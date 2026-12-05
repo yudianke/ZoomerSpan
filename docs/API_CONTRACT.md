@@ -149,8 +149,9 @@ Extraction results are available as soon as the upload returns. bbox values are 
 | Method | Path | Response |
 | --- | --- | --- |
 | POST | `/api/documents` | multipart `file` -> Document (below). Limits: `MAX_UPLOAD_MB` (50), `MAX_PDF_PAGES` (600); damaged-but-readable PDFs are accepted with a `warnings` entry |
-| GET | `/api/documents` | `[{id, title, page_count, created_at, section_count}]`, newest first |
-| GET | `/api/documents/{id}` | Document |
+| GET | `/api/documents` | `[{id, title, page_count, created_at, section_count, cover_url, cover_color}]`, newest first. `cover_url` null = no real cover (keep the generated one); `cover_color` is `#rrggbb` or null until the cover was first rendered |
+| GET | `/api/documents/{id}` | Document (also `cover_url`, `cover_color`) |
+| GET | `/api/documents/{id}/cover` | WebP cover thumbnail (~480 px wide, cached by file hash, `Cache-Control: private, max-age=86400`), chosen from the first 3 pages or the largest picture on page 1; lazily generated for older documents; 404 when the document has no cover, 504 past `COVER_TIMEOUT_SECONDS`. Backfill: `python -m app.backfill_covers` |
 | GET | `/api/documents/{id}/pages/{n}` | `{page, width, height, image_url, text_quality, blocks:[{type: heading|paragraph|caption, text, bbox, level?, figure_id?}], figures:[Figure], references:[{text, label, target_figure_id, context}]}` |
 | GET | `/api/documents/{id}/pages/{n}/image?scale=1.5` | PNG of the page (scale 0.5-3, cached) |
 | GET | `/api/figures/{figure_id}` | figure image (WebP for photos, PNG for vector figures/tables), rendered lazily and cached |

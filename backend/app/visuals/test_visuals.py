@@ -171,5 +171,27 @@ class VisualTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 await self.render(client=client)
 
+    async def test_cast_refs_only_for_characters_in_the_panel(self):
+        os.environ['VISUAL_MODE'] = 'live'
+        api = FakeImages()
+        draft = self.cast_draft('green')
+        names = [c['name'] for c in draft['cast']['characters']]
+        draft['panels'] = [
+            {'id': 'a1', 'scene': f'{names[0]} walks alone', 'image_prompt': f'{names[0]} in a field'},
+            {'id': 'a2', 'scene': 'An empty lantern on a table', 'image_prompt': 'a lantern close-up'},
+            {'id': 'a3', 'scene': 'A quiet street', 'image_prompt': 'a street', 'dialogue': [{'speaker': names[1], 'text': 'Hi'}]},
+            {'id': 'a4', 'scene': f'{names[0]} and {names[1]} talk', 'image_prompt': 'two friends'}]
+        await self.render(draft=draft, client=SimpleNamespace(images=api))
+        kinds = [(k, len(v['image']) if k == 'edit' else 0) for k, v in api.calls]
+        self.assertEqual(kinds, [('edit', 1), ('generate', 0), ('edit', 1), ('edit', 2)])
+        self.assertNotIn('Reference images are attached', api.calls[1][1]['prompt'])
+
+    async def test_concurrency_keeps_panel_order_and_results(self):
+        os.environ.update(VISUAL_MODE='live', PANEL_CONCURRENCY='3')
+        api = FakeImages()
+        result = await self.render(draft=self.cast_draft('green'), client=SimpleNamespace(images=api))
+        self.assertEqual(list(result['images']), ['p1', 'p2', 'p3', 'p4'])
+        self.assertEqual(result['visual_mode'], 'live')
+
 if __name__ == '__main__':
     unittest.main()
