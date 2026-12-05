@@ -57,3 +57,7 @@ main conflict, per-module arc, character arcs, foreshadowing) and keeps a code-m
 ketsu with a chapter `arc` {module_arc_title, beat_summary, hook, planted/resolved_foreshadowing, character_growth}.
 `services/story_bible.py` stores the bible (table `story_bibles`); `STORY_BIBLE_ENABLED=false` turns it off.
 Character arcs live in the bible (`character_arcs`), not in the cast tables.
+
+Yonkoma format: a lesson is `strip_count` (2-4, by concept count) strips of exactly 4 panels. `build_strips` (grounding.py)
+assigns `strip_id`, `beat` and `arc_beat` (ki, sho, ten, ketsu) by position and `segments` mirrors `strips`.
+Each panel has at most 2 bubbles of about 15 words. Public panel limit is 16.

@@ -177,8 +177,8 @@ def test_agent_cache_replays_without_provider_calls(settings, lesson):
 
 
 @pytest.mark.parametrize("panel_modes,expected", [
-    (["live", "cached", "cached", "cached"], "live"),
-    (["live", "placeholder", "cached", "cached"], "placeholder"),
+    (["live"] + ["cached"] * 7, "live"),
+    (["live", "placeholder"] + ["cached"] * 6, "placeholder"),
 ])
 def test_task3_media_root_mixed_mode_and_safe_urls(settings, lesson, panel_modes, expected):
     settings.app_mode = "live"
