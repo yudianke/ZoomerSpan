@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - OCR for scanned and garbled-font PDF pages (`OCR_PROVIDER=llm|tesseract|off`, `OCR_MODEL`, `OCR_MAX_PAGES`): pages with no text layer or low `text_quality` get bbox text blocks that flow into sections, references, page highlights and citation lookup; results are cached per file hash and page, raw LLM responses are saved to disk.
+- Spaced review API (`GET /api/review/queue`, `POST /api/review/{card_id}/answer`, `GET /api/review/stats`): FSRS-scheduled daily cards from concept definitions, variants of attempted quiz questions and key comic panels; answers update concept mastery, XP and the study streak through the progress service.
+- Sections are normalised to Module (level 1) and Lesson (level 2), split by word count when unstructured; page `text_quality`, ligature fixes, better titles, repaired PDFs accepted with a warning, per-language chapter cache, and 10x faster image scanning (232-page book uploads in about 2 s).
 - Local image provider: `IMAGE_PROVIDER=comfyui` + `COMFYUI_URL` renders panels and cast portraits on a ComfyUI server (Qwen-Image-2.1 Turbo) instead of the paid OpenAI API, with reference-image editing and placeholder fallback; default stays OpenAI.
 - Generating lessons resume their job progress after a reload (section `job_id` from the document API).
 - Lesson pages mount the audio MiniPlayer; quiz "back to source" opens the original page beside the comic.
