@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Cover from "@/components/Cover";
 import { useDoc } from "@/components/doc/DocContext";
 import StatusDot from "@/components/doc/StatusDot";
@@ -12,6 +12,8 @@ import { useProgressView } from "@/lib/useProgressView";
 import { log } from "@/lib/log";
 import { useDocProgress, type LearnMode } from "@/lib/progress";
 import type { Character, Section } from "@/lib/types";
+import { CastPicker } from "@/components/cast";
+import { modeSnapshot, subscribeMode } from "@/lib/mode";
 import ProgressBar from "./ProgressBar";
 
 const STATE_LABEL: Record<LessonState, string> = { locked: "Locked", available: "Unread", in_progress: "In progress", completed: "Completed" };
@@ -29,6 +31,7 @@ export default function WorkPage() {
   const mods = useMemo(() => buildModules(doc), [doc]);
   const lessons = useMemo(() => lessonsOf(mods), [mods]);
   const view = useProgressView(doc, id);
+  const backend = useSyncExternalStore(subscribeMode, modeSnapshot, () => null);
   const [cast, setCast] = useState<Character[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
 
@@ -115,7 +118,9 @@ export default function WorkPage() {
         </div>
       )}
 
-      {cast.length > 0 && (
+      {backend === "real" && <section aria-label="Cast and art style" className="mt-6"><CastPicker documentId={id} /></section>}
+
+      {backend !== "real" && cast.length > 0 && (
         <section aria-label="Characters" className="mt-6">
           <h2 className="text-xl font-bold">Characters</h2>
           <ul className="mt-2 flex flex-wrap gap-3">
