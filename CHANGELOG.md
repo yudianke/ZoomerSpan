@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Story arcs: a per-document story bible (main plot, module arcs, character arcs, foreshadowing) planned once and stored, every lesson told in ki-sho-ten-ketsu beats (`arc_beat`) with a concept-driven twist and a hook to the next lesson (`arc`), the bible updated after each lesson, and `GET /api/documents/{id}/story` for the series page.
 - Story generation uses retrieval context (earlier sections and prerequisite concepts from the knowledge module, plus story summaries of earlier sections) for pretraining recaps and cross-section continuity; the validator fact-checks every panel against its source and rejects unsupported claims or plots that overshadow the concepts.
 - Spaced review API (`GET /api/review/queue`, `POST /api/review/{card_id}/answer`, `GET /api/review/stats`): FSRS-scheduled daily cards from concept definitions, variants of attempted quiz questions and key comic panels; answers update concept mastery, XP and the study streak through the progress service.
 - Sections are normalised to Module (level 1) and Lesson (level 2), split by word count when unstructured; page `text_quality`, ligature fixes, better titles, repaired PDFs accepted with a warning, per-language chapter cache, and 10x faster image scanning (232-page book uploads in about 2 s).
