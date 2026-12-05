@@ -47,7 +47,8 @@ export default function ComicSection() {
     reload();
   }, [id, sid, reload, setStatus]);
 
-  const status = section?.status ?? "none";
+  const [pending, setPending] = useState(false);
+  const status = pending ? "generating" : (section?.status ?? "none");
 
   // Fetch the cached chapter once the section is ready.
   useEffect(() => {
@@ -62,6 +63,7 @@ export default function ComicSection() {
   async function start() {
     setGenError("");
     setStatus(sid, "generating");
+    setPending(true);
     try {
       const result = await generateSection(id, sid, prefs);
       if (result.chapter) setChapter(result.chapter);
@@ -71,6 +73,8 @@ export default function ComicSection() {
       logError("generate failed", e);
       setStatus(sid, "error");
       setGenError(e instanceof Error ? e.message : "Generation failed.");
+    } finally {
+      setPending(false);
     }
   }
 

@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Lesson generation shows job progress (steps, panels drawn so far) with cancel and retry, polling `/api/jobs/{id}`.
 <<<<<<< HEAD
 - Library API: whole-textbook PDF extraction (ordered text, figures, captions, references), Module/Lesson sections, page images and on-demand per-section generation with caching.
 =======
