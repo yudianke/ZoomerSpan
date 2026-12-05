@@ -155,6 +155,7 @@ export const en = {
   "notFound.title": "Page not found",
   "notFound.body": "This page does not exist or has moved.",
   "notFound.home": "Back to the library",
+  "reader.moduleDone": "Module complete",
 } as const;
 
 export type Key = keyof typeof en;
@@ -314,4 +315,5 @@ export const zh: Record<Key, string> = {
   "notFound.title": "页面不存在",
   "notFound.body": "这个页面不存在或已移动。",
   "notFound.home": "返回书架",
+  "reader.moduleDone": "模块完成",
 };
