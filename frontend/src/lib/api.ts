@@ -1,23 +1,29 @@
 import type { AnswerResponse, Chapter, UploadResponse } from "./types";
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+export async function request<T>(path: string, init: RequestInit): Promise<T> {
   const started = performance.now();
   let res: Response;
   try {
     res = await fetch(API_URL + path, init);
   } catch (error) {
-    console.error("[api] network error", path, error);
+    console.error("[zs] network error", path, error);
     throw new Error(`Cannot reach the backend at ${API_URL}. Is it running?`);
   }
-  console.info(`[api] ${path} -> ${res.status} in ${Math.round(performance.now() - started)}ms`);
+  console.info(`[zs] ${init.method ?? "GET"} ${path} -> ${res.status} in ${Math.round(performance.now() - started)}ms`);
   const body = await res.json().catch(() => null);
-  if (!res.ok || !body) throw new Error(body?.detail ?? `Request failed (${res.status}).`);
+  if (!res.ok || !body) throw new ApiError(body?.detail ?? `Request failed (${res.status}).`, res.status);
   return body as T;
 }
 
-const json = (data: unknown): RequestInit => ({
+export const json = (data: unknown): RequestInit => ({
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(data),

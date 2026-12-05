@@ -1,29 +1,23 @@
-type Props = { reading: boolean; onHome: () => void };
+import Link from "next/link";
+import ModeBadge from "./ModeBadge";
 
-export default function Header({ reading, onHome }: Props) {
+export default function Header() {
   return (
     <>
       <div className="bg-ink text-sm text-white">
         <p className="wrap py-2">Built for UN Sustainable Development Goal 4: Quality Education</p>
       </div>
-      <header className="sticky top-0 z-10 border-b border-line bg-white">
-        <div className="wrap flex h-18 items-center gap-8">
-          <button type="button" onClick={onHome} className="text-2xl text-brand">
-            <strong className="font-extrabold">zoomerspan</strong> <span className="font-light">for learners</span>
-          </button>
-          {!reading && (
-            <nav className="hidden gap-6 text-muted md:flex">
-              <a href="#why" className="hover:text-brand">Why ZoomerSpan</a>
-              <a href="#start" className="hover:text-brand">Create a story</a>
-              <a href="#faq" className="hover:text-brand">FAQ</a>
-            </nav>
-          )}
-          <div className="ml-auto">
-            {reading ? (
-              <button type="button" onClick={onHome} className="btn btn-outline">New story</button>
-            ) : (
-              <a href="#start" className="btn btn-primary">Start Learning</a>
-            )}
+      <header className="sticky top-0 z-30 border-b border-line bg-white">
+        <div className="wrap flex h-18 items-center gap-6">
+          <Link href="/" className="text-2xl text-brand">
+            <strong className="font-extrabold">zoomerspan</strong> <span className="font-light max-sm:hidden">for learners</span>
+          </Link>
+          <nav aria-label="Main" className="flex gap-5 text-muted">
+            <Link href="/library" className="font-bold hover:text-brand">Library</Link>
+          </nav>
+          <div className="ml-auto flex items-center gap-3">
+            <ModeBadge />
+            <Link href="/library#upload" className="btn btn-primary max-sm:px-3">Upload</Link>
           </div>
         </div>
       </header>
