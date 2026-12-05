@@ -5,7 +5,7 @@ import "./progress.css";
 const LEVEL_CLS: Record<MasteryLevel, string> = {
   attempted: "bg-soft text-muted", familiar: "bg-sky text-brand", proficient: "bg-emerald-50 text-emerald-800", mastered: "bg-amber-100 text-amber-800",
 };
-const fmtTime = (s: number) => (s < 60 ? `${s}s` : `${Math.round(s / 60)} min`);
+const fmtTime = (s: number) => (s < 5 ? "<1 min" : s < 60 ? `${s}s` : `${Math.round(s / 60)} min`);
 
 /** Module clear screen: score, time, XP and "x / y concepts at Proficient". */
 export default function ModuleResult({ result, onContinue, continueLabel = "Next module", onReview }: {
