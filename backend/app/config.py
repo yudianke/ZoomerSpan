@@ -1,4 +1,5 @@
 """Paths are anchored to backend/, never the process working directory."""
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,6 +40,10 @@ class Settings:
             raise ValueError("APP_MODE must be demo or live")
         if min(self.generation_timeout_seconds, self.visual_timeout_seconds) <= 0:
             raise ValueError("Generation timeouts must be positive")
+        if "*" in self.cors_origins:
+            if self.app_mode == "live":
+                raise ValueError("CORS_ORIGINS must list explicit origins, not '*', when APP_MODE=live")
+            logging.getLogger(__name__).warning("CORS_ORIGINS contains '*': any website can call this API from a browser")
         self.media_dir = absolute_path(self.media_dir)
         self.agent_cache_dir = absolute_path(self.agent_cache_dir)
         self.assets_dir = absolute_path(self.assets_dir)

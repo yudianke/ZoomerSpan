@@ -7,6 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$")]
 Text = Annotated[str, Field(min_length=1)]
+# genre/difficulty reach the LLM prompt and cache keys: a short slug, never free text (prompt-injection and cache-flood guard).
+SLUG_PATTERN = r"^[A-Za-z][A-Za-z0-9_-]{0,31}$"
+Slug = Annotated[str, Field(pattern=SLUG_PATTERN)]
 
 
 class RequestModel(BaseModel):
@@ -14,15 +17,15 @@ class RequestModel(BaseModel):
 
 
 class Preferences(RequestModel):
-    genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
-    difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
+    genre: Slug = "fantasy"
+    difficulty: Slug = "beginner"
     regenerate: bool = False  # section generation only: ignore the cached chapter
 
 
 class GenerateRequest(RequestModel):
     document_id: UUID
-    genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
-    difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
+    genre: Slug = "fantasy"
+    difficulty: Slug = "beginner"
     section_id: Identifier | None = None
 
 

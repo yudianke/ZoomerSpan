@@ -3,7 +3,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, Index, Integer, String, select, update, text
+from sqlalchemy import JSON, DateTime, Index, Integer, String, func, select, update, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -126,6 +126,10 @@ class JobStore:
             if kind:
                 query = query.where(JobRow.kind == kind)
             return [view(r) for r in session.scalars(query)]
+
+    def count_active(self):
+        with self.sessions() as session:
+            return session.scalar(select(func.count()).select_from(JobRow).where(JobRow.status.in_(ACTIVE))) or 0
 
     def claim_next(self):
         """Atomically move the oldest runnable job to running."""

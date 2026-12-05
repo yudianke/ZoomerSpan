@@ -16,6 +16,7 @@ from .pdf_extract import EXTRACTOR_VERSION
 
 log = logging.getLogger(__name__)
 MAX_PAGE_SCALE = 3.0
+MAX_PAGE_PIXELS = 24_000_000  # a hostile MediaBox (up to 14400 pt a side) must not allocate gigabytes
 
 
 def asset_key(content: bytes, settings) -> str:
@@ -106,7 +107,17 @@ def page_image(settings, key: str, page_no: int, scale: float) -> Path:
     with _open(settings, key) as pdf:
         if not 1 <= page_no <= pdf.page_count:
             raise ServiceError(404, "Page not found.")
-        pix = pdf[page_no - 1].get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+        page = pdf[page_no - 1]
+        area = page.rect.width * page.rect.height
+        if area <= 0:
+            raise ServiceError(422, "This page has no printable area.")
+        if area * scale * scale > MAX_PAGE_PIXELS:
+            clamped = (MAX_PAGE_PIXELS / area) ** 0.5
+            log.warning("asset page=%s scale=%s clamped=%.3f page_pt=%sx%s", page_no, scale, clamped, page.rect.width, page.rect.height)
+            if clamped < 0.1:
+                raise ServiceError(422, "This page is too large to render.")
+            scale = clamped
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
         data = pix.tobytes("png")
     _write(path, data)
     log.info("asset page=%s scale=%s bytes=%s", page_no, scale, len(data))

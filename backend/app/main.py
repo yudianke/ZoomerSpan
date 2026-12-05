@@ -17,11 +17,12 @@ from . import jobs
 from .knowledge import install as install_knowledge
 from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, DocumentOut, DocumentSummary, ErrorResponse,
                       GenerateRequest, HealthResponse, PageOut, Preferences, ReferenceOut, SectionOut, UploadResponse,
-                      figure_out, public_chapter)
+                      SLUG_PATTERN, figure_out, public_chapter)
 from .services import assets, hooks
 from .services.documents import parse_document
 from .services.library import Library
 from .progress import router as progress_router
+from .security import SecurityMiddleware
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
 from .visuals.cast_router import install as install_cast
@@ -51,8 +52,11 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app.state.library = library
     jobs.setup(app, database=database, pipeline=pipeline, library=library)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
+    # Added before CORS so CORS stays outermost and 413/429 responses stay readable by the browser.
+    app.add_middleware(SecurityMiddleware, max_upload_bytes=settings.max_upload_bytes)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
+                       allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"],
+                       expose_headers=["X-Search-Mode", "Retry-After"])
     app.include_router(progress_router)
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")
 
@@ -171,7 +175,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return await library.generate_section(str(document_id), section_id, prefs or Preferences())
 
     @app.get("/api/documents/{document_id}/sections/{section_id}/generate", response_model=Chapter)
-    async def get_generated_section(document_id: UUID, section_id: str, genre: str = "fantasy", difficulty: str = "beginner"):
+    async def get_generated_section(document_id: UUID, section_id: str, genre: str = Query("fantasy", pattern=SLUG_PATTERN), difficulty: str = Query("beginner", pattern=SLUG_PATTERN)):
         document = await run_in_threadpool(database.document, str(document_id))
         cached = await run_in_threadpool(library.cached, str(document_id), section_id, genre, difficulty)
         if cached is None:
