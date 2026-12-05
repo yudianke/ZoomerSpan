@@ -4,7 +4,8 @@
 //   GET /api/concepts?document_id=
 //   GET /api/concepts/{id}
 //   GET /api/documents/{id}/graph
-// NEXT_PUBLIC_KNOWLEDGE_MOCK: "1" (default) serves built-in mock data, "0" calls the real API.
+// NEXT_PUBLIC_KNOWLEDGE_MOCK: "1" forces built-in mock data, "0" forces the real API,
+// unset (default) tries the real API and falls back to mock data when the backend lacks the endpoint.
 import { API_URL } from "../api";
 import { MOCK_DOCUMENTS, mockConcept, mockConcepts, mockGraph, mockSearch } from "./knowledge-mock";
 
@@ -48,7 +49,25 @@ export type GraphNode = { id: string; name: string; weight: number };
 export type GraphEdge = { source: string; target: string; type: string };
 export type ConceptGraphData = { nodes: GraphNode[]; edges: GraphEdge[] };
 
-export const USE_MOCK = process.env.NEXT_PUBLIC_KNOWLEDGE_MOCK !== "0";
+const MODE = process.env.NEXT_PUBLIC_KNOWLEDGE_MOCK;
+let fellBack = false;
+/** True when the data on screen is the built-in sample (forced, or the real API was unavailable). */
+export const isSampleData = () => MODE === "1" || fellBack;
+
+async function route<T>(live: () => Promise<T>, mock: () => Promise<T>): Promise<T> {
+  if (MODE === "1") return mock();
+  if (MODE === "0") return live();
+  try {
+    const out = await live();
+    fellBack = false;
+    return out;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    console.warn("[zs] knowledge API unavailable, using sample data", e);
+    fellBack = true;
+    return mock();
+  }
+}
 
 /** Documents offered in the filter when the backend has no document list endpoint. */
 export const KNOWN_DOCUMENTS = MOCK_DOCUMENTS;
@@ -64,43 +83,47 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function searchKnowledge(
+export function searchKnowledge(
   q: string,
   opts: { documentId?: string; type?: SearchType; signal?: AbortSignal } = {},
 ): Promise<SearchResult[]> {
-  if (USE_MOCK) {
-    await delay(120);
-    const out = mockSearch(q, opts.documentId, opts.type);
-    console.info(`[zs] knowledge mock search "${q}" -> ${out.length}`);
-    return out;
-  }
   const p = new URLSearchParams({ q });
   if (opts.documentId) p.set("document_id", opts.documentId);
   if (opts.type) p.set("type", opts.type);
-  return get<SearchResult[]>(`/api/search?${p}`, opts.signal);
+  return route(
+    () => get<SearchResult[]>(`/api/search?${p}`, opts.signal),
+    async () => {
+      await delay(120);
+      const out = mockSearch(q, opts.documentId, opts.type);
+      console.info(`[zs] knowledge mock search "${q}" -> ${out.length}`);
+      return out;
+    },
+  );
 }
 
-export async function listConcepts(documentId?: string): Promise<ConceptSummary[]> {
-  if (USE_MOCK) return mockConcepts(documentId);
-  return get<ConceptSummary[]>(`/api/concepts${documentId ? `?document_id=${encodeURIComponent(documentId)}` : ""}`);
+export function listConcepts(documentId?: string): Promise<ConceptSummary[]> {
+  return route(
+    () => get<ConceptSummary[]>(`/api/concepts${documentId ? `?document_id=${encodeURIComponent(documentId)}` : ""}`),
+    async () => mockConcepts(documentId),
+  );
 }
 
-export async function getConcept(id: string, signal?: AbortSignal): Promise<ConceptDetail> {
-  if (USE_MOCK) {
-    await delay(60);
-    const c = mockConcept(id);
-    if (!c) throw new Error("Concept not found.");
-    return c;
-  }
-  return get<ConceptDetail>(`/api/concepts/${encodeURIComponent(id)}`, signal);
+export function getConcept(id: string, signal?: AbortSignal): Promise<ConceptDetail> {
+  return route(
+    () => get<ConceptDetail>(`/api/concepts/${encodeURIComponent(id)}`, signal),
+    async () => {
+      const c = mockConcept(id);
+      if (!c) throw new Error("Concept not found.");
+      return c;
+    },
+  );
 }
 
-export async function getGraph(documentId: string, signal?: AbortSignal): Promise<ConceptGraphData> {
-  if (USE_MOCK) {
-    await delay(80);
-    return mockGraph(documentId);
-  }
-  return get<ConceptGraphData>(`/api/documents/${encodeURIComponent(documentId)}/graph`, signal);
+export function getGraph(documentId: string, signal?: AbortSignal): Promise<ConceptGraphData> {
+  return route(
+    () => get<ConceptGraphData>(`/api/documents/${encodeURIComponent(documentId)}/graph`, signal),
+    async () => mockGraph(documentId),
+  );
 }
 
 // ---------- shared helpers ----------
