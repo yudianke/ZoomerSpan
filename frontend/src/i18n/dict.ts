@@ -147,6 +147,9 @@ export const en = {
   "reader.nextNotDrawn": "It is not a comic yet. You pick the genre and generate it on the next page.",
   "reader.lastLesson": "This was the last lesson of the series.",
   "reader.generateNext": "Generate next lesson: {title}",
+  "reader.stripTitle": "Strip {n}",
+  "reader.stripConcepts": "Concepts in this strip",
+  "reader.stripOf": "Strip {n} of {total}",
 } as const;
 
 export type Key = keyof typeof en;
@@ -298,4 +301,7 @@ export const zh: Record<Key, string> = {
   "reader.nextNotDrawn": "它还不是漫画，在下一页选好题材即可生成。",
   "reader.lastLesson": "这是本连载的最后一课。",
   "reader.generateNext": "生成下一课：{title}",
+  "reader.stripTitle": "第 {n} 条",
+  "reader.stripConcepts": "这一条里的概念",
+  "reader.stripOf": "第 {n}/{total} 条",
 };
