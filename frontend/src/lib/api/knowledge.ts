@@ -160,9 +160,9 @@ export function listDocumentOptions(): Promise<DocumentOption[]> {
 
 /** Canonical relation types, as used by graph edges. */
 export const RELATION_TYPES: { type: RelationType; label: string; color: string }[] = [
-  { type: "prerequisite_of", label: "Prerequisite of", color: "#d9480f" },
-  { type: "part_of", label: "Part of", color: "#0056d2" },
-  { type: "example_of", label: "Example of", color: "#2b8a3e" },
+  { type: "prerequisite_of", label: "Prerequisite of / Unlocks", color: "#d9480f" },
+  { type: "part_of", label: "Part of / Has parts", color: "#0056d2" },
+  { type: "example_of", label: "Example of / Examples", color: "#2b8a3e" },
   { type: "contrasts_with", label: "Contrasts with", color: "#c2255c" },
   { type: "related_to", label: "Related to", color: "#7048e8" },
 ];
