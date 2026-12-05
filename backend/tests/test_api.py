@@ -115,12 +115,18 @@ def test_unknown_ids_bad_quiz_and_strict_integer_indices(client, lesson):
         assert session.scalar(select(func.count()).select_from(Attempt)) == 0
 
 
-def test_demo_rejects_unrelated_material_and_unsupported_style(client):
-    document = upload(client, b"An original lesson about rocks.").json()
-    response = generate(client, document["document_id"])
-    assert response.status_code == 422
-    assert "renewable_energy.txt" in response.json()["detail"]
-    response = client.post("/api/generate", json={"document_id": document["document_id"], "genre": "mystery"})
+def test_demo_templates_any_document_but_fixture_keeps_its_style_limit(client, lesson):
+    text = (b"Rocks form in three ways. Igneous rocks cool from molten magma beneath the surface of the earth. "
+            b"Sedimentary rocks are made of layers of sediment pressed together over millions of years. "
+            b"Metamorphic rocks change form under intense heat and pressure deep underground.")
+    chapter = generate(client, upload(client, text).json()["document_id"])
+    assert chapter.status_code == 200, chapter.text
+    chapter = chapter.json()
+    assert chapter["generation_mode"] == "demo" and chapter["validation"]["status"] == "not_run"
+    assert chapter["concepts"][0]["source_excerpt"] in text.decode()
+    assert chapter["quiz"]["options"] and "correct_index" not in str(chapter)
+    document_id = upload(client, lesson).json()["document_id"]
+    response = client.post("/api/generate", json={"document_id": document_id, "genre": "mystery"})
     assert response.status_code == 422
 
 
