@@ -24,6 +24,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Faster first read: live story generation is written in two calls, the opening strip first (readable as `draft_panels` partial after one short call) and strips 2-N, summary, arc and quiz second; `strip_plan` assigns concepts to strips; `STORY_STAGED=false` restores the single call.
 - A lesson is never lost to a failed check: the correction round rewrites only the failing strips, and anything still failing is published with `validation.status: "warnings"`, per-panel `issues`, and `quote_only` panels (dialogue replaced by the textbook quote) when facts failed two rounds; an unavailable reviewer publishes `not_run`.
 - Retrieval for story context skips documents that are not indexed yet and is capped at 3 seconds.
 - Garbled-font pages and scanned pages now get separate extraction warnings; with OCR off, garbled pages keep their original text layer.
