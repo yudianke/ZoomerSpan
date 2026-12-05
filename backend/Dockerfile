@@ -2,6 +2,9 @@
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app/backend
+# OCR for scanned PDFs (OCR_PROVIDER=tesseract). More languages: add tesseract-ocr-<code> packages.
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt ./
 RUN python -m pip install -r requirements.txt
 # The visual engine reads its bundled demo art from /app/assets (two levels above app/visuals).

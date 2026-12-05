@@ -13,7 +13,7 @@ from app.providers.resolve import _applied, apply_environment, mask_secret, rese
 SECRET = "sk-test-0123456789abcdef"
 MANAGED = ["APP_MODE", "PROVIDER_PRESET", "VISUAL_MODE", "ADMIN_TOKEN", "SETTINGS_ALLOW_PRIVATE", "LLM_BASE_URL", "LLM_API_KEY", "LLM_TEXT_MODEL",
            "LLM_RESPONSE_FORMAT", "OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_TEXT_MODEL", "LLM_API_STYLE", "EMBEDDING_BASE_URL", "EMBEDDING_API_KEY", "EMBEDDING_MODEL",
-           "IMAGE_PROVIDER", "OPENAI_IMAGE_MODEL", "COMFYUI_URL"]
+           "IMAGE_PROVIDER", "OPENAI_IMAGE_MODEL", "COMFYUI_URL", "OCR_PROVIDER", "OCR_MODEL", "OCR_LANG", "OCR_MAX_PAGES"]
 
 
 @pytest.fixture(autouse=True)
@@ -295,3 +295,43 @@ def test_production_cors_uses_the_whitelist_only(tmp_path, monkeypatch):
     with TestClient(create_app(settings)) as client:
         assert client.get("/api/health", headers={"Origin": "http://localhost:3001"}).headers.get("access-control-allow-origin") is None
         assert client.get("/api/health", headers={"Origin": "https://app.example"}).headers["access-control-allow-origin"] == "https://app.example"
+
+
+# --- OCR ------------------------------------------------------------------------------------------
+
+def test_local_preset_defaults_to_tesseract_and_others_to_off():
+    assert resolve({}, {"preset": "local"}).get("OCR_PROVIDER") == "tesseract"
+    assert resolve({}, {"preset": "gateway"}).get("OCR_PROVIDER") == ""  # unset = off
+    assert resolve({}, {"preset": "gateway", "ocr": {"provider": "llm", "model": "vision-x"}}).get("OCR_MODEL") == "vision-x"
+
+
+def test_ocr_settings_refresh_the_running_settings_and_validate_numbers(api):
+    assert api.put("/api/settings", json={"preset": "local", "ocr": {"max_pages": "40", "lang": "eng+deu"}}).status_code == 200
+    assert (api.app.state.settings.ocr_provider, api.app.state.settings.ocr_max_pages, api.app.state.settings.ocr_lang) == ("tesseract", 40, "eng+deu")
+    api.put("/api/settings", json={"preset": "demo", "ocr": {"max_pages": None, "lang": None}})
+    assert (api.app.state.settings.ocr_provider, api.app.state.settings.ocr_max_pages) == ("off", 20)
+    for bad in ({"max_pages": "abc"}, {"max_pages": "0"}, {"dpi": "1.5"}, {"provider": "magic"}):
+        assert api.put("/api/settings", json={"ocr": bad}).status_code == 422
+
+
+@pytest.mark.parametrize("info,status,text", [
+    ((None, [], ""), "error", "not installed"),
+    (("/usr/bin/tesseract", ["eng", "osd"], ""), "ok", "2 languages"),
+    (("/usr/bin/tesseract", ["eng"], ""), "warning", "deu"),
+    (("/usr/bin/tesseract", [], "CalledProcessError"), "error", "--list-langs failed"),
+])
+def test_ocr_probe_checks_tesseract_and_language_packs(api, monkeypatch, info, status, text):
+    monkeypatch.setattr(probe, "_tesseract_info", lambda: info)
+    lang = {"lang": "eng+deu"} if status == "warning" else {}
+    api.put("/api/settings", json={"preset": "local", "ocr": lang})
+    result = api.post("/api/settings/test", json={"targets": ["ocr"]}).json()["results"]["ocr"]
+    assert result["status"] == status and text in result["detail"]
+
+
+def test_ocr_probe_llm_engine_needs_a_vision_model_and_skips_when_off(api, monkeypatch):
+    monkeypatch.setattr(probe, "TRANSPORT", mock_transport(lambda r: httpx.Response(200, json={"data": [{"id": "vision-x"}]})))
+    assert api.post("/api/settings/test", json={"targets": ["ocr"]}).json()["results"]["ocr"]["status"] == "skipped"
+    api.put("/api/settings", json={"preset": "gateway", "llm": {"base_url": "https://gw/v1", "api_key": SECRET}, "ocr": {"provider": "llm"}})
+    assert "OCR_MODEL" in api.post("/api/settings/test", json={"targets": ["ocr"]}).json()["results"]["ocr"]["detail"]
+    api.put("/api/settings", json={"ocr": {"model": "vision-x"}})
+    assert api.post("/api/settings/test", json={"targets": ["ocr"]}).json()["results"]["ocr"]["status"] == "ok"

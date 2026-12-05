@@ -1,7 +1,7 @@
 import { request } from "./api";
 import { log } from "./log";
 
-export type Provider = "llm" | "embedding" | "image";
+export type Provider = "llm" | "embedding" | "image" | "ocr";
 export type Source = "env" | "file" | "inherited" | "preset" | "unset";
 
 export type FieldInfo = {
@@ -35,6 +35,7 @@ export type ProbeResult = {
   latency_ms: number | null;
   detail: string;
   models?: string[];
+  languages?: string[];
 };
 export type TestResults = Partial<Record<Provider, ProbeResult>>;
 

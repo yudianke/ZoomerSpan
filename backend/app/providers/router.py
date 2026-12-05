@@ -13,7 +13,7 @@ from .resolve import Resolved, apply_environment, mask_secret, resolve
 
 log = logging.getLogger("app.providers.router")
 router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(require_admin)])
-PROVIDER_LABELS = {"llm": "Text model (LLM)", "embedding": "Embeddings (search)", "image": "Image generation"}
+PROVIDER_LABELS = {"llm": "Text model (LLM)", "embedding": "Embeddings (search)", "image": "Image generation", "ocr": "Scanned pages (OCR)"}
 
 
 class SettingsUpdate(BaseModel):
@@ -24,6 +24,7 @@ class SettingsUpdate(BaseModel):
     llm: dict[str, str | None] | None = None
     embedding: dict[str, str | None] | None = None
     image: dict[str, str | None] | None = None
+    ocr: dict[str, str | None] | None = None
 
 
 class TestRequest(BaseModel):
@@ -77,15 +78,39 @@ def _validate(update: SettingsUpdate) -> tuple[str | None, dict[str, dict[str, s
                 raise HTTPException(422, f"{provider}.{key} contains invalid characters or is too long.")
             if value and spec.url and not re.fullmatch(r"https?://[^\s/]+(/\S*)?", value):
                 raise HTTPException(422, f"{provider}.{key} must be an http(s) URL.")
+            if value and spec.number:
+                try:
+                    number = (int if spec.number == "int" else float)(value)
+                except ValueError:
+                    number = 0
+                if number <= 0:
+                    raise HTTPException(422, f"{provider}.{key} must be a positive {'integer' if spec.number == 'int' else 'number'}.")
             if value and spec.choices and value not in spec.choices:
                 raise HTTPException(422, f"{provider}.{key} must be one of {', '.join(spec.choices)}.")
         changes[provider] = section
     return update.preset, changes
 
 
+def refresh_ocr(settings) -> None:
+    """Upload extraction reads settings.ocr_*: re-read them from the environment (same defaults as Settings.from_env)."""
+    env = os.environ.get
+    try:
+        settings.ocr_provider = env("OCR_PROVIDER") or "off"
+        settings.ocr_model = env("OCR_MODEL") or ""
+        settings.ocr_max_pages = int(env("OCR_MAX_PAGES") or 20)
+        settings.ocr_dpi = int(env("OCR_DPI") or 150)
+        settings.ocr_timeout_seconds = float(env("OCR_TIMEOUT_SECONDS") or 90)
+        settings.ocr_workers = int(env("OCR_WORKERS") or 3)
+        settings.ocr_lang = env("OCR_LANG") or "eng"
+        settings.ocr_min_text_quality = float(env("OCR_MIN_TEXT_QUALITY") or 0.9)
+    except (ValueError, AttributeError) as exc:  # a bad real-environment value must not break saving
+        log.warning("could not refresh OCR settings: %s", type(exc).__name__)
+
+
 def refresh_dependents(app, resolved: Resolved) -> None:
     """Modules that cache a client at startup pick up the new environment."""
     app.state.settings.app_mode = resolved.app_mode.value
+    refresh_ocr(app.state.settings)
     knowledge = getattr(app.state, "knowledge", None)
     if knowledge is not None:
         try:

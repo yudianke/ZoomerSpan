@@ -7,7 +7,7 @@ real environment > data/settings.json > preset default.
 from dataclasses import dataclass
 
 PRESETS = ("cloud", "gateway", "local", "demo")
-PROVIDERS = ("llm", "embedding", "image")
+PROVIDERS = ("llm", "embedding", "image", "ocr")
 
 # Local defaults. Models were checked against the Ollama library (ollama.com/library).
 LOCAL_LLM_BASE_URL = "http://localhost:11434/v1"
@@ -25,6 +25,7 @@ class Field:
     secret: bool = False
     choices: tuple[str, ...] = ()
     url: bool = False
+    number: str = ""  # "int" | "float": validated as a positive number
     hint: str = ""
 
 
@@ -45,6 +46,16 @@ FIELDS: tuple[Field, ...] = (
           hint="openai = images endpoint of the LLM base URL and key; comfyui = a ComfyUI server."),
     Field("image", "model", "OPENAI_IMAGE_MODEL", "Image model (openai)"),
     Field("image", "comfyui_url", "COMFYUI_URL", "ComfyUI URL", url=True),
+    Field("ocr", "provider", "OCR_PROVIDER", "Engine", choices=("off", "tesseract", "llm"),
+          hint="Reads scanned or garbled-font PDF pages. tesseract: local binary, fast, accurate boxes. "
+               "llm: a vision model on the LLM endpoint (text is good, vertical positions are off by about 30%)."),
+    Field("ocr", "model", "OCR_MODEL", "Vision model (llm engine)"),
+    Field("ocr", "lang", "OCR_LANG", "Tesseract languages", hint="For example eng or eng+chi_sim; each needs its language pack installed."),
+    Field("ocr", "max_pages", "OCR_MAX_PAGES", "Max pages per document", number="int"),
+    Field("ocr", "dpi", "OCR_DPI", "Render DPI", number="int"),
+    Field("ocr", "timeout_seconds", "OCR_TIMEOUT_SECONDS", "Timeout per page (s)", number="float"),
+    Field("ocr", "workers", "OCR_WORKERS", "Parallel workers", number="int"),
+    Field("ocr", "min_text_quality", "OCR_MIN_TEXT_QUALITY", "Re-read pages scoring below (0-1)", number="float"),
 )
 BY_ENV = {f.env: f for f in FIELDS}
 BY_KEY = {(f.provider, f.key): f for f in FIELDS}
@@ -74,6 +85,7 @@ PRESET_DEFAULTS: dict[str, dict[str, str]] = {
         "LLM_BASE_URL": LOCAL_LLM_BASE_URL, "LLM_API_KEY": "local", "LLM_API_STYLE": "chat",
         "LLM_TEXT_MODEL": LOCAL_LLM_MODEL, "IMAGE_PROVIDER": "comfyui", "COMFYUI_URL": LOCAL_COMFYUI_URL,
         "EMBEDDING_MODEL": LOCAL_EMBEDDING_MODEL,
+        "OCR_PROVIDER": "tesseract", "OCR_LANG": "eng",  # runs on this machine, fast, accurate boxes
     },
     "demo": {},
 }

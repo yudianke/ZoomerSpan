@@ -1,6 +1,8 @@
 """Connectivity checks for the configured providers. Never returns or logs keys."""
 import asyncio
 import logging
+import shutil
+import subprocess
 import time
 
 import httpx
@@ -126,9 +128,51 @@ async def _image(client, r: Resolved) -> dict:
     return result
 
 
-async def run(resolved: Resolved, targets=("llm", "embedding", "image")) -> dict:
+def _tesseract_info() -> tuple[str | None, list[str], str]:
+    """(path, installed language codes, error). Separate function so tests can replace it."""
+    exe = shutil.which("tesseract")
+    if not exe:
+        return None, [], ""
+    try:
+        out = subprocess.run([exe, "--list-langs"], capture_output=True, text=True, timeout=TIMEOUT, check=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return exe, [], type(exc).__name__
+    return exe, [line.strip() for line in out.stdout.splitlines()[1:] if line.strip()], ""
+
+
+async def _ocr(client, r: Resolved) -> dict:
+    engine = r.get("OCR_PROVIDER") or "off"
+    if engine == "off":
+        return _skipped("OCR is off: scanned pages are not read")
+    if engine == "llm":
+        model = r.get("OCR_MODEL")
+        if not r.get("LLM_API_KEY") or not r.get("LLM_BASE_URL"):
+            return _result("error", None, "the llm engine needs the LLM base URL and key")
+        if not model:
+            return _result("error", None, "the llm engine needs OCR_MODEL (a vision-capable model)")
+        result = await _models(client, r.get("LLM_BASE_URL"), r.get("LLM_API_KEY"), model, "ocr")
+        result["engine"] = "llm"
+        return result
+    if engine != "tesseract":
+        return _result("error", None, f"unknown OCR engine {engine!r}")
+    started = time.perf_counter()
+    exe, langs, error = await asyncio.to_thread(_tesseract_info)
+    if not exe:
+        return _result("error", started, "the tesseract command is not installed (macOS: brew install tesseract; Debian/Ubuntu: apt install tesseract-ocr; the Docker image includes it)")
+    if error:
+        return _result("error", started, f"tesseract found at {exe} but --list-langs failed ({error})")
+    wanted = [x for x in (r.get("OCR_LANG") or "eng").split("+") if x]
+    missing = [x for x in wanted if x not in langs]
+    if missing:
+        return _result("warning", started, f"language pack missing: {', '.join(missing)} (installed: {', '.join(langs) or 'none'})",
+                       engine="tesseract", languages=langs)
+    return _result("ok", started, f"tesseract with {len(langs)} languages ({', '.join(langs[:8])}{'...' if len(langs) > 8 else ''})",
+                   engine="tesseract", languages=langs)
+
+
+async def run(resolved: Resolved, targets=("llm", "embedding", "image", "ocr")) -> dict:
     """Probe each requested provider concurrently; one failure never hides the others."""
-    probes = {"llm": _llm, "embedding": _embedding, "image": _image}
+    probes = {"llm": _llm, "embedding": _embedding, "image": _image, "ocr": _ocr}
     async with httpx.AsyncClient(timeout=TIMEOUT, transport=TRANSPORT, follow_redirects=False, trust_env=False) as client:
         names = [t for t in probes if t in targets]
         outcomes = await asyncio.gather(*(probes[n](client, resolved) for n in names), return_exceptions=True)

@@ -11,7 +11,7 @@ import FieldRow from "./FieldRow";
 import ProbeChip from "./ProbeChip";
 
 const PRESET_TITLES: Record<string, string> = { demo: "Demo", local: "Local", cloud: "OpenAI cloud", gateway: "Gateway" };
-const PROVIDERS: Provider[] = ["llm", "embedding", "image"];
+const PROVIDERS: Provider[] = ["llm", "embedding", "image", "ocr"];
 
 export default function SettingsView() {
   const [view, setView] = useState<View | null>(null);

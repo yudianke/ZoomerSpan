@@ -37,7 +37,7 @@ Pick one on the Settings page or with `PROVIDER_PRESET`. Any single item can be 
 | Preset | Text (LLM) | Embeddings | Images | Needs |
 |---|---|---|---|---|
 | `demo` (default) | none | BM25 keyword search | placeholders | nothing |
-| `local` | OpenAI-compatible server on your machine, `chat` style (Ollama, LM Studio, llama.cpp server, vLLM) | BM25, or a local embedding model | ComfyUI | a local server, a GPU for images |
+| `local` | OpenAI-compatible server on your machine, `chat` style (Ollama, LM Studio, llama.cpp server, vLLM) | BM25, or a local embedding model | ComfyUI; scanned pages by tesseract | a local server, a GPU for images, `tesseract` for OCR |
 | `cloud` | OpenAI, `responses` style | OpenAI embeddings | OpenAI images | `LLM_API_KEY` |
 | `gateway` | any OpenAI-compatible gateway, `chat` style | same gateway | same gateway | `LLM_BASE_URL`, `LLM_API_KEY` |
 
@@ -60,6 +60,8 @@ Settings are resolved per item: **environment variable > `data/settings.json` (w
 | `IMAGE_PROVIDER` | `openai`; local `comfyui` | image | `openai` or `comfyui` |
 | `COMFYUI_URL` | local `http://127.0.0.1:8188` | image | ComfyUI server; more tuning variables (`COMFYUI_UNET`, `COMFYUI_STEPS`, ...) in [visual-engine setup](backend/app/visuals/README.md) |
 | `OPENAI_IMAGE_MODEL` | `gpt-image-2` | image | model for `IMAGE_PROVIDER=openai`, which uses the LLM endpoint and key (or `OPENAI_API_KEY` / `OPENAI_BASE_URL` if you set those yourself) |
+| `OCR_PROVIDER` | `off`; local `tesseract` | OCR | `off`, `tesseract` (local binary, fast, accurate boxes; installed in the Docker image) or `llm` (vision model on the LLM endpoint: good text, vertical positions off by about 30%) |
+| `OCR_MODEL`, `OCR_LANG`, `OCR_MAX_PAGES`, `OCR_DPI`, `OCR_TIMEOUT_SECONDS`, `OCR_WORKERS`, `OCR_MIN_TEXT_QUALITY` | `-`, `eng`, `20`, `150`, `90`, `3`, `0.9` | OCR | vision model for `llm`; tesseract language codes (each needs its pack: `tesseract-ocr-<code>`); limits and the text-quality threshold below which a page is re-read |
 | `ADMIN_TOKEN` | empty | access | see below |
 | `SETTINGS_FILE` | `backend/data/settings.json` | access | where the Settings page saves |
 | `BIND_ADDRESS`, `BACKEND_PORT`, `FRONTEND_PORT`, `PUBLIC_API_URL` | `127.0.0.1`, `8000`, `3000`, `http://localhost:8000` | Docker | published ports; the URL the browser uses for the API |
@@ -68,7 +70,7 @@ The complete list with comments is in [`.env.example`](.env.example) (Docker) an
 
 ### Settings API and access
 
-`GET /api/settings` returns the effective configuration with the source of each item (keys appear only as `configured` and `last4`). `PUT /api/settings` saves a preset and per-provider overrides (`null` removes an override). `POST /api/settings/test` probes each provider and reports status and latency: `GET /models` for the LLM, a real `/embeddings` call, ComfyUI `/system_stats`. All three accept requests only from this machine (no reverse-proxy headers, and a browser origin must be an allowed frontend). To use them remotely set `ADMIN_TOKEN` and send `Authorization: Bearer <token>`; the Settings page asks for it. Keys are stored in `settings.json` (mode 0600, git-ignored).
+`GET /api/settings` returns the effective configuration with the source of each item (keys appear only as `configured` and `last4`). `PUT /api/settings` saves a preset and per-provider overrides (`null` removes an override). `POST /api/settings/test` probes each provider and reports status and latency: `GET /models` for the LLM, a real `/embeddings` call, ComfyUI `/system_stats`, and for OCR whether the `tesseract` command exists and which language packs are installed. All three accept requests only from this machine (no reverse-proxy headers, and a browser origin must be an allowed frontend). To use them remotely set `ADMIN_TOKEN` and send `Authorization: Bearer <token>`; the Settings page asks for it. Keys are stored in `settings.json` (mode 0600, git-ignored).
 
 ### Local models (checked against the [Ollama library](https://ollama.com/library) at the time of writing)
 
