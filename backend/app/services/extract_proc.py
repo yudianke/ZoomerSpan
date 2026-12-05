@@ -84,7 +84,8 @@ def extract_worker(conn, content, settings, file_hash):
 def hard_timeout(settings):
     budget = settings.extract_hard_timeout_seconds
     if (settings.ocr_provider or "off").lower() != "off":  # OCR time is excluded from the soft limit, so budget it here
-        budget += settings.ocr_max_pages * settings.ocr_timeout_seconds / max(1, settings.ocr_workers)
+        per_page = 3 if settings.ocr_provider.lower() == "tesseract" else settings.ocr_timeout_seconds  # tesseract takes ~1 s a page
+        budget += settings.ocr_page_limit * per_page / max(1, settings.ocr_workers)
     return budget
 
 

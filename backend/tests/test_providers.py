@@ -320,7 +320,7 @@ def test_ocr_settings_refresh_the_running_settings_and_validate_numbers(api):
     assert api.put("/api/settings", json={"preset": "local", "ocr": {"max_pages": "40", "lang": "eng+deu"}}).status_code == 200
     assert (api.app.state.settings.ocr_provider, api.app.state.settings.ocr_max_pages, api.app.state.settings.ocr_lang) == ("tesseract", 40, "eng+deu")
     api.put("/api/settings", json={"preset": "demo", "ocr": {"max_pages": None, "lang": None}})
-    assert (api.app.state.settings.ocr_provider, api.app.state.settings.ocr_max_pages) == ("off", 20)
+    assert (api.app.state.settings.ocr_provider, api.app.state.settings.ocr_max_pages) == ("off", None)
     for bad in ({"max_pages": "abc"}, {"max_pages": "0"}, {"dpi": "1.5"}, {"provider": "magic"}):
         assert api.put("/api/settings", json={"ocr": bad}).status_code == 422
 
@@ -353,7 +353,7 @@ def test_empty_variables_are_removed_so_module_defaults_apply(monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "")
     apply_environment({})
     assert "OCR_MAX_PAGES" not in os.environ and "LLM_API_KEY" not in os.environ
-    assert Settings.from_env().ocr_max_pages == 20
+    assert Settings.from_env().ocr_max_pages is None
 
 
 # --- SSRF guard (SEC-13) ----------------------------------------------------------------------------

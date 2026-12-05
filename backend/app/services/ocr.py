@@ -233,7 +233,7 @@ def config_tag(settings):
     name, _ = provider_status(settings)
     if not name:
         return ""
-    digest = hashlib.sha1(f"{name}|{settings.ocr_model}|{settings.ocr_max_pages}|{settings.ocr_dpi}|"
+    digest = hashlib.sha1(f"{name}|{settings.ocr_model}|{settings.ocr_page_limit}|{settings.ocr_dpi}|"
                           f"{settings.ocr_min_text_quality}".encode()).hexdigest()[:6]
     return f"o{digest}"
 

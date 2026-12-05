@@ -256,7 +256,7 @@ def extract_pdf(pdf, settings, file_hash=None):
     ocr_info.update(stats)
     if candidates:
         name, reason = ocr.provider_status(settings)
-        picked = candidates[:settings.ocr_max_pages] if name else []
+        picked = candidates[:settings.ocr_page_limit] if name else []
         ocr_info["skipped"] = [n for n, _ in candidates[len(picked):]]
         if name:
             ocr_started = time.monotonic()
@@ -264,7 +264,8 @@ def extract_pdf(pdf, settings, file_hash=None):
             ocr_info.update(provider=name, pages=report["pages"], failed=report["failed"])
             started += time.monotonic() - ocr_started
             if ocr_info["skipped"]:
-                warnings.append(f"OCR covered {len(picked)} page(s); {len(ocr_info['skipped'])} more need it (OCR_MAX_PAGES={settings.ocr_max_pages}).")
+                warnings.append(f"OCR processed only {len(picked)} of {len(candidates)} page(s) that need it; the rest keep their original text "
+                                f"(raise OCR_MAX_PAGES, now {settings.ocr_page_limit}).")
             if report["failed"]:
                 warnings.append(f"OCR failed on page(s) {report['failed'][:8]}; their original text was kept.")
             if ocr_results:
