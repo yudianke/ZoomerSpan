@@ -77,7 +77,7 @@ class Library:
                  sum(len(p["text"]) for p in pages))
         try:
             extra = {"progress": progress} if progress else {}
-            record = await self.pipeline.generate({"id": document_id, "pages": pages}, genre, difficulty, previous, feedback, **extra)
+            record = await self.pipeline.generate({"id": document_id, "pages": pages, "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, **extra)
             self.link(record, entry, records, figures)
             record["section_id"], record["origin"] = section_id, origin
             chapter = public_chapter(record, figures)
