@@ -18,7 +18,8 @@ def test_real_agent_exports_through_backend_with_fake_provider(settings, lesson,
     monkeypatch.setenv("AGENT_RAW_DIR", str(tmp_path / "provider_raw"))
     monkeypatch.setenv("OPENAI_API_KEY", "")
     concepts = demo.concepts_for([{"page": 1, "text": lesson.decode()}])
-    concept = {**concepts[0], "definitions": [], "formulas": ["E = P x t"], "examples": []}
+    concept = {**concepts[0], "definitions": [], "formulas": ["E = P x t"], "examples": [],
+               "learning_objective":"Calculate energy"}
     # Task 2 assigns IDs from names; fake story outputs must reference that resulting ID.
     concept_id = "energy_and_power"
     def output_draft(feedback=None):
@@ -35,7 +36,7 @@ def test_real_agent_exports_through_backend_with_fake_provider(settings, lesson,
               "covered_concept_ids":[concept_id], "answer_correct":True}
     corrected = output_draft()
     corrected["panels"][0]["dialogue"][0]["text"] += " We assume constant power and no losses."
-    outputs = [{"learning_objectives":["Calculate energy"], "concepts":[concept]}, output_draft()]
+    outputs = [{"concepts":[concept]}, output_draft()]
     outputs += [failed, corrected, passed] if requires_correction else [passed]
     outputs += [output_draft({"kind":"remediation"}), passed]
     calls = []
@@ -76,3 +77,6 @@ def test_inconsistent_task2_validation_cannot_pass():
     result = {"passed":True, "issues":[], "uncovered_concept_ids":[],
               "answer_correct":False, "correction_instructions":[]}
     assert normalize_agent_result("validate_chapter", result)["status"] == "failed"
+    result["answer_correct"] = True
+    assert normalize_agent_result("validate_chapter", result)["status"] == "passed"
+    assert normalize_agent_result("extract_knowledge", {"learning_objectives":[], "concepts":[{"id":"c1"}]}) == [{"id":"c1"}]

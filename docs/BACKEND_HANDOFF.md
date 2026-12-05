@@ -23,7 +23,7 @@ async def validate_chapter(pages, concepts, draft): ...
 - `previous_chapter` is the **private draft** of the last saved chapter, including its characters, panels and quiz. It is `None` for an initial chapter. Metadata is passed separately as `genre` and `difficulty`.
 - Validation returns `{"status":"passed"|"failed","notes":[...]}`; check claims, formulas, answer correctness, context assumptions and coverage. `not_run` is forbidden for live content. Structural checks alone are not academic validation.
 
-Task 2 was merged upstream during implementation and is now included unchanged via a merge from `origin/main` (`90f7a3f`). Its actual exports are supported in the service adapter: `{learning_objectives, concepts}` is unwrapped to the concept list; `{passed, issues, uncovered_concept_ids, answer_correct, correction_instructions}` becomes v1 `{status, notes}`. An incorrect answer, uncovered concepts or error issue prevents `passed` even if that boolean is inconsistent. Extra extraction metadata is not exposed in the v1 concept model. The current extractor caps processed text at 60,000 characters; keep live lessons short.
+Task 2 and Task 3 were integrated upstream during implementation and are included unchanged via `origin/main` (`49c0297`, team PR #6). Current Task 2 exports a concept list and a validation report containing `status`/`notes` plus private diagnostic fields, matching v1. The adapter also supports its earlier exports: `{learning_objectives, concepts}` is unwrapped; `{passed, issues, uncovered_concept_ids, answer_correct, correction_instructions}` becomes v1 `{status, notes}`. For that legacy report, an incorrect answer, uncovered concepts or error issue prevents `passed` even if the boolean is inconsistent. Extra extraction metadata is not exposed in the v1 concept model. The current extractor caps processed text at 60,000 characters; keep live lessons short.
 
 ### Feedback payloads
 
@@ -70,7 +70,7 @@ Return `{"images":{"p1":"/media/<chapter_uuid>/p1.webp","p2":null},"visual_mode"
 
 The existing `feature/visual-engine` implementation was inspected. It accepts optional `media_root`; the adapter detects and passes this argument, so `MEDIA_DIR` is authoritative even though Task 3 also defines `VISUAL_MEDIA_ROOT`. If replacing it with the minimal two-argument interface, read the same configured `MEDIA_DIR` in your module. Existing extra `panel_modes` and `errors` fields are internal. `mixed` is mapped conservatively: any placeholder → `placeholder`; otherwise any live → `live`; all cached → `cached`.
 
-Task 3's food-chain example and pre-rendered assets remain independent. They do not match the energy demo, so Task 1 does not reuse them for that story. Demo mode never invokes the renderer, including when an API key is present. Live mode catches missing visual dependencies/errors/timeouts and retains validated text with placeholders. To enable Task 3 after integration, install its `backend/app/visuals/requirements.txt` as well; its files are not copied into this backend branch.
+Task 3's food-chain example and pre-rendered assets remain independent. They do not match the energy demo, so Task 1 does not reuse them for that story. Demo mode never invokes the renderer, including when an API key is present. Live mode catches missing visual dependencies/errors/timeouts and retains validated text with placeholders. Task 3 is now present from the upstream team integration; the merged `backend/requirements.txt` includes its dependencies. Its files were not rewritten by Task 1.
 
 ## Task 4: frontend
 
@@ -89,14 +89,14 @@ Real functionality: multipart parsing, PDF/TXT validation, SQLite persistence, s
 
 Demo: original lesson and four-panel initial/remedial/advanced fixtures, null images, `generation_mode=demo`, `validation.status=not_run`. Demo verifies fixture identity, not real academic correctness through an agent.
 
-Task 2's three modules are now present and adapted; live text still requires its provider dependencies and environment configuration (or a matching cache). Task 3's branch exists but is not merged here; its original renderer at `924feab` was tested from an isolated temporary snapshot: four energy-placeholder WebP images were served successfully, and its own food-chain fixture returned four cached images. The adapter can integrate that branch without backend changes. Task 4's app is outside this task. The no-key demo is runnable; there is no claim of end-to-end paid-provider validation.
+Task 2 and Task 3 are now present from the team's upstream integration, with their dependencies included. Live text/images still require provider environment configuration (or a matching cache). Task 3's original renderer at `924feab` was also tested from an isolated temporary snapshot: four energy-placeholder WebP images were served successfully, and its own food-chain fixture returned four cached images. Task 4's app is outside this task and was absent at the last sync. The no-key demo is runnable; there is no claim of end-to-end paid-provider validation.
 
 ## Verification performed
 
-- Final combined command: `python -m pytest backend/tests backend/app/agents/test_agents.py -q` — **45 passed** (36 backend/integration tests and 9 existing Task 2 tests).
+- Final combined command: `python -m pytest backend/tests backend/app/agents/test_agents.py backend/app/visuals/test_visuals.py -q` — **55 passed in 7.83s**, without warnings (36 backend/integration tests, 9 existing Task 2 tests and 10 existing Task 3 tests).
 - Offline backend tests cover the full demo, both answer branches, restart persistence, actual generated PDF page numbers/truncation, bad input, private DTO filtering, bounded validation, answer durability, timeouts, cache replay, media isolation and Task 3 status adaptation.
 - Actual Task 2 functions are exercised through the HTTP pipeline with fake provider responses, including validation correction and remediation; raw response files are verified. Its own existing offline tests are also run.
 - Real Uvicorn on localhost:8000 was tested with the README PowerShell commands: upload, generate, wrong-answer remediation and correct-answer advancement all succeeded.
-- No paid API calls were made. The installed Starlette emits a non-failing deprecation warning for its httpx TestClient transport.
+- No paid API calls were made. Before the integrated OpenAI dependency installed httpx2, Starlette emitted a non-failing warning for its older httpx TestClient transport.
 
 Database schema uses `documents`, `chapters`, `attempts`, with JSON for pages/concepts/private drafts. Attempts commit before continuation awaits. The backend holds no SQLite session/transaction while awaiting agents or images. Schema is created on startup; this new MVP has no migration framework. Runtime DB, caches and media are ignored by Git and survive restart.
