@@ -129,7 +129,18 @@ def test_provider_unavailable_warns(client, settings):
         pdf.new_page().insert_text((72, 100), BODY[:300])
         pdf.new_page().insert_image(pymupdf.Rect(0, 0, 595, 842), stream=pymupdf.open(stream=scanned_pdf([BODY]), filetype="pdf")[0].get_pixmap(dpi=50).tobytes("png"))
         doc = post_doc(client, pdf.tobytes())
-    assert any("need OCR" in w for w in doc["warnings"])
+    assert any("no text layer" in w and "OCR_PROVIDER" in w for w in doc["warnings"])
+
+
+def test_garbled_pages_with_ocr_off_keep_text_and_get_own_warning(client):
+    with pymupdf.open() as pdf:
+        for _ in range(3):
+            pdf.new_page().insert_textbox(pymupdf.Rect(72, 100, 523, 400), GARBLED, fontsize=12)
+        doc = post_doc(client, pdf.tobytes())
+    assert any("3 page(s) have garbled text" in w for w in doc["warnings"])
+    assert not any("scanned or image-only" in w for w in doc["warnings"])
+    page = client.get(f"/api/documents/{doc['id']}/pages/1").json()
+    assert "QU4ST8ONS" in page["blocks"][0]["text"]  # original layer used
 
 
 def test_tesseract_parser():
