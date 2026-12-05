@@ -122,7 +122,7 @@ $right = Invoke-RestMethod http://localhost:8000/api/answer -Method Post -Conten
 $right | ConvertTo-Json -Depth 20
 ```
 
-Both responses contain a complete `next_chapter`; use its own ID and quiz for further answers. `mastery` is only the latest 0/1 answer result per document/concept, not a validated ability score. The demo's images are `null`, visual mode is `placeholder`, and academic validation is honestly `not_run`. Render text/dialogue/alt text without images. A public sample for frontend development is [`chapter.public.json`](backend/app/services/fixtures/chapter.public.json).
+Both responses contain a complete `next_chapter`; use its own ID and quiz for further answers. `mastery` is only the latest 0/1 answer result per document/concept, not a validated ability score. The opening Renewable Energy chapter serves four bundled illustrations and reports `visual_mode=cached`. Continuations and unrelated demo lessons use placeholders. Demo academic validation reports `not_run`. A public sample for frontend development is [`chapter.public.json`](backend/app/services/fixtures/chapter.public.json).
 
 Uploads accept UTF-8 TXT or a text-based PDF up to **50 MiB** (`MAX_UPLOAD_MB`) and **600 pages** (`MAX_PDF_PAGES`); a whole textbook is extracted at upload (about 2 s for 232 pages) into pages, Module/Lesson sections, figures with captions and figure references. `page_count` is the original total and `truncated` flags a page or time limit. Scanned PDFs (no text layer) are rejected and garbled pages carry a low `text_quality`; there is no OCR. Generation is per section. This local single-learner MVP does not implement authentication.
 
