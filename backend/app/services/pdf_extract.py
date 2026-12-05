@@ -8,6 +8,7 @@ import logging
 import math
 import re
 import time
+import unicodedata
 from collections import Counter, defaultdict
 
 import pymupdf
@@ -92,6 +93,28 @@ class Box:
 
     def list(self):
         return [round(self.x0, 1), round(self.y0, 1), round(self.x1, 1), round(self.y1, 1)]
+
+
+LIGATURES = {c: unicodedata.normalize("NFKC", c) for c in "\ufb00\ufb01\ufb02\ufb03\ufb04\ufb05\ufb06"}
+LIGATURE_TABLE = str.maketrans(LIGATURES)
+BAD_CHARS = re.compile("[\ufffd\ue000-\uf8ff\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def text_quality(text):
+    """0..1 estimate that `text` is real readable text (broken font encodings give private-use or consonant soup).
+
+    Pages with no text return 0.0 so callers can send them to OCR."""
+    chars = [c for c in text if not c.isspace()]
+    if not chars:
+        return 0.0
+    bad = len(BAD_CHARS.findall(text)) + len(re.findall(r"\(cid:\d+\)", text)) * 6
+    sane = max(0.0, 1 - bad / len(chars))
+    letters = re.findall(r"[A-Za-z]+", text)
+    latin = sum(map(len, letters)) / len(chars)
+    if latin > 0.5 and letters:
+        vowelled = sum(1 for w in letters if len(w) <= 25 and re.search(r"[aeiouyAEIOUY]", w)) / len(letters)
+        sane *= 0.4 + 0.6 * vowelled
+    return round(min(sane, 1.0), 3)
 
 
 def join_lines(lines):
@@ -220,11 +243,12 @@ def extract_pdf(pdf, settings):
             sizes[round(block["size"] * 2) / 2] += block["chars"]
         images = []
         try:
-            for info in page.get_image_info(xrefs=True):
+            # xrefs=True would decode and md5 every image (5 s of 6.6 s on a 232-page book): identify repeats by geometry.
+            for info in page.get_image_info():
                 box = Box(*info["bbox"]).clip(W, H)
-                images.append({"xref": info.get("xref") or 0, "box": box, "px": (info["width"], info["height"])})
-                if info.get("xref"):
-                    xref_pages[info["xref"]].add(index)
+                sig = (info["width"], info["height"], round(box.w / 3), round(box.h / 3))
+                images.append({"xref": sig, "box": box, "px": (info["width"], info["height"])})
+                xref_pages[sig].add(index)
         except Exception as exc:
             log.warning("extract page=%s image_info_error=%s", index + 1, type(exc).__name__)
         clusters = []
@@ -438,12 +462,16 @@ def extract_pdf(pdf, settings):
                              "target_figure_id": resolve(kind, number, page["page"]),
                              "context": _sentence(block["text"], max(start, 0), max(start, 0) + len(matched))})
         n_refs += len(refs)
+        page_text = "\n\n".join(b["text"] for b in blocks_out)
         pages.append({"page": page["page"], "width": round(page["W"], 1), "height": round(page["H"], 1),
-                      "text": "\n\n".join(b["text"] for b in blocks_out), "blocks": blocks_out, "references": refs})
+                      "text": page_text, "text_quality": text_quality(page_text), "blocks": blocks_out, "references": refs})
     try:
         toc = [[int(l), str(t).strip(), int(p)] for l, t, p in pdf.get_toc() if t and str(t).strip() and 1 <= p <= total]
     except Exception:
         toc = []
+    poor = [p["page"] for p in pages if p["text"].strip() and p["text_quality"] < 0.6]
+    if poor:
+        warnings.append(f"{len(poor)} page(s) have garbled text (broken font encoding), e.g. pages {poor[:8]}; OCR is not supported yet.")
     empty = [p["page"] for p in pages if not p["text"].strip()]
     if empty and len(empty) < len(pages):
         warnings.append(f"{len(empty)} page(s) have no text layer (scanned or image-only), e.g. pages {empty[:8]}; OCR is not supported.")

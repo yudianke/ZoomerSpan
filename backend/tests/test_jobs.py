@@ -354,7 +354,7 @@ def test_demo_job_rejects_unsupported_genre_without_retry(settings, lesson):
         document_id = upload(client, lesson).json()["document_id"]
         job_id = client.post("/api/jobs/generate", json={"document_id": document_id, "genre": "scifi"}).json()["job_id"]
         job = wait_done(client, job_id)
-        assert job["status"] == "failed" and job["attempts"] == 1 and "Demo mode supports" in job["error"]["message"]
+        assert job["status"] == "failed" and job["attempts"] == 1 and "supports genre=fantasy" in job["error"]["message"]
         assert client.post("/api/jobs/generate", json={"document_id": "00000000-0000-4000-8000-000000000000"}).status_code == 404
 
 

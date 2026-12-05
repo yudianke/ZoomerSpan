@@ -2,7 +2,6 @@
 import asyncio
 import json
 import logging
-import os
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request
@@ -10,13 +9,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Annotated
 
-from app.schemas import Slug
+from app.schemas import Lang, Slug
 from app.services.errors import ServiceError
 from . import store as S
 
 log = logging.getLogger(__name__)
 HEARTBEAT_SECONDS = 15
-MAX_QUEUED_JOBS = int(os.getenv("JOBS_MAX_QUEUED", "20"))  # queued + running + retrying
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
 
@@ -25,6 +23,8 @@ class GenerateJobRequest(BaseModel):
     document_id: UUID
     genre: Slug = "fantasy"
     difficulty: Slug = "beginner"
+    output_language: Lang = "auto"
+    keep_terms_in_source_language: bool = True
     section_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$")] | None = None
 
 
@@ -49,14 +49,11 @@ async def submit_generate(body: GenerateJobRequest, request: Request):
     """Start chapter generation in the background. Returns at once with the job id."""
     manager = request.app.state.jobs
     await asyncio.to_thread(request.app.state.database.document, str(body.document_id))  # 404 early
-    active = await asyncio.to_thread(manager.store.count_active)
-    if active >= MAX_QUEUED_JOBS:  # a full queue means paid generation is already backed up
-        log.warning("jobs submit rejected: queue full active=%s cap=%s", active, MAX_QUEUED_JOBS)
-        raise ServiceError(429, "The generation queue is full. Please try again in a minute.")
-    key = f"generate_chapter:{body.document_id}:{body.section_id}:{body.genre}:{body.difficulty}"
+    key = f"generate_chapter:{body.document_id}:{body.section_id}:{body.genre}:{body.difficulty}:{body.output_language}:{body.keep_terms_in_source_language}"
     job_id, created = await manager.enqueue_ex("generate_chapter", {
         "document_id": str(body.document_id), "section_id": body.section_id, "genre": body.genre,
-        "difficulty": body.difficulty}, key)
+        "difficulty": body.difficulty,
+        "output_language": body.output_language, "keep_terms_in_source_language": body.keep_terms_in_source_language}, key)
     job = await manager.get(job_id)
     return {"job_id": job_id, "status": job["status"], "deduped": not created}
 

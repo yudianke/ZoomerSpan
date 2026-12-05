@@ -1,4 +1,4 @@
-export default function Choice({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (v: string) => void }) {
+export default function Choice({ label, options, value, onChange, display }: { label: string; options: string[]; value: string; onChange: (v: string) => void; display?: (v: string) => string }) {
   return (
     <fieldset className="mt-4">
       <legend className="font-bold">{label}</legend>
@@ -11,7 +11,7 @@ export default function Choice({ label, options, value, onChange }: { label: str
             onClick={() => onChange(option)}
             className={`rounded-full border px-4 py-1.5 font-bold capitalize ${value === option ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-soft"}`}
           >
-            {option}
+            {display ? display(option) : option}
           </button>
         ))}
       </div>

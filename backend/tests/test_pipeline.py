@@ -21,10 +21,13 @@ class FakeAgents:
         self.events.append("extract")
         return demo.concepts_for(pages)
 
-    async def generate_chapter(self, concepts, genre, difficulty, previous_chapter=None, feedback=None):
+    async def generate_chapter(self, concepts, genre, difficulty, previous_chapter=None, feedback=None,
+                               output_language=None, keep_terms_in_source_language=None):
         self.events.append("story")
         self.story_calls.append(deepcopy({"concepts": concepts, "genre": genre, "difficulty": difficulty,
-                                         "previous_chapter": previous_chapter, "feedback": feedback}))
+                                         "previous_chapter": previous_chapter, "feedback": feedback,
+                                         "output_language": output_language,
+                                         "keep_terms": keep_terms_in_source_language}))
         return demo.chapter_draft(previous_chapter, (feedback or {}).get("learning_feedback", feedback))
 
     async def validate_chapter(self, pages, concepts, draft):
@@ -249,3 +252,16 @@ def test_only_first_five_pdf_pages_reach_live_agents(settings):
         assert result.status_code == 200, result.text
         assert [page["page"] for page in pages_seen] == [1, 2, 3, 4, 5]
         assert result.json()["concepts"][0]["source_page"] == 3
+
+
+def test_output_language_reaches_story_agent(settings, lesson):
+    settings.app_mode = "live"
+    agents = FakeAgents()
+    with TestClient(create_app(settings, agents=agents.functions(), renderer=agents.render)) as client:
+        doc = upload(client, lesson).json()["document_id"]
+        assert generate(client, doc).status_code == 200
+        assert agents.story_calls[-1]["output_language"] is None  # default keeps the source language
+        body = {"document_id": doc, "output_language": "zh-CN", "keep_terms_in_source_language": True}
+        assert client.post("/api/generate", json=body).status_code == 200
+        assert agents.story_calls[-1]["output_language"] == "zh-CN"
+        assert agents.story_calls[-1]["keep_terms"] is True

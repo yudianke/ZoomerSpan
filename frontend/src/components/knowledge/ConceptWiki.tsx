@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
-  RELATION_KINDS, isSampleData, getConcept, pageHref, prerequisiteChain, relationKind, sectionHref,
+  RELATION_VIEWS, getConcept, isSampleData, pageHref, prerequisiteChain, sectionHref, typeColor,
   type ConceptDetail,
 } from "@/lib/api/knowledge";
 
@@ -36,7 +36,14 @@ export default function ConceptWiki({ conceptId }: { conceptId: string }) {
     );
   if (!concept) return <p className="text-muted" role="status">Loading concept...</p>;
 
-  const grouped = RELATION_KINDS.map((k) => ({ ...k, items: concept.relations.filter((r) => relationKind(r.type) === k.kind) })).filter((g) => g.items.length);
+  const known = new Set<string>(RELATION_VIEWS.map((v) => v.view));
+  const grouped = RELATION_VIEWS.map((v) => ({
+    key: v.view,
+    label: v.label,
+    color: typeColor(v.type),
+    // unknown views from a newer backend fall into "Related"
+    items: concept.relations.filter((r) => (known.has(r.view) ? r.view : "related_to") === v.view),
+  })).filter((g) => g.items.length);
   const firstDoc = concept.appearances[0]?.document_id;
 
   return (
@@ -77,14 +84,14 @@ export default function ConceptWiki({ conceptId }: { conceptId: string }) {
           <h2 className="text-2xl font-bold text-navy">Relationships</h2>
           <div className="mt-3 grid gap-4 md:grid-cols-2">
             {grouped.map((g) => (
-              <div key={g.kind} className="card p-4" style={{ borderTop: `4px solid ${g.color}` }}>
+              <div key={g.key} className="card p-4" style={{ borderTop: `4px solid ${g.color}` }}>
                 <h3 className="font-bold" style={{ color: g.color }}>{g.label}</h3>
                 <ul className="mt-2 space-y-2">
                   {g.items.map((r) => (
-                    <li key={`${r.type}:${r.target_id}`}>
+                    <li key={`${r.view}:${r.target_id}`}>
                       <Link href={`/wiki/${encodeURIComponent(r.target_id)}`} className="font-semibold text-brand hover:underline">{r.target_name}</Link>
-                      {r.page != null && firstDoc && (
-                        <Link href={pageHref(firstDoc, r.page, r.target_name)} className="ml-2 text-xs text-muted hover:underline">p.{r.page}</Link>
+                      {r.page != null && (concept.document_id ?? firstDoc) && (
+                        <Link href={pageHref((concept.document_id ?? firstDoc)!, r.page, r.target_name)} className="ml-2 text-xs text-muted hover:underline">p.{r.page}</Link>
                       )}
                       {r.evidence && <p className="text-sm text-muted">&ldquo;{r.evidence}&rdquo;</p>}
                     </li>

@@ -25,7 +25,7 @@ class Settings:
     visual_timeout_seconds: float = 120
     agent_cache_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/agent_cache")
     agent_cache_enabled: bool = True
-    agent_cache_namespace: str = "v2-story"
+    agent_cache_namespace: str = "v3-story-lang"
     # Document ingestion. A whole textbook (hundreds of pages) must be extractable; generation is per section.
     max_upload_bytes: int = 50 * 1024 * 1024
     max_pdf_pages: int = 600
@@ -33,6 +33,7 @@ class Settings:
     max_figures: int = 600
     chunk_max_chars: int = 20_000  # one LLM call; Task 2 rejects >60,000 chars
     min_section_words: int = 80
+    max_section_words: int = 1500  # longer sections are split into balanced parts of roughly this size
     assets_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/assets")
 
     def __post_init__(self):
@@ -48,7 +49,7 @@ class Settings:
         self.agent_cache_dir = absolute_path(self.agent_cache_dir)
         self.assets_dir = absolute_path(self.assets_dir)
         if min(self.max_upload_bytes, self.max_pdf_pages, self.extract_timeout_seconds, self.max_figures,
-               self.chunk_max_chars, self.min_section_words) <= 0 or self.chunk_max_chars > 55_000:
+               self.chunk_max_chars, self.min_section_words, self.max_section_words) <= 0 or self.chunk_max_chars > 55_000:
             raise ValueError("Document limits must be positive and CHUNK_MAX_CHARS at most 55000")
         url = make_url(self.database_url)
         if url.drivername != "sqlite":
@@ -80,12 +81,13 @@ class Settings:
             visual_timeout_seconds=float(os.getenv("VISUAL_TIMEOUT_SECONDS", "120")),
             agent_cache_dir=Path(os.getenv("AGENT_CACHE_DIR", "data/agent_cache")),
             agent_cache_enabled=os.getenv("AGENT_CACHE_ENABLED", "true").lower() == "true",
-            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v2-story"),
+            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v3-story-lang"),
             max_upload_bytes=int(float(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024),
             max_pdf_pages=int(os.getenv("MAX_PDF_PAGES", "600")),
             extract_timeout_seconds=float(os.getenv("EXTRACT_TIMEOUT_SECONDS", "90")),
             max_figures=int(os.getenv("MAX_FIGURES", "600")),
             chunk_max_chars=int(os.getenv("CHUNK_MAX_CHARS", "20000")),
             min_section_words=int(os.getenv("MIN_SECTION_WORDS", "80")),
+            max_section_words=int(os.getenv("MAX_SECTION_WORDS", "1500")),
             assets_dir=Path(os.getenv("ASSETS_DIR", "data/assets")),
         )

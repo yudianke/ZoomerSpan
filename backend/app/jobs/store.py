@@ -1,4 +1,5 @@
 """SQLite persistence for jobs (tables job_tasks, job_events). Synchronous; call from worker threads."""
+import logging
 import threading
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -6,6 +7,10 @@ from uuid import uuid4
 from sqlalchemy import JSON, DateTime, Index, Integer, String, func, select, update, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from app.services.errors import ServiceError
+
+log = logging.getLogger(__name__)
 
 QUEUED, RUNNING, RETRYING, INTERRUPTED = "queued", "running", "retrying", "interrupted"
 SUCCEEDED, FAILED, CANCELLED = "succeeded", "failed", "cancelled"
@@ -92,7 +97,7 @@ class JobStore:
         session.flush()
         return row.id
 
-    def enqueue(self, kind, payload, dedupe_key, max_attempts) -> tuple[str, bool]:
+    def enqueue(self, kind, payload, dedupe_key, max_attempts, max_active=None) -> tuple[str, bool]:
         """Return (job_id, created). An active job with the same dedupe_key wins."""
         with self.lock:
             for _ in range(2):
@@ -103,6 +108,11 @@ class JobStore:
                                 JobRow.dedupe_key == dedupe_key, JobRow.status.in_(ACTIVE)))
                             if existing:
                                 return existing.id, False
+                        if max_active:  # a backed-up queue means paid generation is already saturated
+                            active = session.scalar(select(func.count()).select_from(JobRow).where(JobRow.status.in_(ACTIVE)))
+                            if active >= max_active:
+                                log.warning("jobs enqueue rejected: queue full active=%s cap=%s kind=%s", active, max_active, kind)
+                                raise ServiceError(429, "The generation queue is full. Please try again in a minute.")
                         row = JobRow(id=str(uuid4()), kind=kind, payload=payload, dedupe_key=dedupe_key,
                                      max_attempts=max_attempts)
                         session.add(row)

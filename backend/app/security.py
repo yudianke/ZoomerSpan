@@ -28,6 +28,7 @@ RULES = (
     ("upload", {"POST"}, r"^/api/(upload|documents)$", [(10, 60), (60, 86400)], 3, 2),
     ("generate", {"POST"}, r"^/api/(generate|answer|jobs/generate|jobs/[^/]+/retry|documents/[^/]+/sections/[^/]+/generate"
                            r"|documents/[^/]+/cast/regenerate)$", [(20, 60), (300, 86400)], 6, 3),
+    ("quiz", {"POST"}, r"^/api/quiz/(next|grade|inline)$", [(90, 60), (2000, 86400)], 8, 4),  # builds banks, grades short answers with the LLM
     ("reindex", {"POST"}, r"^/api/knowledge/index/[^/]+$", [(6, 60)], 2, 1),
     ("search", {"GET"}, r"^/api/search$", [(90, 60)], None, None),
     ("events", {"GET"}, r"^/api/jobs/[^/]+/events$", [(60, 60)], None, 10),

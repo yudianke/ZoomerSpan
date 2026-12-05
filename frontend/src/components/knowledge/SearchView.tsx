@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
-  KNOWN_DOCUMENTS, isSampleData, pageHref, safeSnippet, searchKnowledge, sectionHref,
-  type SearchResult, type SearchType,
+  isSampleData, listDocumentOptions, pageHref, safeSnippet, searchKnowledge, sectionHref,
+  type DocumentOption, type SearchMode, type SearchResult, type SearchType,
 } from "@/lib/api/knowledge";
+import ConceptLink from "./ConceptLink";
 import Highlight from "./Highlight";
 
 const DEBOUNCE_MS = 250;
@@ -22,8 +23,14 @@ export default function SearchView() {
   const [type, setType] = useState<"" | SearchType>(initialType === "chunk" || initialType === "concept" ? initialType : "");
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<SearchMode | null>(null);
+  const [docs, setDocs] = useState<DocumentOption[]>([]);
   const [error, setError] = useState("");
   const reqId = useRef(0);
+
+  useEffect(() => {
+    listDocumentOptions().then(setDocs).catch((e) => console.warn("[zs] document list failed", e));
+  }, []);
   const query = q.trim();
 
   useEffect(() => {
@@ -43,7 +50,8 @@ export default function SearchView() {
       try {
         const r = await searchKnowledge(query, { documentId: doc || undefined, type: type || undefined, signal: ctrl.signal });
         if (id !== reqId.current) return;
-        setResults(r);
+        setResults(r.results);
+        setMode(r.mode);
         setError("");
       } catch (e) {
         if (id !== reqId.current || (e instanceof DOMException && e.name === "AbortError")) return;
@@ -89,12 +97,20 @@ export default function SearchView() {
             ))}
           </div>
           <select value={doc} onChange={(e) => setDoc(e.target.value)} aria-label="Document" className="rounded-lg border border-line bg-white px-3 py-1.5">
-            <option value="">Default document</option>
-            {KNOWN_DOCUMENTS.map((d) => (
+            <option value="">All documents</option>
+            {docs.map((d) => (
               <option key={d.id} value={d.id}>{d.title}</option>
             ))}
           </select>
+          {(doc || docs[0]) && (
+            <Link href={`/graph/${encodeURIComponent(doc || docs[0].id)}`} className="font-semibold text-brand hover:underline">Concept map</Link>
+          )}
           {busy && query && <span className="text-muted" role="status">Searching...</span>}
+          {mode && !isSampleData() && (
+            <span className="ml-auto rounded-full bg-soft px-2.5 py-1 text-xs text-muted" title={mode === "hybrid" ? "Keyword + semantic search" : "Keyword search (no embeddings configured)"}>
+              {mode === "hybrid" ? "Hybrid search" : "Keyword search"}
+            </span>
+          )}
           {isSampleData() && <span className="ml-auto rounded-full bg-soft px-2.5 py-1 text-xs text-muted">Sample data</span>}
         </div>
       </div>
@@ -150,10 +166,17 @@ function ResultCard({ r, query }: { r: SearchResult; query: string }) {
       </h2>
       {/* eslint-disable-next-line react/no-danger -- safeSnippet escapes everything except bare <mark> (docs/security-review.md SEC-06) */}
       <p className="mt-1 text-ink/80 [&_mark]:rounded [&_mark]:bg-yellow-200 [&_mark]:px-0.5" dangerouslySetInnerHTML={{ __html: safeSnippet(r.snippet_html) }} />
+      {r.type === "chunk" && r.concepts && r.concepts.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {r.concepts.slice(0, 6).map((c) => (
+            <ConceptLink key={c.id} id={c.id} name={c.name} />
+          ))}
+        </div>
+      )}
       <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold">
         <Link href={pageHref(r.document_id, r.page, query)} className="text-brand hover:underline">Original page</Link>
         {r.section_id && <Link href={sectionHref(r.document_id, r.section_id)} className="text-brand hover:underline">Read as comic</Link>}
-        {r.type === "concept" && <Link href={`/wiki/${encodeURIComponent(r.id)}`} className="text-brand hover:underline">Concept wiki</Link>}
+        {r.type === "concept" && <Link href={`/wiki/${encodeURIComponent(r.concept_id ?? r.id)}`} className="text-brand hover:underline">Concept wiki</Link>}
       </div>
     </li>
   );
