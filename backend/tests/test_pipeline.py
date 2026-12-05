@@ -229,6 +229,7 @@ def test_changed_continuation_characters_are_rejected(settings, lesson):
 def test_only_first_five_pdf_pages_reach_live_agents(settings):
     import pymupdf
     settings.app_mode = "live"
+    settings.max_pdf_pages = 5
     agents = FakeAgents()
     pages_seen = []
     async def extract(pages):
