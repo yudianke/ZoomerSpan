@@ -22,7 +22,7 @@ class GenerateJobRequest(BaseModel):
     document_id: UUID
     genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
     difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
-    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "auto"
+    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "en"
     keep_terms_in_source_language: bool = True
     section_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$")] | None = None
 

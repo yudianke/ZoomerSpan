@@ -330,21 +330,16 @@ def test_get_generated_section_without_preferences_returns_latest(client, settin
     assert client.get(url, params={"genre": "horror"}).status_code == 404
 
 
-def test_chapter_cache_is_keyed_by_output_language(settings):
+def test_output_language_is_always_english(settings):
     settings.app_mode = "live"
     agents = FakeAgents()
     with TestClient(create_app(settings, agents=agents.functions(), renderer=agents.render)) as client:
         doc = post_doc(client, open_lesson_bytes(), "lesson.txt")
         url = f"/api/documents/{doc['id']}/sections/{doc['sections'][0]['id']}/generate"
-        auto = client.post(url + "?wait=true", json={}).json()
-        zh = client.post(url + "?wait=true", json={"output_language": "zh-CN"}).json()
-        assert zh["chapter_id"] != auto["chapter_id"]
-        cached = client.post(url, json={"output_language": "zh-CN"}).json()
-        assert cached["status"] == "ready" and cached["chapter"]["chapter_id"] == zh["chapter_id"]
-        assert client.post(url, json={}).json()["chapter"]["chapter_id"] == auto["chapter_id"]
-        assert client.get(url, params={"output_language": "zh-CN"}).json()["chapter_id"] == zh["chapter_id"]
-        assert client.get(url, params={"output_language": "en"}).status_code == 404
-        assert client.get(url).json()["chapter_id"] == zh["chapter_id"]  # no filter: the latest chapter
+        default = client.post(url + "?wait=true", json={}).json()
+        cached = client.post(url, json={"output_language": "zh-CN"}).json()  # treated as "en": same cache entry
+        assert cached["status"] == "ready" and cached["chapter"]["chapter_id"] == default["chapter_id"]
+        assert client.get(url, params={"output_language": "en"}).json()["chapter_id"] == default["chapter_id"]
 
 
 def open_lesson_bytes():
