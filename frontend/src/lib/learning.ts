@@ -2,6 +2,7 @@
 // Mirrors the contract of GET /api/documents/{id}/progress (owned by zs-progress). Until that backend lands the
 // state is derived from the localStorage progress store; swap `deriveProgress` for the API response then.
 import { log } from "./log";
+import { sendMode } from "./progress-api";
 import { patchSection, touchStreak, updateProgress, type DocProgress, type LearnMode } from "./progress";
 import type { DocumentDetail, Section } from "./types";
 
@@ -19,22 +20,13 @@ export const XP = { read: 10, quizPass: 20 };
 
 /** Level-1 sections are modules; their leaf descendants are lessons (a childless module is its own lesson). */
 export function buildModules(doc: DocumentDetail): Module[] {
+  // Same structure as backend/app/progress/structure.py: a level-1 section starts a module and is its first lesson.
   const mods: Module[] = [];
-  let cur: Module | null = null;
-  doc.sections.forEach((s, i) => {
-    const hasKids = doc.sections[i + 1] && doc.sections[i + 1].level > s.level;
-    if (s.level <= 1) {
-      cur = { id: s.id, title: s.title, lessons: [], objectives: "", minutes: 0 };
-      mods.push(cur);
-      if (!hasKids) cur.lessons.push(s);
-    } else if (!hasKids) {
-      if (!cur) {
-        cur = { id: "m0", title: "Contents", lessons: [], objectives: "", minutes: 0 };
-        mods.push(cur);
-      }
-      cur.lessons.push(s);
-    }
-  });
+  for (const s of doc.sections) {
+    if (s.level <= 1 || !mods.length) {
+      mods.push({ id: s.level <= 1 ? s.id : "m0", title: s.level <= 1 ? s.title : doc.title, lessons: [s], objectives: "", minutes: 0 });
+    } else mods[mods.length - 1].lessons.push(s);
+  }
   for (const m of mods) {
     m.minutes = Math.max(2, Math.round(m.lessons.reduce((n, l) => n + l.word_count, 0) / 220 / 2));
     const names = m.lessons.slice(0, 3).map((l) => l.title.replace(/^[\d.]+\s*/, "").toLowerCase());
@@ -72,6 +64,7 @@ export function deriveProgress(doc: DocumentDetail, p: DocProgress | undefined, 
 
 export function setMode(docId: string, mode: LearnMode) {
   log("learning mode", docId, mode);
+  void sendMode(docId, mode);
   updateProgress(docId, (p) => { p.mode = mode; });
 }
 

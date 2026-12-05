@@ -175,7 +175,7 @@ export default function PageView({ documentId, data, width, height, src, page, q
           const w = (b.box[2] - b.box[0]) * width;
           const h = (b.box[3] - b.box[1]) * height;
           const fs = Math.max(4, Math.min(h, Math.sqrt((w * h) / (0.625 * Math.max(b.text.length, 1)))));
-          const refs = (data?.references ?? []).filter((r) => b.text.includes(r.text));
+          const refs = (data?.references ?? []).filter((r) => r.target_figure_id && b.text.includes(r.text)) as { text: string; target_figure_id: string }[];
           return (
             <div
               key={i}

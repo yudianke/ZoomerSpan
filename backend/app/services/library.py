@@ -1,0 +1,93 @@
+"""Document library: section-scoped, on-demand generation with per-(document, section, preferences) caching."""
+import logging
+
+from starlette.concurrency import run_in_threadpool
+
+from app.schemas import public_chapter
+from .errors import ServiceError
+from .sections import concept_figures, section_pages
+
+log = logging.getLogger(__name__)
+
+
+class Library:
+    def __init__(self, database, pipeline):
+        self.database, self.pipeline = database, pipeline
+        self.running: set[tuple] = set()
+        self.errors: dict[tuple, str] = {}
+
+    def statuses(self, document_id, sections):
+        ready = self.database.section_chapters(document_id)
+        out = {}
+        for section in sections:
+            sid = section["id"]
+            if any(k[:2] == (document_id, sid) for k in self.running):
+                out[sid] = ("generating", ready.get(sid))
+            elif sid in ready:
+                out[sid] = ("ready", ready[sid])
+            elif (document_id, sid) in self.errors:
+                out[sid] = ("error", None)
+            else:
+                out[sid] = ("none", None)
+        return out
+
+    @staticmethod
+    def figure_index(document):
+        return {f["id"]: f for f in document["figures"]}
+
+    async def source(self, document, section_id):
+        """(section entry or None, pages for the agents, full page records of the section range)."""
+        sections = document["sections"]
+        if not sections:  # documents stored before sections existed
+            legacy = await run_in_threadpool(self.database.document, document["id"], True)
+            return None, [p for p in legacy["pages"]][:5], legacy["pages"]
+        entry = next((s for s in sections if s["id"] == (section_id or sections[0]["id"])), None)
+        if entry is None:
+            raise ServiceError(404, "Section not found.")
+        records = await run_in_threadpool(self.database.pages, document["id"], entry["page_start"], entry["page_end"])
+        return entry, section_pages(entry, records), records
+
+    def link(self, record, entry, records, figures):
+        for concept in record["concepts"]:
+            concept["figure_ids"] = concept_figures(concept, entry or {"figure_ids": []}, records, figures)
+
+    async def generate_section(self, document_id, section_id, prefs):
+        """Entry point for on-demand generation (HTTP today, a background job later). `prefs`: genre, difficulty, regenerate."""
+        return await self.generate(document_id, section_id, prefs.genre, prefs.difficulty, regenerate=prefs.regenerate)
+
+    def cached(self, document_id, section_id, genre, difficulty):
+        return self.database.cached_chapter(document_id, section_id, genre, difficulty)
+
+    async def generate(self, document_id, section_id, genre, difficulty, *, regenerate=True, previous=None,
+                       feedback=None, origin="generate", progress=None):
+        document = await run_in_threadpool(self.database.document, document_id)
+        entry, pages, records = await self.source(document, section_id)
+        section_id = entry["id"] if entry else None
+        figures = self.figure_index(document)
+        if not regenerate and section_id:
+            cached = await run_in_threadpool(self.database.cached_chapter, document_id, section_id, genre, difficulty)
+            if cached:
+                log.info("library document=%s section=%s cache=hit chapter=%s", document_id, section_id, cached["id"])
+                return public_chapter(cached, figures)
+        key = (document_id, section_id, genre, difficulty)
+        if key in self.running:
+            raise ServiceError(409, "This section is already being generated. Poll the document for its status.")
+        self.running.add(key)
+        log.info("library document=%s section=%s pages=%s chars=%s start", document_id, section_id, len(pages),
+                 sum(len(p["text"]) for p in pages))
+        try:
+            extra = {"progress": progress} if progress else {}
+            record = await self.pipeline.generate({"id": document_id, "pages": pages}, genre, difficulty, previous, feedback, **extra)
+            self.link(record, entry, records, figures)
+            record["section_id"], record["origin"] = section_id, origin
+            chapter = public_chapter(record, figures)
+            await run_in_threadpool(self.database.add_chapter, record)
+            self.errors.pop((document_id, section_id), None)
+            log.info("library document=%s section=%s done chapter=%s figures=%s", document_id, section_id, record["id"], len(chapter.figures))
+            return chapter
+        except ServiceError as error:
+            self.errors[(document_id, section_id)] = error.detail
+            log.warning("library document=%s section=%s failed status=%s", document_id, section_id, error.status_code)
+            raise
+        finally:
+            self.running.discard(key)

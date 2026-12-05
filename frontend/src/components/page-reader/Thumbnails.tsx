@@ -51,7 +51,7 @@ export default function Thumbnails({ documentId, count, page, onSelect }: Props)
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- backend thumbnails */}
         <img
-          src={pageImageUrl(documentId, n, 0.25)}
+          src={pageImageUrl(documentId, n, 0.5)}
           alt=""
           loading="lazy"
           decoding="async"

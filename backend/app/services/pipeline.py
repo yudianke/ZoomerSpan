@@ -89,8 +89,10 @@ class Pipeline:
                 if prior_draft:
                     prior_draft = {**prior_draft, "characters": cast["characters"]}
                 log.info("pipeline chapter=%s cast style=%s genre=%s", chapter_id, cast["style"], cast["genre"])
+            # pages/document_id let the story agent cite verbatim source quotes (older agents ignore them).
+            extras = {"pages": document["pages"], "document_id": str(document["id"])}
             raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
-                                         previous_chapter=prior_draft, feedback=feedback, **cast_kwargs)
+                                         previous_chapter=prior_draft, feedback=feedback, optional=extras, **cast_kwargs)
             draft = validate_draft(raw, concepts, prior_draft)
             for attempt in range(2):
                 await notify("validate", message="Checking accuracy" if attempt == 0 else "Re-checking after correction")
@@ -109,7 +111,7 @@ class Pipeline:
                 correction = {"kind": "validation_correction", "notes": validation["notes"],
                               "learning_feedback": feedback, "draft_to_revise": draft}
                 raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
-                                             previous_chapter=prior_draft, feedback=correction, **cast_kwargs)
+                                             previous_chapter=prior_draft, feedback=correction, optional=extras, **cast_kwargs)
                 draft = validate_draft(raw, concepts, prior_draft)
             visual_draft = {**draft, "concepts": concepts, "genre": genre, "difficulty": difficulty}
             if cast:
