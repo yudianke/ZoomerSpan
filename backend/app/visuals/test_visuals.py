@@ -125,5 +125,30 @@ class VisualTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await self.render()
 
+    def cast_draft(self, color):
+        refs = {}
+        for cid in ('nova', 'pip'):
+            path = Path(self.tmp.name) / (cid + '.webp')
+            Image.new('RGB', (64, 64), color if cid == 'nova' else 'red').save(path, 'WEBP')
+            refs[cid] = str(path)
+        chars = [{'id': c['id'], 'name': c['name'], 'appearance': c['description'], 'palette': 'x', 'personality': 'y',
+                  'ref_path': refs[c['id']]} for c in self.draft['characters']]
+        return {**self.draft, 'cast': {'style': 'comic', 'genre': 'adventure', 'characters': chars}}
+
+    async def test_cast_refs_attached_cached_and_invalidated(self):
+        os.environ['VISUAL_MODE'] = 'live'
+        api = FakeImages()
+        client = SimpleNamespace(images=api)
+        draft = self.cast_draft('green')
+        self.assertEqual((await self.render(draft=draft, client=client))['visual_mode'], 'live')
+        self.assertEqual([x[0] for x in api.calls], ['edit'] * 4)
+        first = api.calls[0][1]
+        self.assertTrue(all(len(x[1]['image']) >= 1 for x in api.calls))
+        self.assertIn('American comic', first['prompt'])
+        self.assertEqual((await self.render(draft=draft, client=client, chapter='again'))['visual_mode'], 'cached')
+        self.assertEqual(len(api.calls), 4)
+        await self.render(draft=self.cast_draft('blue'), client=client)  # new reference image -> new cache keys
+        self.assertEqual(len(api.calls), 8)
+
 if __name__ == '__main__':
     unittest.main()
