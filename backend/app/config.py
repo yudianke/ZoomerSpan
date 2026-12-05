@@ -24,10 +24,7 @@ class Settings:
     visual_timeout_seconds: float = 120
     agent_cache_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/agent_cache")
     agent_cache_enabled: bool = True
-<<<<<<< HEAD
     agent_cache_namespace: str = "v2-story"
-=======
-    agent_cache_namespace: str = "v1"
     # Document ingestion. A whole textbook (hundreds of pages) must be extractable; generation is per section.
     max_upload_bytes: int = 50 * 1024 * 1024
     max_pdf_pages: int = 600
@@ -36,7 +33,6 @@ class Settings:
     chunk_max_chars: int = 20_000  # one LLM call; Task 2 rejects >60,000 chars
     min_section_words: int = 80
     assets_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/assets")
->>>>>>> origin/main
 
     def __post_init__(self):
         if self.app_mode not in {"demo", "live"}:
@@ -79,10 +75,7 @@ class Settings:
             visual_timeout_seconds=float(os.getenv("VISUAL_TIMEOUT_SECONDS", "120")),
             agent_cache_dir=Path(os.getenv("AGENT_CACHE_DIR", "data/agent_cache")),
             agent_cache_enabled=os.getenv("AGENT_CACHE_ENABLED", "true").lower() == "true",
-<<<<<<< HEAD
             agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v2-story"),
-=======
-            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v1"),
             max_upload_bytes=int(float(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024),
             max_pdf_pages=int(os.getenv("MAX_PDF_PAGES", "600")),
             extract_timeout_seconds=float(os.getenv("EXTRACT_TIMEOUT_SECONDS", "90")),
@@ -90,5 +83,4 @@ class Settings:
             chunk_max_chars=int(os.getenv("CHUNK_MAX_CHARS", "20000")),
             min_section_words=int(os.getenv("MIN_SECTION_WORDS", "80")),
             assets_dir=Path(os.getenv("ASSETS_DIR", "data/assets")),
->>>>>>> origin/main
         )
