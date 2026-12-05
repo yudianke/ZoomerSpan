@@ -33,13 +33,14 @@ Unpushed work does not exist for the team.
 - **Commit and push after every small working change**, without asking. Aim for at least every 15 minutes.
 - First push: `git push -u origin HEAD`.
 - Sync often: `git fetch && git merge origin/main`.
-- **Merge into `main` early and often** through a PR (`gh pr create --fill`, then `gh pr merge --merge`) as soon as a piece works. Do not wait for review or for the whole task. Keep the branch after merging.
+- **Merge into `main` early and often** through a PR (`gh pr create --fill`, then `gh pr merge --merge`) as soon as a piece works. Do not wait for review or for the whole task. Merged branches are deleted (`gh pr merge --merge --delete-branch`; the repo's auto-delete setting also needs an owner to enable it). To keep working, branch from the latest `main` or push the same branch name again.
 - First integration of all four parts into `main` by **2:30 PM**.
 - Stage only the files you changed (`git add <paths>`).
 - Commit message: `<type>: <description>` (`feat`, `fix`, `docs`, `chore`, `refactor`).
 
 ## Do not break each other
 
+- **CI only advises; it never blocks a push or merge.** After you merge, check the result (`gh run list --branch main`); whoever broke a test fixes it. Workflow: `.github/workflows/ci.yml`; the e2e smoke test is `e2e/` (`cd e2e && pnpm install && pnpm test`).
 - `main` must always run. If unfinished work would break it, hide it behind a flag or keep it out of the demo path.
 - Stay inside the paths your task owns; ask the owner before editing anything else.
 - Resolve conflicts by keeping both people's intent. Ask the author if unsure.

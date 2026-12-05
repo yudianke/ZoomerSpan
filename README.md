@@ -2,6 +2,8 @@
 
 # ZoomerSpan
 
+[![CI](https://github.com/yudianke/ZoomerSpan/actions/workflows/ci.yml/badge.svg)](https://github.com/yudianke/ZoomerSpan/actions/workflows/ci.yml)
+
 **Turn textbooks into adventures.**
 
 An AI-powered platform that transforms textbook chapters and lecture material into manga / manhwa-style stories, built for [UN SDG 4: Quality Education](https://sdgs.un.org/goals/goal4).
