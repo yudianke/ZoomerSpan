@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Story agent grounds every panel in the textbook: verbatim `source`/`sources` quotes (page, section_id) that are verified and repaired in code, `emphasis` key terms, `role`, concept `segments`, 1-2 concepts per panel and `story_summary`; the validator re-checks quotes on the cited page. Public API fields are additive; `AGENT_CACHE_NAMESPACE` default is now `v2-story`.
 <<<<<<< HEAD
 - Library API: whole-textbook PDF extraction (ordered text, figures, captions, references), Module/Lesson sections, page images and on-demand per-section generation with caching.
 =======
