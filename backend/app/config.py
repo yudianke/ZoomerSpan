@@ -40,10 +40,15 @@ class Settings:
             url = url.set(database=str(absolute_path(url.database)))
         self.database_url = url.render_as_string(hide_password=False)
         # A misconfigured static mount must never expose source, uploads, or private data.
-        private_paths = [BACKEND_ROOT, BACKEND_ROOT.parent, BACKEND_ROOT / "uploads", self.agent_cache_dir]
+        source_roots = [BACKEND_ROOT, BACKEND_ROOT.parent]
+        private_directories = [BACKEND_ROOT / name for name in ("app", "tests", "uploads", ".venv", "data", "visual_raw")]
+        private_directories += [BACKEND_ROOT.parent / name for name in (".git", ".codex", ".agents", "frontend", "docs", "assets")]
+        private_directories.append(self.agent_cache_dir)
+        private_paths = source_roots + private_directories
         if url.database and url.database != ":memory:":
             private_paths.append(Path(url.database))
-        if any(path == self.media_dir or path.is_relative_to(self.media_dir) for path in private_paths):
+        if (any(path == self.media_dir or path.is_relative_to(self.media_dir) for path in private_paths)
+                or any(self.media_dir.is_relative_to(path) for path in private_directories)):
             raise ValueError("MEDIA_DIR must be a dedicated directory outside private data and source roots")
 
     @classmethod

@@ -61,6 +61,7 @@ Engagement, accessibility, comprehension and long-term retention. These are hypo
 | Copyright | What may users upload, and can generated adaptations be shared? |
 | Accessibility | Comics are visual: how do we serve screen-reader, low-vision and dyslexic users? |
 | Cost and speed | Image generation per chapter is expensive and slow. What can be cached, reused or generated on demand? |
+| Privacy and safety | If minors use it, what data do we keep and how is content moderated? |
 
 ## Backend quick start (Windows PowerShell)
 
@@ -129,10 +130,17 @@ Tests use temporary SQLite databases, locally created PDFs and fake async agents
 
 ## Live integration
 
-See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the HTTP contract and [`docs/BACKEND_HANDOFF.md`](docs/BACKEND_HANDOFF.md) for precise teammate interfaces and feedback payloads. Install Task 2/3 provider dependencies when their modules are integrated, configure keys only in server environment, then set `APP_MODE=live`. Missing text modules produce a clear 503; image failures preserve validated text with placeholders. Live text failures never silently switch to the demo. Each failed academic check permits one correction; a second failure publishes no chapter.
+See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the HTTP contract and [`docs/BACKEND_HANDOFF.md`](docs/BACKEND_HANDOFF.md) for precise teammate interfaces and feedback payloads. Task 2 and Task 3 have now been synchronized from main; backend requirements include their dependencies. The services adapter accepts both current and earlier Task 2 return shapes. Configure keys only in server environment and then set `APP_MODE=live`:
 
-Only the dedicated media directory is served at `/media`. Frontend must resolve relative image URLs against `http://localhost:8000`, not its own Next.js origin. Task 3's existing food-chain fixture remains separate from the energy demo. No AI agent files or visual engine files are owned or replaced by Task 1.
-| Privacy and safety | If minors use it, what data do we keep and how is content moderated? |
+```powershell
+& ./backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+# Edit backend/.env: APP_MODE=live, OPENAI_API_KEY=<your private key>.
+& ./backend/.venv/Scripts/python.exe -m pytest backend/tests backend/app/agents/test_agents.py backend/app/visuals/test_visuals.py -q
+```
+
+Missing text modules produce a clear 503; image failures preserve validated text with placeholders. Live text failures never silently switch to the demo. Each failed academic check permits one correction; a second failure publishes no chapter. The current Task 2 extractor limits processed text to 60,000 characters; use short lessons. Provider generation was tested only with fake responses, without paid API calls.
+
+Only the dedicated media directory is served at `/media`. Frontend must resolve relative image URLs against `http://localhost:8000`, not its own Next.js origin. Task 3's existing food-chain fixture remains separate from the energy demo. No frontend files, AI agent files or visual engine files are owned or replaced by Task 1.
 
 ## AI agents
 

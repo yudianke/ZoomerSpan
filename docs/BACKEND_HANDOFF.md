@@ -23,6 +23,8 @@ async def validate_chapter(pages, concepts, draft): ...
 - `previous_chapter` is the **private draft** of the last saved chapter, including its characters, panels and quiz. It is `None` for an initial chapter. Metadata is passed separately as `genre` and `difficulty`.
 - Validation returns `{"status":"passed"|"failed","notes":[...]}`; check claims, formulas, answer correctness, context assumptions and coverage. `not_run` is forbidden for live content. Structural checks alone are not academic validation.
 
+Task 2 and Task 3 were integrated upstream during implementation and are included unchanged via `origin/main` (`49c0297`, team PR #6). Current Task 2 exports a concept list and a validation report containing `status`/`notes` plus private diagnostic fields, matching v1. The adapter also supports its earlier exports: `{learning_objectives, concepts}` is unwrapped; `{passed, issues, uncovered_concept_ids, answer_correct, correction_instructions}` becomes v1 `{status, notes}`. For that legacy report, an incorrect answer, uncovered concepts or error issue prevents `passed` even if the boolean is inconsistent. Extra extraction metadata is not exposed in the v1 concept model. The current extractor caps processed text at 60,000 characters; keep live lessons short.
+
 ### Feedback payloads
 
 1. Initial generation: `feedback=None`.
@@ -56,7 +58,9 @@ The abbreviated `draft_to_revise` above is the full failed private draft in actu
 
 `GENERATION_TIMEOUT_SECONDS` applies to each external text step (not the whole request). Use async SDK clients and propagate cancellation. Never log source text, prompts, keys or provider exception bodies. The backend logs step names, document/chapter IDs, output states and sanitized exception types.
 
-`services/adapters.py` caches the unvalidated JSON-compatible **module result** before backend schema parsing in private `AGENT_CACHE_DIR`; cache keys include step, full inputs and namespace. A raw SDK response is not visible to this adapter: **Task 2 must save the raw paid provider response before parsing inside each agent**, outside `/media`, and read keys from server environment. This is still a Task 2 integration requirement. Disable caching with `AGENT_CACHE_ENABLED=false`, or invalidate it by changing `AGENT_CACHE_NAMESPACE`. Never cache credentials or expose private cache files as media. No paid API is called by Task 1 tests.
+`services/adapters.py` caches the unvalidated JSON-compatible **module result** before normalization/backend schema parsing in private `AGENT_CACHE_DIR`; cache keys include step, full inputs and namespace. Task 2's current `llm.py` additionally saves raw paid SDK responses **before parsing**, and keeps its own provider cache in `agents/.raw/` (gitignored). Raw responses must remain outside `/media`; keys come from server environment. `AGENT_RAW_DIR` can override that provider storage (prefer an absolute path). Disable the backend result cache with `AGENT_CACHE_ENABLED=false`, or invalidate it by changing `AGENT_CACHE_NAMESPACE`; this does not disable Task 2's separate provider cache. An unchanged corrected draft can reuse its prior failed validation, which correctly prevents publication. No paid API is called by Task 1 tests.
+
+Task 2 may retry malformed structured output once internally, within the backend's per-step timeout. This is separate from the backend's **one academic correction** rule. Task 2's README suggests demo fallback on `AgentError`; the HTTP adapter deliberately follows the v1 requirement instead: return a sanitized live error, never substitute unrelated demo content. Its `personalize()` helper and `public_chapter()` are not used: Task 1 grades in SQLite, passes explicit feedback to story generation, validates every continuation, and constructs the full UUID-based public Chapter itself.
 
 ## Task 3: visual generation
 
@@ -66,7 +70,7 @@ Return `{"images":{"p1":"/media/<chapter_uuid>/p1.webp","p2":null},"visual_mode"
 
 The existing `feature/visual-engine` implementation was inspected. It accepts optional `media_root`; the adapter detects and passes this argument, so `MEDIA_DIR` is authoritative even though Task 3 also defines `VISUAL_MEDIA_ROOT`. If replacing it with the minimal two-argument interface, read the same configured `MEDIA_DIR` in your module. Existing extra `panel_modes` and `errors` fields are internal. `mixed` is mapped conservatively: any placeholder → `placeholder`; otherwise any live → `live`; all cached → `cached`.
 
-Task 3's food-chain example and pre-rendered assets remain independent. They do not match the energy demo, so Task 1 does not reuse them for that story. Demo mode never invokes the renderer, including when an API key is present. Live mode catches missing visual dependencies/errors/timeouts and retains validated text with placeholders. To enable Task 3 after integration, install its `backend/app/visuals/requirements.txt` as well; its files are not copied into this backend branch.
+Task 3's food-chain example and pre-rendered assets remain independent. They do not match the energy demo, so Task 1 does not reuse them for that story. Demo mode never invokes the renderer, including when an API key is present. Live mode catches missing visual dependencies/errors/timeouts and retains validated text with placeholders. Task 3 is now present from the upstream team integration; the merged `backend/requirements.txt` includes its dependencies. Its files were not rewritten by Task 1.
 
 ## Task 4: frontend
 
@@ -77,7 +81,7 @@ Task 3's food-chain example and pre-rendered assets remain independent. They do 
 5. Always use the returned next chapter's ID/quiz/options for the next answer; `q1` is chapter-local and can have a different answer in continuations.
 6. Display demo/validation/visual provenance honestly. If `truncated`, tell the user only the first five pages were used. Treat null images as text panels. Resolve `/media/...` using backend origin. Catch string `detail` errors; on saved-answer continuation failures offer retry without implying the answer disappeared.
 
-No poll endpoint, login, task queue, or SSE is provided. Requests can take multiple model calls in live mode; allow sufficient client wait time (up to four text-step timeouts plus the visual timeout for an initial corrected chapter).
+No poll endpoint, login, task queue, or SSE is provided. Requests can take multiple model calls in live mode; allow sufficient client wait time (up to five text-step timeouts plus the visual timeout for an initial corrected chapter).
 
 ## Implemented versus remaining
 
@@ -85,6 +89,14 @@ Real functionality: multipart parsing, PDF/TXT validation, SQLite persistence, s
 
 Demo: original lesson and four-panel initial/remedial/advanced fixtures, null images, `generation_mode=demo`, `validation.status=not_run`. Demo verifies fixture identity, not real academic correctness through an agent.
 
-Live depends on Task 2's three modules and provider configuration; these were absent on main when implementation started. Task 3's branch exists but is not merged here; its renderer can be integrated without backend changes. Task 4's app is outside this task. Until these are integrated, the no-key demo is the complete runnable path. There is no claim of end-to-end paid-provider validation.
+Task 2 and Task 3 are now present from the team's upstream integration, with their dependencies included. Live text/images still require provider environment configuration (or a matching cache). Task 3's original renderer at `924feab` was also tested from an isolated temporary snapshot: four energy-placeholder WebP images were served successfully, and its own food-chain fixture returned four cached images. Task 4's app is outside this task and was absent at the last sync. The no-key demo is runnable; there is no claim of end-to-end paid-provider validation.
+
+## Verification performed
+
+- Final combined command: `python -m pytest backend/tests backend/app/agents/test_agents.py backend/app/visuals/test_visuals.py -q` — **55 passed in 7.83s**, without warnings (36 backend/integration tests, 9 existing Task 2 tests and 10 existing Task 3 tests).
+- Offline backend tests cover the full demo, both answer branches, restart persistence, actual generated PDF page numbers/truncation, bad input, private DTO filtering, bounded validation, answer durability, timeouts, cache replay, media isolation and Task 3 status adaptation.
+- Actual Task 2 functions are exercised through the HTTP pipeline with fake provider responses, including validation correction and remediation; raw response files are verified. Its own existing offline tests are also run.
+- Real Uvicorn on localhost:8000 was tested with the README PowerShell commands: upload, generate, wrong-answer remediation and correct-answer advancement all succeeded.
+- No paid API calls were made. Before the integrated OpenAI dependency installed httpx2, Starlette emitted a non-failing warning for its older httpx TestClient transport.
 
 Database schema uses `documents`, `chapters`, `attempts`, with JSON for pages/concepts/private drafts. Attempts commit before continuation awaits. The backend holds no SQLite session/transaction while awaiting agents or images. Schema is created on startup; this new MVP has no migration framework. Runtime DB, caches and media are ignored by Git and survive restart.
