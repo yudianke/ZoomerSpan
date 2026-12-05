@@ -39,14 +39,15 @@ The product is built around three promises:
 | # | Step | What the learner does | What the system does | Status |
 |---|---|---|---|---|
 | 1 | **Upload** | Drops a textbook PDF (or TXT) on the bookshelf | Extracts ordered text, figures, captions and references; stores page images; builds an outline | Shipped (`zs-pdf-extract`, PR #17). Up to 50 MB and 600 pages by default |
-| 2 | **Table of contents** | Opens the series page and sees Modules and Lessons with estimated minutes, learning goals and a progress bar | Level-1 headings become Modules, deeper headings become Lessons. Without an outline the whole document becomes one Module with one Lesson | Shipped for structure and progress. Learning goals and time estimates are **Planned** (`zs-story`, `zs-reader`) |
-| 3 | **Choose a mode** | Picks Free or Challenge mode for the series (changeable later) | Stores the mode and recomputes which lessons are open | Shipped in the progress API; the first-run chooser screen is **In progress** (`zs-reader`) |
-| 4 | **Generate a lesson** | Taps a lesson. Genre and difficulty default to `fantasy` / `beginner` | Runs the pipeline in the background (extract, story, validate, draw panels) with visible progress and panels appearing as they finish | Shipped (`zs-jobs` for background jobs; per-section generation endpoint from `zs-pdf-extract`). Cast and art-style choice shipped via `zs-cast` |
-| 5 | **Read the comic** | Scrolls or pages through panels, with a mini audio player at the bottom | Resumes at the exact panel; reports reading progress | Shipped for the reader (`zs-reader`). Audio player is **Planned** (`zs-rs-spotify` research) |
+| 2 | **Table of contents** | Opens the series page and sees Modules and Lessons with estimated minutes, learning goals and a progress bar | Level 1 (PDF outline, else detected headings, else word-balanced splits) becomes Modules, level 2 Lessons. Scanned or garbled pages are read with OCR when enabled | Shipped for structure, progress and OCR (`zs-pdf-extract`, `zs-ocr`). Learning goals and time estimates are **Planned** (`zs-story`, `zs-reader`) |
+| 3 | **Choose a mode** | Picks Free or Challenge mode for the series (changeable later) | Stores the mode and recomputes which lessons are open | Shipped in the progress API. The `ModeSelector` component is built (`zs-rs-gamify`, preview at `/dev/progress`) but the series page does not mount it yet; the first-run chooser is **In progress** (`zs-reader`) |
+| 4 | **Generate a lesson** | Taps a lesson. Genre and difficulty default to `fantasy` / `beginner`; output language defaults to the document's language | Runs a `generate_section` background job (extract, story with retrieval context, validate, draw panels) with visible progress and panels appearing as they finish. A cached chapter returns at once | Shipped (`zs-jobs`, `zs-pdf-extract`, `zs-story`). Cast and art style via `zs-cast`; local ComfyUI rendering via `zs-n8-image` |
+| 5 | **Read the comic** | Scrolls or pages through panels, with a mini audio player docked on the lesson page | Resumes at the exact panel; reports reading progress | Shipped (`zs-reader`). `MiniPlayer` (Spotify, YouTube or an mp3 source, remembers the last source, ducks under narration) is shipped (`zs-rs-spotify`). Text version of every comic, read-aloud with the browser speech engine and dyslexia-friendly fonts are shipped (`a11y`). Self-hosted narration audio files are **Planned** |
 | 6 | **Check the source** | Taps the page tag on a panel | Opens a side drawer (bottom sheet on mobile) with the PDF page and the cited sentence highlighted | Shipped (`zs-page-reader`: `CitationPeek`) |
-| 7 | **Practice in the lesson** | Answers a small unscored question embedded after a concept is taught | Gives immediate feedback; records `quiz_kind: "practice"`, which never changes score or XP | Backend progress side shipped; the question generator and endpoints are **In progress** (`zs-quiz`, branch `feature/zs-quiz`, `/api/quiz/*`) |
-| 8 | **Take the lesson quiz** | Answers the end-of-lesson quiz. Can retry | Grades on the server, updates concept mastery, awards XP once per milestone | Shipped for the single-question adaptive quiz (`/api/answer`); the multi-question scored quiz is **In progress** (`zs-quiz`) |
-| 9 | **Unlock or settle** | Continues to the next lesson, or sees the Module clear screen after the last lesson | Challenge mode opens the next lesson after a pass. Finishing a Module records a result with stars, concept levels and XP | Shipped in the progress API (`zs-progress`); the settlement screen is **Planned** in the frontend ([mockup](design/screens/07-module-clear.html)) |
+| 7 | **Practice in the lesson** | Answers a small unscored question embedded after a concept is taught | `POST /api/quiz/inline` serves 1 to 2 easy checks; answers graded with `practice: true` are recorded as `quiz_kind: "practice"` and never change score or XP | Shipped (`zs-quiz`: `InlineCheck`) |
+| 8 | **Take the lesson quiz** | Answers the end-of-lesson quiz (5 questions by default). Can retry | Five question types (single choice, true/false, ordering, matching, short answer), adaptive difficulty, fresh variants on retry, 1 to 2 spaced-review items mixed in. Grades on the server, updates concept mastery, awards XP once per milestone | Shipped (`zs-quiz`: `SectionQuiz`, `/api/quiz/*`). The older single-question `/api/answer` still serves the legacy reader |
+| 9 | **Unlock or settle** | Continues to the next lesson, or sees the Module clear screen after the last lesson | Challenge mode opens the next lesson after a pass. Finishing a Module records a result with stars, concept levels and XP | Shipped in the progress API (`zs-progress`). The `ModuleResult`, `RewardLayer` (XP toast, level-up) and `UnlockAnimation` components are built (`zs-rs-gamify`) and previewed at `/dev/progress`, but the series page and reader do not mount them yet ([mockup](design/screens/07-module-clear.html)) |
+| 10 | **Review later** | Opens `/review` and flips daily cards, self-grading Again, Hard, Good or Easy | FSRS schedules cards made from concept definitions, attempted quiz questions and key panels; answers update mastery, XP and the streak | Shipped (`zs-review`: `/api/review/*`, `ReviewPage`) |
 
 ## 3. Two modes
 
@@ -56,15 +57,15 @@ A mode is stored per learner and per document and can be switched at any time. C
 |---|---|---|
 | Lesson order | Any lesson can be opened at any time. Learners may skip around | A lesson opens only when every earlier lesson in its Module is completed, and the previous Module is fully completed |
 | Lock state shown | Never | Locked lessons show the unlock condition, for example "Finish "Power and watts" and pass its quiz first." |
-| Quiz required to complete a lesson | No. Finishing the reading (at least 90% read) completes the lesson | Yes. The learner must also pass the lesson quiz (60% by default). Lessons without a quiz only need the reading |
+| Quiz required to complete a lesson | No. Finishing the reading (at least 90% read) completes the lesson | Yes. The learner must also pass the lesson quiz (70% by default, `QUIZ_PASS_THRESHOLD`). Lessons without a quiz only need the reading |
 | Quiz retry | Unlimited | Unlimited. Only the first pass pays XP |
 | XP and badges | Same as Challenge | Same as Free |
 | Streak | A finished lesson keeps it alive | Same |
 | Best for | Revision, browsing, "I only need chapter 3" | Studying a course from the start, accountability |
 
-The API field is `mode: "free" | "mandatory"`. The product name for the second mode is **Challenge**. The UI always says Challenge; the code keeps `mandatory` until the API is renamed (see [open inconsistencies](architecture.md#known-gaps)).
+The API field is `mode: "free" | "mandatory"`. The product name for the second mode is **Challenge**. The UI always says Challenge; the code keeps `mandatory` until the API is renamed (see [open inconsistencies](architecture.md#8-known-gaps)).
 
-Per-document tunables (`PUT /api/documents/{id}/progress/config`): `sequential` (default true), `module_prereqs` (custom Module dependencies), `read_threshold` (90), `pass_score` (60), `deadline` (a reminder only, never a penalty), `deadline_reminders`, `daily_goal_sections` (1).
+Per-document tunables (`PUT /api/documents/{id}/progress/config`): `sequential` (default true), `module_prereqs` (custom Module dependencies), `read_threshold` (90), `pass_score` (70, follows `QUIZ_PASS_THRESHOLD`), `deadline` (a reminder only, never a penalty), `deadline_reminders`, `daily_goal_sections` (1).
 
 ## 4. Gamification rules
 
@@ -144,7 +145,9 @@ Triggered by the lesson that finishes a Module. The result is stored and availab
 - Locks explain how to open them. Streak loss is phrased as a fresh start.
 - A **leaderboard is optional** and **Planned** (no owner). If built, it is opt-in, shows only the learner's friends or class, and ranks weekly mastery gains rather than raw XP.
 
-Status: XP, levels, streaks, mastery, badges, unlocking and module results are **Shipped** in the backend (`zs-progress`). The frontend syncs lesson progress, quiz results and mode with this API (header `X-Learner-Id`) when the document API is real, and falls back to local storage otherwise (`zs-reader`, Shipped). The XP toast, level-up and badge presentation and the Module clear screen are **Planned** (`zs-rs-gamify` research).
+Status: XP, levels, streaks, mastery, badges, unlocking and module results are **Shipped** in the backend (`zs-progress`). The frontend syncs lesson progress, quiz results and mode with this API (header `X-Learner-Id`, or the session cookie when accounts are on) when the document API is real, and falls back to local storage otherwise (`zs-reader`, Shipped). The presentation kit (`components/progress`: XP toast, level-up, unlock animation, module result, streak badge, continue card) is built (`zs-rs-gamify`) but the series page still uses its local stand-in `ProgressBar`, so mounting the kit is **In progress**.
+
+Spaced review (`zs-review`, Shipped) uses its own scheduler: cards are due by FSRS-6 with 90% desired retention, new cards per day are capped, and a review answer also counts toward concept mastery, XP and the study streak.
 
 ## 5. Reading experience
 
@@ -152,8 +155,8 @@ Status: XP, levels, streaks, mastery, badges, unlocking and module results are *
 - **Panel citations** (`zs-story` backend, `zs-page-reader` frontend): every panel carries `source` and `sources` (`page`, `section_id`, verbatim `quote`, `verified`). The page tag opens `CitationPeek` and highlights the sentence. Quotes are verified in code against the cited page and the validator re-checks them.
 - **Concepts**: `ConceptChips` on the lesson end page link to the concept wiki. See section 7.
 - **Cast** (`zs-cast`, Shipped): each document has a fixed cast of 2 to 4 characters with reference portraits attached to every panel render, so characters look the same in every lesson. Art style (`manga`, `manhwa`, `comic`) and genre (`adventure`, `mystery`, `school`, `scifi`, `fantasy`) are chosen per document and editable.
-- **Audio player** (**Planned**): a mini player docked at the bottom of the reader. Background music or a study playlist from **Spotify Embed** or **YouTube**; narration plays **self-hosted audio files** (no third-party TTS at read time). Embeds are opt-in and always pausable; narration never autoplays. The player is a sibling of the reader and never blocks it.
-- **Accessibility**: every panel has `alt_text` and its dialogue as real text, never baked into the image. All motion respects `prefers-reduced-motion`. See the [design system](design/design-system.md#motion).
+- **Audio player** (Shipped, `zs-rs-spotify`): a collapsible `MiniPlayer` capsule on lesson pages. Background music or a study playlist from **Spotify Embed**, **YouTube** or a direct mp3; a `useAudio()` narration channel ducks the music while narration plays. Narration from **self-hosted audio files** is **Planned**; today read-aloud uses the browser speech engine. Embeds are opt-in and always pausable; narration never autoplays.
+- **Accessibility** (Shipped): every panel has `alt_text` and its dialogue as real text, never baked into the image. A Comic/Text switch shows a text version of every lesson; reading settings cover text size, line spacing, Atkinson Hyperlegible and OpenDyslexic fonts, high contrast and reduced motion (saved locally, applied app-wide). See the [design system](design/design-system.md#5-motion).
 
 ## 6. Learning-science principles
 
@@ -167,7 +170,8 @@ Status: XP, levels, streaks, mastery, badges, unlocking and module results are *
 | **Segmenting** | One lesson is one short episode; each lesson is split into `segments` of concepts and panels | Story agent (`segments`) |
 | **Modality** | Optional narration alongside the comic | Audio player (Planned) |
 | **Personalization** | Remediation after a wrong answer, advancement after a correct one. Characters speak conversationally | `/api/answer`, Story agent |
-| **Spaced review of prerequisites** | Retrieval results (concepts and their prerequisite relations) are fed back into generation so a lesson opens with a short recap of the prerequisite concepts and the story stays coherent from one lesson to the next | **In progress** (`zs-knowledge`). The story agent accepts a `retrieve` argument but the pipeline does not pass it yet |
+| **Prerequisite recap and continuity** | Retrieval results (earlier sections, prerequisite concepts from the knowledge module, story summaries of earlier sections) are fed into generation so a lesson opens with a short recap and the story stays coherent from one lesson to the next | Shipped (`agents/context.py`, `zs-story`, `zs-knowledge`) |
+| **Spaced repetition** | Daily review cards scheduled by FSRS-6 (90% desired retention) from concepts, attempted quiz questions and key panels | Shipped (`zs-review`) |
 | **Accuracy first** | Live chapters are validated against the source (`passed` / `failed`). A chapter that fails validation after one correction is never published | Validator agent, Shipped |
 
 ## 7. Knowledge layer
@@ -177,7 +181,7 @@ Shipped (`zs-knowledge`, `zs-knowledge-ui`):
 - **Concept wiki**: one page per concept with definition, aliases, where it appears, and relation list with the sentence that is the evidence for each relation.
 - **Concept graph**: relation types are `prerequisite_of`, `part_of`, `example_of`, `contrasts_with`, `related_to`. The graph is for navigation and prerequisites, not primary retrieval.
 - **Hybrid search**: BM25 (SQLite FTS5) plus embeddings merged with reciprocal rank fusion. Without an embedding provider it runs keyword-only and says so (`X-Search-Mode: keyword`).
-- **Feedback into generation**: In progress, see section 6.
+- **Feedback into generation**: Shipped. The story agent receives retrieved context and the validator fact-checks every panel against its source (see section 6).
 
 ## 8. Providers and deployment
 
@@ -187,17 +191,19 @@ ZoomerSpan runs fully on hosted APIs, behind an OpenAI-compatible gateway, or en
 |---|---|---|---|---|
 | `demo` | None (bundled fixtures) | Off (keyword search only) | Bundled placeholder art | No-key trial and tests. **Shipped** (`APP_MODE=demo`) |
 | `cloud` | OpenAI Responses API | OpenAI embeddings | OpenAI image API | Default live mode. **Shipped** (`OPENAI_*` variables) |
-| `gateway` | Any OpenAI-compatible gateway. The test stage uses the team's own LLM gateway with DeepSeek models | Any OpenAI-compatible endpoint | `cloud` or ComfyUI | **In progress** (`zs-llmgw`) |
-| `local` | Local OpenAI-compatible server (Ollama, LM Studio, llama.cpp) | Same, via `EMBEDDING_BASE_URL` (**Shipped**) | **ComfyUI** on a LAN GPU box. The test stage uses the LAN GPU machine | LLM and image parts **In progress** (`zs-local`, `zs-n8-image`) |
+| `gateway` | Any OpenAI-compatible gateway. The test stage uses the team's own LLM gateway with DeepSeek models (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_TEXT_MODEL`, `LLM_API_STYLE=chat`) | Same gateway via `EMBEDDING_BASE_URL` | `cloud`, or ComfyUI | **Shipped** (`zs-llmgw`), configured by environment variables |
+| `local` | Local OpenAI-compatible server (Ollama, LM Studio, llama.cpp) through the same `LLM_*` variables | Same, via `EMBEDDING_BASE_URL` | **ComfyUI** on a LAN GPU box (`IMAGE_PROVIDER=comfyui`, `COMFYUI_URL`). The test stage uses the LAN GPU machine | Embeddings and ComfyUI **Shipped** (`zs-n8-image`); a local text model works through `LLM_*` (`zs-local` verifies it) |
 
-The learner chooses a profile and tests the connection on the **Settings** page (**Planned**, [mockup](design/screens/10-settings.html)). Keys stay on the server and are never shown after saving.
+Today a profile is chosen by environment variables in `backend/.env`. The learner-facing **Settings** page with profile cards and a test-connection button is **Planned** ([mockup](design/screens/10-settings.html)); there is no settings endpoint yet. Keys stay on the server and are never shown after saving.
+
+Optional **OCR** (`OCR_PROVIDER=llm|tesseract|off`, default off) reads scanned or garbled-font PDF pages with a vision model through the same gateway or a local tesseract binary.
 
 ## 9. Delivery rules
 
-- CI only **reports**; it never blocks a merge. Failing checks are a signal to fix soon, not a gate (`zs-ci`, **In progress**).
+- CI only **reports**; it never blocks a merge. Failing checks are a signal to fix soon, not a gate. `.github/workflows/ci.yml` runs repo sanity (merge-conflict markers, compile), backend tests, frontend lint and build, an advisory Playwright smoke test and an advisory Docker build (`zs-ci`, Shipped).
 - Documentation-only pull requests are merged directly.
 - `main` must always start. See [AGENTS.md](../AGENTS.md).
 
 ## 10. What is out of scope for now
 
-OCR for scanned PDFs, user accounts and sync across devices (a `learner_id` header stands in; `user_id` is reserved), payments, instructor dashboards, sharing of generated comics, and exact reproduction of any existing manga or webtoon. Other products inspired the mechanics only; no character, logo or artwork is copied.
+Hosted multi-user deployment concerns (the optional email-and-password accounts exist, `AUTH_ENABLED`, default off; anonymous learners use a `X-Learner-Id` header), payments, instructor dashboards, sharing of generated comics, and exact reproduction of any existing manga or webtoon. Other products inspired the mechanics only; no character, logo or artwork is copied.

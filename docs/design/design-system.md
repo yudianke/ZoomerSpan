@@ -106,7 +106,7 @@ Meaningful motion only:
 - Drawers and sheets appear without sliding. Highlights do not pulse.
 - Audio never autoplays regardless of this setting.
 
-The in-app toggle for reduced motion lives in Settings > Reader and overrides the system setting in either direction.
+The in-app reduced-motion toggle (`ReadingSettings`) overrides the system setting.
 
 ## 6. Layout and breakpoints
 
@@ -125,7 +125,7 @@ The reader column is a single vertical stack of panels (webtoon) with 22 to 28 p
 - Comics: dialogue is live text over the art, `alt_text` describes each panel, reading order follows panel order. Speaker names are text.
 - Page tags are real links with the label "Open source page 42".
 - Quiz options are a radio group; the result is announced through `role="status"`.
-- Dyslexia-friendly option (planned): a Settings > Reader toggle for increased letter and line spacing in bubbles and the original text.
+- Shipped reading settings (`components/a11y`): text size, line spacing, Atkinson Hyperlegible and OpenDyslexic fonts, high contrast and reduced motion, plus a Comic/Text switch and read-aloud. They apply app-wide and are stored locally.
 - All status uses icon plus word, not colour alone.
 
 ## 8. Voice and copy
@@ -143,24 +143,24 @@ Names are the component names to use in `frontend/src/components`. "Code" shows 
 
 | Component | Purpose and states | Data | Code | Mockup |
 |---|---|---|---|---|
-| **ProgressBar** | Linear and ring progress. Variants: default, `done` (green), `xp` (amber), thin, thick. `role="progressbar"` with value | `percent`, `overall` | `components/work/ProgressBar.tsx` (restyle) | all |
-| **SectionStatusBadge** | `locked`, `available`, `in_progress`, `completed`, `generating`, `error`. Icon + word | progress `sections[sid].status`; library `generation` | `components/doc/StatusDot.tsx` (replace dot with badge) | 02 |
+| **ProgressBar** | Linear and ring progress. Variants: default, `done` (green), `xp` (amber), thin, thick. `role="progressbar"` with value | `percent`, `overall` | `components/progress/ProgressBar.tsx` (built); `components/work/ProgressBar.tsx` is the stand-in the series page still uses | all |
+| **SectionStatusBadge** | `locked`, `available`, `in_progress`, `completed`, `generating`, `error`. Icon + word | progress `sections[sid].status`; library `generation` | `components/progress/SectionStatusBadge.tsx` (built, not mounted); `components/doc/StatusDot.tsx` is what the series page uses | 02 |
 | **LessonRow** | Thumbnail from the lesson's comic, EP number, title, learning goal, minutes, status, action. `current` has a blue spine; `locked` is greyscale with the unlock hint | sections + progress | `components/work/WorkPage.tsx` (extract) | 02 |
 | **ModuleCard** | Module header with ring (done/total), eyebrow, title, minutes, lock note; collapsible | modules in progress view | `components/work/WorkPage.tsx` (extract) | 02 |
-| **ModeSelector** | Two cards (Free, Challenge) with art, rules and radio; selected card lifts with ink shadow. Also a compact segmented switch | `mode`, `mode_chosen` | **planned** (`lib/learning.ts` has `setMode`) | 03, 02 |
+| **ModeSelector** | Two cards (Free, Challenge) with art, rules and radio; selected card lifts with ink shadow. Also a compact segmented switch | `mode`, `mode_chosen` | `components/progress/ModeSelector.tsx` (built, not mounted; `lib/learning.ts` has `setMode`) | 03, 02 |
 | **Cover** | Series cover with spine and ink shadow, optional status badge | document, generated art | `components/Cover.tsx` (restyle) | 01 |
 | **ComicPanel** | Ink-bordered panel with art, bubbles, optional PageTag. States: loading (tone placeholder), ready, failed (labeled placeholder, never presented as final art) | chapter panel | `components/comic/` | 04, 05 |
 | **SpeechBubble** | Speaker label, text, tail left/right, `caption` variant; `<em>` highlight from `emphasis` | `dialogue`, `emphasis` | `components/comic/` | 04 |
 | **PageTag** | Yellow flag "p.42" at the panel corner; hover tilts 2 degrees; opens CitationPeek | `source.page` | `components/comic/ComicSection.tsx` (restyle) | 04 |
 | **CitationPeek** | Side drawer (desktop) or bottom sheet (mobile): page image, highlighted quote, previous/next page, "Open full reader". Esc and scrim close it | `source`, pages API | `components/page-reader/CitationPeek.tsx` | 04 |
 | **PageReader** | Full original: thumbnails, text layer, zoom, find, figures, contents | pages API | `components/page-reader/PageReader.tsx` | 08 |
-| **Quiz** | Question card, options (default, selected, correct, not quite yet), feedback, dots, check/continue. Variants: `practice` (unscored, inline) and `final` (scored, with pass mark and unlock strip) | quiz API | `components/Quiz.tsx` (extend) | 05, 06 |
-| **XpToast** | Dark toast listing XP events (`xp_breakdown`), also level-up and streak lines. Auto-dismiss 3 s; `role="status"` | progress POST response | **planned** | 04, 06 |
-| **XpChip / StreakChip / LevelBadge** | Header counters. Streak states: new, active, at risk, freeze ready, restart | `/api/me/stats` | **planned** (header shows XP and streak today) | 01 |
-| **MasteryChip** | attempted, familiar, proficient, mastered, colour dot + word | progress `concepts` | **planned** | 02, 07, 09 |
-| **Badge** | Medal tile with icon and title; locked variant is dashed grey | `badges`, `badge_catalog` | **planned** | 07 |
-| **ModuleClear** | Settlement: stars, score, XP, time, streak, level bar, badges, concept levels, next Module action | `module_result` | **planned** | 07 |
-| **MiniPlayer** | Docked player: disc, title, source tag (Spotify or YouTube), prev/play/next/volume; compact variant for mobile top bar. Never autoplays | settings | **planned** | 04 |
+| **Quiz** | Question card, options (default, selected, correct, not quite yet), feedback, dots, check/continue. Variants: `practice` (unscored, inline) and `final` (scored, with pass mark and unlock strip) | quiz API | `components/quiz/SectionQuiz.tsx` (scored), `components/quiz/InlineCheck.tsx` (practice) | 05, 06 |
+| **XpToast** | Dark toast listing XP events (`xp_breakdown`), also level-up and streak lines. Auto-dismiss 3 s; `role="status"` | progress POST response | `components/progress/XpToast.tsx`, `LevelUp.tsx`, `RewardLayer.tsx` (built, not mounted) | 04, 06 |
+| **XpChip / StreakChip / LevelBadge** | Header counters. Streak states: new, active, at risk, freeze ready, restart | `/api/me/stats` | `components/progress/StreakBadge.tsx` (built); the header shows XP and streak from local data today | 01 |
+| **MasteryChip** | attempted, familiar, proficient, mastered, colour dot + word | progress `concepts` | **planned** (concept levels appear in `ModuleResult`) | 02, 07, 09 |
+| **Badge** | Medal tile with icon and title; locked variant is dashed grey | `badges`, `badge_catalog` | **planned** (badge titles appear in `RewardLayer`) | 07 |
+| **ModuleClear** | Settlement: stars, score, XP, time, streak, level bar, badges, concept levels, next Module action | `module_result` | `components/progress/ModuleResult.tsx` (built, not mounted) | 07 |
+| **MiniPlayer** | Docked player: disc, title, source tag (Spotify or YouTube), prev/play/next/volume; compact variant for mobile top bar. Never autoplays | settings | `components/audio/MiniPlayer.tsx` (shipped, mounted on lesson pages) | 04 |
 | **ConceptChips / ConceptLink** | Concept links under a lesson and inside text | `/api/concepts?section_id=` | `components/knowledge/` | 08, 09 |
 | **ConceptWiki / ConceptGraph / SearchView** | Concept page, map, search results with `<mark>` | knowledge API | `components/knowledge/` (restyle) | 09 |
 | **CastPicker** | Characters, art style and genre | cast API | `components/cast/CastPicker.tsx` | 02 |

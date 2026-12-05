@@ -3,9 +3,9 @@
 Every endpoint of the backend on `main`, checked against the generated `/openapi.json` (FastAPI app version `1.0.0`) and by calling the endpoints on a local demo-mode server. The generated, always-current field reference is `http://localhost:8000/docs`. This page adds what OpenAPI does not say: behavior, rules, examples and what is still missing.
 
 - Base URL: `http://localhost:8000`. JSON everywhere except uploads (multipart) and job events (SSE).
-- No authentication. One local deployment, many anonymous learners told apart by `X-Learner-Id`.
+- Accounts are optional (`AUTH_ENABLED=true`, default off). Without them, learners are anonymous and told apart by the `X-Learner-Id` header. With them, the session cookie identifies the learner and anonymous data is merged at login.
 - IDs: documents and chapters are UUIDs. Section, panel, quiz, concept and character IDs are short strings (letters, digits, `_`, `-`).
-- Demo mode (`APP_MODE=demo`, the default) needs no keys. Generation then accepts only the bundled `backend/tests/fixtures/renewable_energy.txt`, with `genre=fantasy`, `difficulty=beginner`.
+- Demo mode (`APP_MODE=demo`, the default) needs no keys. Generation builds templated placeholder chapters from the uploaded text, with `genre=fantasy`, `difficulty=beginner`; the bundled `backend/tests/fixtures/renewable_energy.txt` has a hand-written story.
 
 ## Conventions
 
@@ -13,11 +13,11 @@ Every endpoint of the backend on `main`, checked against the generated `/openapi
 
 | Header | Used by | Meaning |
 |---|---|---|
-| `X-Learner-Id` | Progress endpoints | 6 to 80 characters of letters, digits, `_`, `-`. Missing means `anonymous`. Anything else is 422 |
-| `X-Timezone` | Progress endpoints | IANA zone, for the streak day boundary |
+| `X-Learner-Id` | Progress, review, auth, document upload | 6 to 80 characters of letters, digits, `_`, `-`. Missing means `anonymous`. Anything else is 422. Ignored when a valid session cookie is present |
+| `X-Timezone` | Progress and review endpoints | IANA zone, for the streak day boundary |
 | `X-Search-Mode` (response) | `GET /api/search` | `hybrid` when embeddings are configured, else `keyword` |
 
-CORS allows `GET`, `POST`, `PUT` and these three request headers from `CORS_ORIGINS` (default `http://localhost:3000`).
+CORS allows `GET`, `POST`, `PUT` and the request headers `Content-Type`, `X-Learner-Id` and `X-Timezone` from `CORS_ORIGINS` (default `http://localhost:3000`). Cookies are sent only when accounts are on.
 
 ### Errors
 
@@ -27,7 +27,9 @@ Every error is `{"detail": "<message>"}` with a string. Validation errors never 
 |---|---|
 | 400 | Malformed multipart or HTTP request |
 | 404 | Document, section, chapter, concept, job, figure or media not found |
-| 409 | Job cannot be retried in its current state |
+| 401 | Incorrect email or password |
+| 409 | Job cannot be retried in its current state, or the account email already exists |
+| 429 | Too many login attempts (`Retry-After` header) |
 | 413 | Upload exceeds the size limit (`MAX_UPLOAD_MB`, default 50) |
 | 415 | Unsupported file type (only `.pdf` and `.txt`) |
 | 422 | Invalid input, or demo mode asked for something it does not have |
@@ -48,7 +50,7 @@ Shipped means on `main`. In progress and Planned name the owner.
 
 ### `POST /api/documents` (multipart field `file`)
 
-Uploads a PDF or TXT, extracts it and returns the full document. Limits: 50 MB, 600 pages, 600 figures (see `backend/.env.example`).
+Uploads a PDF or TXT, extracts it and returns the full document. Limits: 50 MB, 600 pages, 600 figures (see `backend/.env.example`). Scanned or garbled pages are read with OCR when `OCR_PROVIDER` is set.
 
 ```json
 {
@@ -62,8 +64,8 @@ Uploads a PDF or TXT, extracts it and returns the full document. Limits: 50 MB, 
     "id": "s1", "title": "Chapter 1 Energy", "level": 1,
     "page_start": 1, "page_end": 4, "word_count": 462,
     "figure_ids": ["4f131b5e-...-fig_p1_1"],
-    "part": 1, "parts": 1, "order": 0, "parent_id": null, "module_id": "s1",
-    "kind": "lesson", "generation": "none", "chapter_id": null
+    "part": 1, "parts": 1, "order": 0, "outline_level": 1, "parent_id": null, "module_id": "s1",
+    "kind": "lesson", "generation": "none", "chapter_id": null, "job_id": null
   }],
   "figures": [{
     "id": "4f131b5e-...-fig_p1_1", "page": 1, "type": "figure", "kind": "raster",
@@ -74,7 +76,7 @@ Uploads a PDF or TXT, extracts it and returns the full document. Limits: 50 MB, 
 }
 ```
 
-- `sections`: level-1 headings are Modules, deeper headings Lessons (`parent_id`, `module_id`, `kind`). `generation` is `none | generating | ready | error`; `chapter_id` is set when `ready`. Long sections are split into `part` / `parts`.
+- `sections`: `level` is normalised to 1 (Module) or 2 (Lesson); `outline_level` keeps the original PDF level. `parent_id`, `module_id`, `kind`. `generation` is `none | generating | ready | error`; `chapter_id` is set when `ready` and `job_id` is the newest `generate_section` job, so a reload can resume progress. Long sections are split into `part` / `parts` (`MAX_SECTION_WORDS`).
 - `bbox` values are fractions (0 to 1) of the page, origin top-left.
 - `outline_source` says where the structure came from (for example the PDF outline).
 
@@ -117,9 +119,17 @@ Image of a figure or table. IDs are `<document uuid>-<local id>`. Caption-only e
 
 Kept for the first frontend. Returns `{"document_id","title","page_count","truncated"}`. Prefer `POST /api/documents`.
 
-### `GET /api/documents/{document_id}/locate?page=&quote=` (missing)
+### `GET /api/documents/{document_id}/locate?quote=&page=&section_id=`
 
-The PageReader calls this to get the bounding boxes of a quoted sentence and falls back to a client-side fuzzy match on 404. The backend has no such route yet (`zs-pdf-extract` with `zs-page-reader`). Expected response: `{"page": 1, "bboxes": [[x0, y0, x1, y1]]}` in page fractions.
+Finds a quoted sentence on the page and returns its bounding boxes, for the citation highlight.
+
+```json
+{"page": 1, "method": "exact", "width": 595.0, "height": 842.0,
+ "bboxes": [[0.6317, 0.1781, 0.8433, 0.1961], [0.121, 0.1974, 0.2905, 0.2154]],
+ "bboxes_pt": [[375.85, 150.0, 501.79, 165.11], [72.0, 166.25, 172.87, 181.36]]}
+```
+
+`bboxes` are page fractions (origin top-left), `bboxes_pt` PDF points. `method` says how the quote matched (for example `exact`). Without `page` the whole document is searched.
 
 ## Chapters (comics)
 
@@ -176,17 +186,24 @@ Panel count is 1 to 6; quiz options 2 to 10.
 
 ### `POST /api/documents/{document_id}/sections/{section_id}/generate`
 
-Body (optional): `{"genre": "fantasy", "difficulty": "beginner", "regenerate": false}`. Synchronous: waits for the whole pipeline, returns the public chapter, and caches it per (document, section, genre, difficulty). `regenerate: true` ignores the cache. Slow in live mode; prefer the jobs endpoint for UI.
+Body (optional): `{"genre": "fantasy", "difficulty": "beginner", "regenerate": false, "output_language": "auto", "keep_terms_in_source_language": true}`. The response is a `SectionGenerateResponse`:
 
-### `GET /api/documents/{document_id}/sections/{section_id}/generate?genre=&difficulty=`
+```json
+{"status": "ready", "job_id": null, "chapter": { "...": "public chapter" }}
+{"status": "queued", "job_id": "533ad1c7-010f-4036-abf8-a82cff3e05f1", "chapter": null}
+```
+
+A cached chapter returns at once with `status: "ready"`. Otherwise a `generate_section` background job is queued; poll `GET /api/jobs/{job_id}` or stream its events, and read the chapter from `result` when the job succeeds. `regenerate: true` ignores the cache. `?wait=true` generates inline and returns the bare chapter (for scripts and tests). Chapters are cached per (document, section, genre, difficulty, output language).
+
+### `GET /api/documents/{document_id}/sections/{section_id}/generate?genre=&difficulty=&output_language=&keep_terms_in_source_language=`
 
 Returns the cached chapter or 404 `This section has not been generated for these preferences.`
 
 ### `POST /api/generate` (legacy)
 
-`{"document_id": "...", "genre": "fantasy", "difficulty": "beginner", "section_id": null}`. Always generates. `section_id` defaults to the first section.
+`{"document_id": "...", "genre": "fantasy", "difficulty": "beginner", "section_id": null}` (plus the two language fields). Always generates. `section_id` defaults to the first section.
 
-### `POST /api/answer`
+### `POST /api/answer` (legacy single-question quiz)
 
 ```json
 {"chapter_id": "557b0b7f-...", "quiz_id": "q1", "selected_index": 1}
@@ -202,11 +219,11 @@ Returns the cached chapter or 404 `This section has not been generated for these
 
 ## Background jobs (`zs-jobs`, Shipped)
 
-Slow generation runs in an in-process worker. Statuses: `queued`, `running`, `retrying`, `interrupted`, `succeeded`, `failed`, `cancelled`. Steps: `extract`, `story`, `validate`, `visuals`, `save`.
+Slow generation runs in an in-process worker. Kinds: `generate_section` (queued by the section endpoint) and `generate_chapter` (whole document or one section). Statuses: `queued`, `running`, `retrying`, `interrupted`, `succeeded`, `failed`, `cancelled`. Steps: `extract`, `story`, `validate`, `visuals`, `save`.
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/jobs/generate` | Body `{"document_id": "<uuid>", "genre": "fantasy", "difficulty": "beginner"}`. Returns `{"job_id", "status", "deduped"}`. An active identical job returns the same id |
+| POST | `/api/jobs/generate` | Body `{"document_id": "<uuid>", "section_id": null, "genre": "fantasy", "difficulty": "beginner", "output_language": "auto", "keep_terms_in_source_language": true}`. Returns `{"job_id", "status", "deduped"}`. An active identical job returns the same id |
 | GET | `/api/jobs?status=&kind=&limit=` | `{"jobs": [...]}`, newest first, limit 1 to 200 (default 50) |
 | GET | `/api/jobs/{job_id}` | Job view |
 | POST | `/api/jobs/{job_id}/cancel` | Idempotent. Returns the job |
@@ -233,7 +250,7 @@ event: end
 data: {"job_id": "820481ef-...", "status": "succeeded"}
 ```
 
-Events replay from `after` (or `Last-Event-ID`), heartbeat every 15 s, and finish with `event: end`; close the `EventSource` on it. Gap: the job takes a document, not a section (see [architecture](architecture.md#known-gaps)).
+Events replay from `after` (or `Last-Event-ID`), heartbeat every 15 s, and finish with `event: end`; close the `EventSource` on it.
 
 ## Cast (`zs-cast`, Shipped)
 
@@ -284,7 +301,7 @@ Section `status` is `locked | available | in_progress | completed`. `unlock_hint
 
 ### `GET` and `PUT /api/documents/{document_id}/progress/config`
 
-Body fields, all optional: `sequential`, `module_prereqs` (`{module_id: [module_id]}`), `read_threshold` (0 to 100), `pass_score` (0 to 100), `deadline` (`YYYY-MM-DD`, reminder only), `deadline_reminders`, `daily_goal_sections` (1 to 50). Unknown fields are rejected. Not scoped to a learner.
+Body fields, all optional: `sequential`, `module_prereqs` (`{module_id: [module_id]}`), `read_threshold` (0 to 100), `pass_score` (0 to 100, default 70), `deadline` (`YYYY-MM-DD`, reminder only), `deadline_reminders`, `daily_goal_sections` (1 to 50). Unknown fields are rejected. Not scoped to a learner.
 
 ### `POST /api/documents/{document_id}/sections/{section_id}/progress`
 
@@ -327,6 +344,63 @@ The stored `module_result` for a cleared Module (same shape as above). The `X-Le
 ```
 
 `badge_catalog` lists every badge with `earned`, so the badge wall can show locked ones.
+
+## Section quiz (`zs-quiz`, Shipped)
+
+Questions are built from the chapter's concepts and bound to a source page. Types: `single`, `truefalse`, `ordering`, `matching`, `short`. Difficulty adapts (up after 2 correct in a row; a same-concept variant follows a miss). `user_id` is a free-form string (default `demo`); `practice: true` answers are never scored.
+
+### `POST /api/quiz/next`
+
+`{"chapter_id": "<uuid>", "session_id": null, "user_id": "learner-demo-01", "max_questions": 5, "pass_threshold": null, "retry": false, "review_chapter_ids": []}`
+
+```json
+{"done": false,
+ "item": {"id": "concept_1-short1", "type": "short", "prompt": "In your own words, what is \"Energy\"?",
+          "options": [], "items": [], "left": [], "right": [], "concept_id": "concept_1", "concept_name": "Energy",
+          "difficulty": 1, "source_page": 1, "section_id": null, "variant_of": null, "points": 100},
+ "progress": {"answered": 0, "correct": 0, "total": 5, "level": 1, "streak": 0, "combo": 0, "score": 0.0, "points": 0},
+ "summary": null, "session_id": "s1c79f6d46676"}
+```
+
+When `done` is true, `item` is null and `summary` holds `{score, passed, pass_threshold, attempts, points, best_combo, concepts, weak_concepts}`. The pass mark defaults to `QUIZ_PASS_THRESHOLD` (0.7). `retry: true` serves fresh questions (reshuffled options, new numbers, rephrased answers). `review_chapter_ids` mixes up to 2 earlier questions into the session.
+
+### `POST /api/quiz/grade`
+
+`{"chapter_id": "...", "question_id": "...", "session_id": "...", "user_id": "...", "selected_index": 1, "selected_bool": null, "order": null, "pairs": null, "text": null, "practice": false}`: fill the field that matches the question type. A missing answer is 422.
+
+```json
+{"correct": true, "score": 1.0, "grader": "exact", "feedback": "...", "explanation": "...", "correct_answer": "800 Wh",
+ "concept_id": "concept_1", "concept_name": "Energy", "source": {"page": 1, "section_id": null, "excerpt": "...", "panel_id": null},
+ "progress": {"answered": 1, "correct": 1, "total": 5, "level": 1, "streak": 1, "combo": 1, "score": 1.0, "points": 100},
+ "points_earned": 100, "session_id": "s1c79f6d46676"}
+```
+
+`grader` is `exact`, `keyword` or `llm` (short answers). `points_earned` is `100 x difficulty + 25 x min(combo, 4)` for a first correct answer.
+
+### `POST /api/quiz/inline`
+
+`{"chapter_id": "...", "concept_id": null, "limit": 2}` returns `{"items": [QuizItem]}`: easy single-choice or true/false checks for between panels. Grade them with `practice: true`.
+
+## Spaced review (`zs-review`, Shipped)
+
+FSRS-6 scheduling, 90% desired retention. Cards are made from concept definitions, attempted quiz questions and key comic panels. Header: `X-Learner-Id` or the session cookie, plus `X-Timezone`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/review/queue?document_id=&limit=` | Today's cards: `{"document_id", "due_count", "new_count", "tomorrow_count", "cards": [...]}`. Each card has `id`, `kind` (`concept`, `quiz`, `panel`), `front`, `back` (text, optional options, image, explanation, source) |
+| POST | `/api/review/{card_id}/answer` | `{"grade": 1..4}` or `"again" | "hard" | "good" | "easy"`. Reschedules the card and updates mastery, XP and the study streak |
+| GET | `/api/review/stats?document_id=` | `{"due_count", "due_later_today", "tomorrow_count", "forecast_7d": [..7], "total_cards", "by_kind", "new_cards", "mature_cards", "reviewed_today", "retention_7d", "reviews_7d", "xp", "level", "streak", "algorithm": "FSRS-6", "desired_retention": 0.9}` |
+
+## Accounts (Shipped, optional)
+
+Off by default. With `AUTH_ENABLED=true`: email and password (Argon2), an httpOnly `SameSite=Lax` session cookie (`AUTH_SESSION_DAYS`, `AUTH_COOKIE_SECURE`), a login rate limit (`AUTH_LOGIN_MAX_ATTEMPTS` per `AUTH_RATE_WINDOW_SECONDS`). Anonymous `X-Learner-Id` data is merged into the account at login.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | `/api/auth/register` | `{"email", "password"}` | 201 and the session cookie. 404 `Accounts are disabled on this server.` when off. 409 when the email exists, 422 for a bad email or password length, 429 when rate limited |
+| POST | `/api/auth/login` | `{"email", "password"}` | Session cookie |
+| POST | `/api/auth/logout` | none | Clears the cookie |
+| GET | `/api/auth/me` | none | `{"auth_enabled": false, "user": null, "learner_id": "learner-demo-01"}` |
 
 ## Knowledge (`zs-knowledge`, Shipped)
 
@@ -380,10 +454,8 @@ Hook for the extraction step. Returns `{"document_id", "status": "unchanged" | .
 
 | Endpoint | Purpose | Owner | Status |
 |---|---|---|---|
-| `GET /api/documents/{id}/locate?page=&quote=` | Bounding boxes for a quoted sentence | `zs-pdf-extract` / `zs-page-reader` | The frontend already calls it; missing on `main` |
-| `POST /api/quiz/next`, `/api/quiz/inline`, `/api/quiz/grade` | Multi-question adaptive quiz, inline practice, grading | `zs-quiz` | In progress (branch `feature/zs-quiz`) |
-| `POST /api/jobs/generate` with `section_id` | Section-scoped background generation | `zs-jobs` | Missing |
-| `GET/PUT /api/settings/providers`, `POST /api/settings/providers/test` | Provider selection, key status, connection test (names provisional) | `zs-llmgw`, `zs-local` | In progress |
+| `GET/PUT /api/settings/providers`, `POST /api/settings/providers/test` | Provider selection, key status, connection test (names provisional) | `zs-llmgw`, `zs-local` | Planned. Providers are env-only today |
 | `GET /api/leaderboard` | Optional ranking | none | Planned |
 | `GET /api/documents` with cover and progress fields | Bookshelf data in one call | `zs-pdf-extract`, `zs-progress` | Missing |
+| Lesson `goals` and `minutes` on sections | Syllabus metadata for the series page | `zs-story`, `zs-pdf-extract` | Missing |
 | Narration audio files | Self-hosted audio for lessons | none | Planned |
