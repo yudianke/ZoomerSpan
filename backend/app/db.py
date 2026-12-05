@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, create_engine, event, select
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, create_engine, event, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -21,7 +21,24 @@ class Document(Base):
     title: Mapped[str]
     page_count: Mapped[int]
     truncated: Mapped[bool]
-    pages: Mapped[list] = mapped_column(JSON)
+    pages: Mapped[list] = mapped_column(JSON, default=list)  # legacy documents only; new pages live in DocumentPage
+    figures: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    sections: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    warnings: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    asset_key: Mapped[str | None] = mapped_column(String, nullable=True)
+    processed_pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    outline_source: Mapped[str | None] = mapped_column(String, nullable=True)
+    owner_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)  # reserved for accounts
+    learner_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)  # reserved for per-learner progress
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=lambda: datetime.now(timezone.utc))
+
+
+class DocumentPage(Base):
+    """One extracted page (blocks, references); loaded one page or one section at a time."""
+    __tablename__ = "document_pages"
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), primary_key=True)
+    page: Mapped[int] = mapped_column(Integer, primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
 
 
 class ChapterRecord(Base):
@@ -36,6 +53,8 @@ class ChapterRecord(Base):
     generation_mode: Mapped[str]
     visual_mode: Mapped[str]
     status: Mapped[str] = mapped_column(default="ready")
+    section_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    origin: Mapped[str | None] = mapped_column(String, nullable=True)  # "generate" (cacheable) or "answer" (continuation)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
@@ -76,23 +95,79 @@ class Database:
 
     def initialize(self):
         Base.metadata.create_all(self.engine)
+        # create_all never alters existing tables: add the columns introduced after the first release.
+        inspector = inspect(self.engine)
+        with self.engine.begin() as connection:
+            for table in (Document, ChapterRecord):
+                present = {column["name"] for column in inspector.get_columns(table.__tablename__)}
+                for column in table.__table__.columns:
+                    if column.name not in present:
+                        kind = column.type.compile(self.engine.dialect)
+                        connection.execute(text(f'ALTER TABLE {table.__tablename__} ADD COLUMN "{column.name}" {kind}'))
 
     def close(self):
         self.engine.dispose()
 
     def add_document(self, parsed: dict) -> dict:
+        parsed = dict(parsed)
+        pages = parsed.pop("pages")
+        parsed.setdefault("id", str(uuid4()))
         with self.sessions.begin() as session:
-            row = Document(id=str(uuid4()), **parsed)
+            row = Document(pages=[], **parsed)
             session.add(row)
             session.flush()
-            return snapshot(row)
+            session.add_all(DocumentPage(document_id=row.id, page=p["page"], data=p) for p in pages)
+            result = snapshot(row)
+        result["pages"] = pages
+        return result
 
-    def document(self, document_id: str) -> dict:
+    def document(self, document_id: str, with_pages: bool = False) -> dict:
         with self.sessions() as session:
             row = session.get(Document, document_id)
             if row is None:
                 raise ServiceError(404, "Document not found.")
-            return snapshot(row)
+            result = snapshot(row)
+        for name in ("figures", "sections", "warnings"):
+            result[name] = result[name] or []
+        if with_pages:
+            result["pages"] = self.pages(document_id) or result["pages"]
+        return result
+
+    def documents(self) -> list[dict]:
+        with self.sessions() as session:
+            rows = session.scalars(select(Document).order_by(Document.created_at.desc())).all()
+            return [{**{k: v for k, v in snapshot(row).items() if k not in ("pages", "figures")},
+                     "section_count": len(row.sections or [])} for row in rows]
+
+    def pages(self, document_id: str, start: int | None = None, end: int | None = None) -> list[dict]:
+        query = select(DocumentPage).where(DocumentPage.document_id == document_id).order_by(DocumentPage.page)
+        if start is not None:
+            query = query.where(DocumentPage.page >= start, DocumentPage.page <= end)
+        with self.sessions() as session:
+            return [row.data for row in session.scalars(query)]
+
+    def page(self, document_id: str, number: int) -> dict:
+        with self.sessions() as session:
+            row = session.get(DocumentPage, (document_id, number))
+            if row is None:
+                raise ServiceError(404, "Page not found.")
+            return row.data
+
+    def section_chapters(self, document_id: str) -> dict:
+        """Newest chapter id per section, for the library's generation status."""
+        with self.sessions() as session:
+            rows = session.execute(select(ChapterRecord.section_id, ChapterRecord.id).where(
+                ChapterRecord.document_id == document_id, ChapterRecord.origin == "generate",
+                ChapterRecord.section_id.is_not(None)).order_by(ChapterRecord.created_at)).all()
+        return {section: chapter for section, chapter in rows}
+
+    def cached_chapter(self, document_id: str, section_id: str, genre: str, difficulty: str) -> dict | None:
+        with self.sessions() as session:
+            row = session.scalars(select(ChapterRecord).where(
+                ChapterRecord.document_id == document_id, ChapterRecord.section_id == section_id,
+                ChapterRecord.genre == genre, ChapterRecord.difficulty == difficulty,
+                ChapterRecord.origin == "generate").order_by(ChapterRecord.created_at.desc())).first()
+            return snapshot(row) if row else None
 
     def add_chapter(self, record: dict) -> dict:
         with self.sessions.begin() as session:
