@@ -16,6 +16,7 @@ import { log, logError } from "@/lib/log";
 import { DEFAULT_READER, patchSection, readDocProgress, updateProgress, useDocProgress, type ReaderSettings } from "@/lib/progress";
 import type { Mastery, SectionChapter } from "@/lib/types";
 import ConceptChips from "@/components/knowledge/ConceptChips";
+import { CitationPeek, type Citation } from "@/components/page-reader";
 import { Concepts, PanelCard } from "./ChapterView";
 import JobProgress from "./JobProgress";
 import { rememberJob, savedJob } from "@/lib/jobs";
@@ -168,6 +169,7 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
   const total = chapter.panels.length; // pages: 0..total-1 panels, `total` = end page
   const [cur, setCur] = useState(() => Math.min(total, Math.max(0, saved?.panel ?? 0)));
   const [menu, setMenu] = useState(false);
+  const [peek, setPeek] = useState<Citation | null>(null);
   const [guide, setGuide] = useState(() => !settings.guideSeen && settings.view === "paged" && settings.taps);
   const [quizDone, setQuizDone] = useState(false);
   const [mastery, setMastery] = useState<Mastery>({});
@@ -367,13 +369,13 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
         {settings.view === "scroll" ? (
           <div className="space-y-6">
             {chapter.panels.map((panel, i) => (
-              <div key={panel.id} data-page={i}><PanelCard panel={panel} index={i} chapter={chapter} docId={docId} eager={i < 2} /></div>
+              <div key={panel.id} data-page={i}><PanelCard panel={panel} index={i} chapter={chapter} docId={docId} eager={i < 2} onSource={(c) => setPeek({ ...c })} /></div>
             ))}
             {endPage}
           </div>
         ) : cur < total ? (
           <div className="flex min-h-full items-center">
-            <div className="w-full" aria-live="polite"><PanelCard key={chapter.panels[cur].id} panel={chapter.panels[cur]} index={cur} chapter={chapter} docId={docId} eager /></div>
+            <div className="w-full" aria-live="polite"><PanelCard key={chapter.panels[cur].id} panel={chapter.panels[cur]} index={cur} chapter={chapter} docId={docId} eager onSource={(c) => setPeek({ ...c })} /></div>
           </div>
         ) : (
           endPage
@@ -393,6 +395,8 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
           <button type="button" onClick={() => goto(cur + 1)} disabled={cur >= total} className="rounded-lg px-4 py-1.5 font-bold hover:bg-white/10 disabled:opacity-30">Next →</button>
         </footer>
       )}
+
+      {peek && <CitationPeek documentId={docId} citation={peek} onClose={() => setPeek(null)} onOpenFull={(c) => router.push(`/doc/${docId}/read?page=${c.page}${c.quote ? `&highlight=${encodeURIComponent(c.quote.slice(0, 200))}` : ""}`)} />}
 
       {guide && (
         <div role="dialog" aria-label="How to turn pages" onClick={() => { setGuide(false); setReader({ guideSeen: true }); }} className="absolute inset-0 z-20 grid grid-cols-[1fr_2fr_1fr] bg-black/70 text-center text-lg font-bold">
