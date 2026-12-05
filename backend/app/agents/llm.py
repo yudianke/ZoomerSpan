@@ -15,6 +15,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 
 log = logging.getLogger(__name__)
 DEFAULT_RAW_DIR = Path(__file__).resolve().parent / '.raw'
@@ -56,6 +57,11 @@ def _settings():
         'api_key': _env('LLM_API_KEY', 'OPENAI_API_KEY'),
         'format': _env('LLM_RESPONSE_FORMAT', default='json_schema').lower(),
     }
+
+
+def _host(url):
+    """Host only: a base URL may carry credentials (user:pass@host) or a key in its query string."""
+    return (urlparse(url).hostname or 'invalid-url') if url else 'default base'
 
 
 def _chat_messages(instructions, body, json_schema, problem, fmt):
