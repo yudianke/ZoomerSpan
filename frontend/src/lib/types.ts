@@ -64,4 +64,4 @@ export type SectionChapter = Chapter & {
 };
 export type GeneratePrefs = { genre: string; difficulty: string };
 /** POST generate may answer with a chapter (synchronous) or just a status (asynchronous). */
-export type GenerateResult = { chapter: SectionChapter | null; status: SectionStatus };
+export type GenerateResult = { chapter: SectionChapter | null; status: SectionStatus; jobId?: string };
