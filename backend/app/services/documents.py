@@ -9,7 +9,7 @@ import pymupdf
 
 from . import assets
 from .errors import ServiceError
-from .extract_proc import run_extraction
+from .extract_proc import parse_open_pdf, run_extraction
 from .pdf_extract import extract_pdf, text_quality
 from .sections import attach_reference_figures, build_sections
 
@@ -40,35 +40,55 @@ def _readable(text):
         return False
     if re.search("[\u0100-\u024f]", text):  # Latin Extended-A/B in English/Afrikaans titles means a broken font map
         return False
-    return not any(re.search(r"[A-Za-z]", w) and re.search(r"\d", w) for w in text.split())
+    return not re.search(r"[A-Za-z]\d+[A-Za-z]", text)  # digits wedged inside a word ("QU4ST8ONS"), not "Grade 5A" or "5-A"
 
 
 def _extract_in_process(content, settings, file_hash):
     with pymupdf.open(stream=content, filetype="pdf") as pdf:
-        info = {"needs_pass": bool(pdf.needs_pass), "page_count": pdf.page_count, "is_repaired": bool(pdf.is_repaired),
-                "metadata": {k: v for k, v in (pdf.metadata or {}).items() if k == "title"}}
-        extraction = None if info["needs_pass"] or not info["page_count"] else extract_pdf(pdf, settings, file_hash)
-    return {"info": info, "extraction": extraction}
+        return parse_open_pdf(pdf, settings, file_hash)
 
 
-def _pdf_title(metadata, pages, toc, filename):
-    """PDF metadata title, first usable outline entry, largest text on page 1, then the file name."""
+_CHAPTER_LIKE = re.compile(r"^((chapter|unit|module|lesson|part|term|section|topic|week|theme)\b|\d+[.)]?\s)", re.I)
+_NOT_A_TITLE = re.compile(r"^(cover|front matter|contents|table of contents|title page|untitled)$", re.I)
+
+
+def _cover_title(page):
+    """Largest type on the cover page (consecutive blocks of the biggest size: titles wrap), if it reads as words."""
+    blocks = [b for b in page["blocks"] if b["type"] != "caption" and b.get("size")]
+    if not blocks:
+        return None
+    biggest = max(b["size"] for b in blocks)
+    picked = []
+    for block in blocks:
+        if block["size"] >= 0.85 * biggest:
+            picked.append(block["text"].strip())
+        elif picked:
+            break
+        if len(picked) == 3:
+            break
+    title = " ".join(picked).strip()
+    return title[:120] if title and _readable(title) and not _NOT_A_TITLE.match(title) else None
+
+
+def _outline_root_title(toc, first_section_title):
+    for level, title, _ in toc[:1]:
+        title = re.sub(r"\s+(cover|title page)$", "", title.strip(), flags=re.I)
+        if (_readable(title) and not re.search(r"\.(pdf|docx?|indd|tex)$", title, re.I) and not _NOT_A_TITLE.match(title)
+                and not _CHAPTER_LIKE.match(title) and title.strip().lower() != (first_section_title or "").strip().lower()):
+            return title[:120]
+    return None
+
+
+def _pdf_title(metadata, pages, toc, filename, cover_page=None, first_section_title=None):
+    """metadata title, biggest text on the cover page, outline root (unless it reads like a chapter), then the file name."""
     meta = (metadata.get("title") or "").strip()
     if _readable(meta) and not re.match(r"^(untitled|microsoft word)", meta, re.I):
         return meta[:120]
-    for _, title, _ in toc:
-        title = re.sub(r"\s+(cover|title page)$", "", title.strip(), flags=re.I)
-        if _readable(title) and not re.search(r"\.(pdf|docx?|indd|tex)$", title, re.I) and not re.match(
-                r"^(cover|front matter|contents|table of contents|title page)$", title, re.I):
-            return title[:120]
-    first = pages[0] if pages else None
-    if first:
-        sized = [b for b in first["blocks"] if b["type"] == "heading" and _readable(b["text"])]
-        if sized:
-            return sized[0]["text"][:120]
-        for block in first["blocks"]:
-            if len(block["text"]) <= 80 and _readable(block["text"]) and not block["text"].rstrip().endswith("?"):
-                return block["text"][:120]
+    by_number = {p["page"]: p for p in pages}
+    if cover_page and cover_page in by_number and (title := _cover_title(by_number[cover_page])):
+        return title
+    if title := _outline_root_title(toc, first_section_title):
+        return title
     return Path(filename).stem.replace("_", " ").strip()[:120] or "Untitled document"
 
 
@@ -108,7 +128,8 @@ def parse_document(filename: str, content: bytes, settings, document_id: str) ->
                 assets.store_extraction(settings, key, content, extraction)
         repaired = bool(info["is_repaired"])  # merged/exported PDFs often are: accept when pages and text can be read
         data = bind_ids(extraction, document_id)
-        title = _pdf_title(info["metadata"], data["pages"], data["toc"], filename)
+        first_section = (build_sections(data["pages"], data["toc"], "Document", settings)[0] or [{}])[0].get("title")
+        title = _pdf_title(info["metadata"], data["pages"], data["toc"], filename, extraction.get("cover_page"), first_section)
         if not any(p["text"].strip() for p in data["pages"]):
             tried = (extraction.get("ocr") or {}).get("provider")
             raise ServiceError(422, "OCR could not read any text from this scanned PDF." if tried else
