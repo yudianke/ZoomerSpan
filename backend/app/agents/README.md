@@ -1,0 +1,32 @@
+# AI agents (Task 2)
+
+From the repository root (Python 3.10+):
+
+```sh
+uv venv && source .venv/bin/activate
+uv pip install -r backend/app/agents/requirements.txt
+python -m backend.app.agents.demo            # offline: prints the sample output shape
+python -m backend.app.agents.demo --live     # paid: needs OPENAI_API_KEY exported
+python -m unittest backend.app.agents.test_agents -v
+```
+
+## Backend integration
+
+```python
+from app.agents import (AgentError, extract_knowledge, generate_chapter,
+                        validate_chapter, personalize, public_chapter)
+
+knowledge = await extract_knowledge(pages)   # ["text", ...] or [{"page": 1, "text": ...}]
+draft = await generate_chapter(knowledge, "adventure", "beginner")
+report = await validate_chapter(pages, knowledge, draft)
+if not report["passed"]:                     # regenerate once, then validate again
+    draft = await generate_chapter(knowledge, "adventure", "beginner",
+                                   feedback=report["correction_instructions"])
+response = public_chapter(draft)             # strips the answer key
+result = await personalize(draft, selected_index)  # keep draft server-side
+```
+
+- `draft` has the fields of `assets/demo/chapter.json` and can go to `render_panels`.
+- `AgentError` means no live result: serve the demo chapter. `ValueError` means bad input.
+- Settings are in `.env.example`; this module does not load dotenv.
+- Raw responses and the cache live in `.raw/` (gitignored). Identical inputs reuse the cache.

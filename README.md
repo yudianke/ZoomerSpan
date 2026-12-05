@@ -125,3 +125,7 @@ See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the HTTP contract and [`d
 
 Only the dedicated media directory is served at `/media`. Frontend must resolve relative image URLs against `http://localhost:8000`, not its own Next.js origin. Task 3's existing food-chain fixture remains separate from the energy demo. No frontend files, AI agent files or visual engine files are owned or replaced by Task 1.
 | Privacy and safety | If minors use it, what data do we keep and how is content moderated? |
+
+## AI agents
+
+Setup and integration: [backend/app/agents](backend/app/agents/README.md).
