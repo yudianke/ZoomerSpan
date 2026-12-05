@@ -1,10 +1,10 @@
 import logging
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..services.errors import ServiceError
-from .deps import Identity, auth_service, get_identity
+from .deps import LEARNER_RE, Identity, auth_service, get_identity
 
 log = logging.getLogger("app.auth")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -14,6 +14,8 @@ class Credentials(BaseModel):
     model_config = ConfigDict(extra="ignore")
     email: str
     password: str
+    # Other anonymous ids this browser used (the web app keeps two); merged next to the X-Learner-Id header.
+    learner_ids: list[str] = Field(default_factory=list, max_length=5)
 
 
 def enabled_service(request: Request):
@@ -25,6 +27,11 @@ def enabled_service(request: Request):
 
 def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
+
+
+def anonymous_ids(identity: Identity, body: Credentials) -> list[str]:
+    ids = [identity.anon_id, *body.learner_ids]
+    return list(dict.fromkeys(i for i in ids if i and LEARNER_RE.match(i)))
 
 
 def set_session_cookie(response: Response, auth, token: str):
@@ -39,7 +46,7 @@ def session_body(user, merged: dict) -> dict:
 @router.post("/register", status_code=201)
 def register(body: Credentials, request: Request, response: Response, identity: Identity = Depends(get_identity)):
     auth = enabled_service(request)
-    user, token, merged = auth.register(body.email, body.password, client_ip(request), identity.anon_id)
+    user, token, merged = auth.register(body.email, body.password, client_ip(request), anonymous_ids(identity, body))
     set_session_cookie(response, auth, token)
     return session_body(user, merged)
 
@@ -47,7 +54,7 @@ def register(body: Credentials, request: Request, response: Response, identity: 
 @router.post("/login")
 def login(body: Credentials, request: Request, response: Response, identity: Identity = Depends(get_identity)):
     auth = enabled_service(request)
-    user, token, merged = auth.login(body.email, body.password, client_ip(request), identity.anon_id)
+    user, token, merged = auth.login(body.email, body.password, client_ip(request), anonymous_ids(identity, body))
     set_session_cookie(response, auth, token)
     return session_body(user, merged)
 

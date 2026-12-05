@@ -102,7 +102,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   };
   let res: Response;
   try {
-    res = await fetch(API_URL + path, { ...init, headers });
+    res = await fetch(API_URL + path, { credentials: "include", ...init, headers });
   } catch (error) {
     console.error("[progress] network error", path, error);
     throw new Error(`Cannot reach the backend at ${API_URL}.`);

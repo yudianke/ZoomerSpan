@@ -164,6 +164,7 @@ function ResultCard({ r, query }: { r: SearchResult; query: string }) {
           <Highlight text={r.title} query={query} />
         </Link>
       </h2>
+      {/* eslint-disable-next-line react/no-danger -- safeSnippet escapes everything except bare <mark> (docs/security-review.md SEC-06) */}
       <p className="mt-1 text-ink/80 [&_mark]:rounded [&_mark]:bg-yellow-200 [&_mark]:px-0.5" dangerouslySetInnerHTML={{ __html: safeSnippet(r.snippet_html) }} />
       {r.type === "chunk" && r.concepts && r.concepts.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
