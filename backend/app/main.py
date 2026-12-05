@@ -20,7 +20,7 @@ from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, Document
                       figure_out, public_chapter)
 from .services import assets, hooks
 from .services.documents import parse_document
-from .services.library import Library
+from .services.library import Library, language_options
 from .progress import router as progress_router
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
@@ -181,7 +181,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     @app.post("/api/generate", response_model=Chapter)
     async def generate(request: GenerateRequest):
         # Legacy entry point: always generates; defaults to the first section.
-        return await library.generate(str(request.document_id), request.section_id, request.genre, request.difficulty)
+        return await library.generate(str(request.document_id), request.section_id, request.genre, request.difficulty,
+                                      language=language_options(request.output_language, request.keep_terms_in_source_language))
 
     @app.post("/api/answer", response_model=AnswerResponse)
     async def answer(request: AnswerRequest):

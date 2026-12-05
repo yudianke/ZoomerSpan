@@ -92,7 +92,7 @@ Default `APP_MODE=demo` requires **no API key** and never calls the AI or visual
 | `VISUAL_TIMEOUT_SECONDS` | `120` | Timeout for the whole renderer call |
 | `AGENT_CACHE_DIR` | `data/agent_cache` | Private unvalidated agent-result cache |
 | `AGENT_CACHE_ENABLED` | `true` | Enable replay for identical calls |
-| `AGENT_CACHE_NAMESPACE` | `v2-story` | Bump after any agent prompt/schema/model change (story prompt v2: source quotes, emphasis, segments) |
+| `AGENT_CACHE_NAMESPACE` | `v3-story-lang` | Bump after any agent prompt/schema/model change (story prompt v3: output_language rules) |
 
 ## Complete no-key demo
 
