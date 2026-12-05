@@ -25,6 +25,9 @@ export type SectionQuizProps = {
   onOpenPanel?: (panelId: string) => void;
 };
 
+/** First question request may build the bank on the server (live LLM ~12 s): show progress, give up after 30 s. */
+export const QUIZ_LOAD_TIMEOUT_MS = 30_000;
+
 type Stage = "intro" | "ask" | "feedback" | "summary";
 const TYPE_LABEL: Record<string, string> = { single: "Multiple choice", truefalse: "True / False", ordering: "Put in order", matching: "Match", short: "Short answer" };
 
@@ -47,6 +50,8 @@ export default function SectionQuiz({
   const [summary, setSummary] = useState<Summary | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [timedOut, setTimedOut] = useState(false);
+  const lastLoad = useRef<{ sid: string | undefined; retry: boolean }>({ sid: undefined, retry: false });
   const [retrying, setRetrying] = useState(false);
   const [flash, setFlash] = useState(0); // re-keys the animation per answer
   const sessionRef = useRef("");
@@ -54,8 +59,14 @@ export default function SectionQuiz({
   const load = useCallback(async (sid: string | undefined, retry: boolean) => {
     setBusy(true);
     setError("");
+    setTimedOut(false);
+    lastLoad.current = { sid, retry };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), QUIZ_LOAD_TIMEOUT_MS);
+    const started = performance.now();
     try {
-      const res = await nextQuestion(chapterId, { sessionId: sid, userId, maxQuestions, passThreshold, retry, reviewChapterIds });
+      const res = await nextQuestion(chapterId, { sessionId: sid, userId, maxQuestions, passThreshold, retry, reviewChapterIds }, controller.signal);
+      console.info(`[quiz] next question ready in ${Math.round(performance.now() - started)}ms`);
       sessionRef.current = res.session_id;
       setSession(res.session_id);
       setProgress(res.progress);
@@ -73,8 +84,11 @@ export default function SectionQuiz({
         setStage("ask");
       }
     } catch (e) {
+      console.warn("[quiz] load failed", controller.signal.aborted ? "timeout" : e);
+      setTimedOut(controller.signal.aborted);
       setError(e instanceof Error ? e.message : "Could not load the quiz.");
     } finally {
+      clearTimeout(timer);
       setBusy(false);
     }
   }, [chapterId, userId, maxQuestions, passThreshold, reviewChapterIds, onComplete]);
@@ -119,13 +133,19 @@ export default function SectionQuiz({
         )}
       </div>
 
-      {error && <p role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 font-bold text-red-800">{error}</p>}
+      {busy && stage === "intro" && <p role="status" className="mt-3 text-sm text-muted">Preparing your quiz… the first time this can take up to 30 seconds.</p>}
+      {error && (
+        <div role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 font-bold text-red-800">
+          {error}
+          {timedOut && <button type="button" className="btn btn-primary ml-3 !py-1" onClick={() => load(lastLoad.current.sid, lastLoad.current.retry)}>Try again</button>}
+        </div>
+      )}
 
       {stage === "intro" && (
         <div className="mt-3">
           <p>Answer {maxQuestions} questions on this section. {mode === "gated" ? "Pass to unlock the next section." : "You can skip this and come back later."}</p>
           <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => start(false)}>{busy ? "Loading…" : "Start quiz"}</button>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => start(false)}>{busy ? "Preparing your quiz…" : "Start quiz"}</button>
             {mode === "free" && <button type="button" className="btn btn-outline" onClick={onSkip}>Skip</button>}
           </div>
         </div>

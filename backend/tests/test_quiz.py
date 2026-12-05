@@ -253,3 +253,49 @@ def test_variants_for_generic_concepts_are_valid():
         base = orig[q["id"].rsplit("-v", 1)[0]]
         assert q["options"][q["correct_index"]] == base["options"][base["correct_index"]]
     assert any(q["id"].endswith("c") for q in v1)  # cloze with moved blank
+
+
+def test_bank_exists_as_soon_as_the_chapter_is_generated(client, lesson):
+    from app.quiz.store import QuizStore
+    ch = setup(client, lesson)
+    raw = QuizStore(client.app.state.database).load_bank(ch["chapter_id"])  # no /api/quiz request has happened yet
+    assert raw and len(json.loads(raw)) >= 8
+    assert client.post("/api/quiz/inline", json={"chapter_id": ch["chapter_id"]}).json()["items"]
+
+
+def test_prewarm_failure_never_blocks_the_chapter_and_falls_back_to_lazy(client, lesson, monkeypatch):
+    from app.quiz import service
+    from app.quiz.store import QuizStore
+
+    async def boom(*a, **k):
+        raise RuntimeError("llm down")
+    monkeypatch.setattr(service, "_build_bank", boom)
+    ch = setup(client, lesson)                                     # chapter still published
+    assert ch["chapter_id"]
+    assert QuizStore(client.app.state.database).load_bank(ch["chapter_id"]) is None
+    monkeypatch.undo()                                             # lazy path builds it on the first quiz request
+    assert nxt(client, ch, "lazy")["item"]["id"]
+    assert QuizStore(client.app.state.database).load_bank(ch["chapter_id"])
+
+
+def test_concurrent_bank_builds_share_one_generation(monkeypatch):
+    import asyncio
+    from app.quiz import service
+    calls = []
+
+    class Store:
+        saved = None
+        def load_bank(self, _id): return self.saved
+
+    async def slow(store, settings, chapter):
+        calls.append(chapter["id"])
+        await asyncio.sleep(0.05)
+        store.saved = "[]"
+        return []
+    monkeypatch.setattr(service, "_build_bank", slow)
+
+    async def run():
+        chapter, store = {"id": "c1", "concepts": []}, Store()
+        return await asyncio.gather(*[service.load_bank(store, None, chapter) for _ in range(5)])
+    asyncio.run(run())
+    assert calls == ["c1"]

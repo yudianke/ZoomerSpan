@@ -1,9 +1,11 @@
 """Adaptive selection, grading orchestration, session summary."""
+import asyncio
 import json
 import logging
 import os
 import random
 import re
+import time
 from uuid import uuid4
 
 from . import bank as bank_mod
@@ -112,11 +114,28 @@ def choose(bank, history, earlier_seen):
     return min(pool, key=key), variant_of
 
 
+_inflight: dict = {}
+
+
 async def load_bank(store, settings, chapter, agents=None):
-    """Persisted bank for the chapter; built on first use."""
+    """Persisted bank for the chapter. A cache miss builds it once: concurrent callers (prewarm, /next, /inline)
+    share one in-flight build instead of each calling the LLM."""
     cached = store.load_bank(chapter["id"])
     if cached:
         return json.loads(cached)
+    key = chapter["id"]
+    task = _inflight.get(key)
+    if task is None:
+        task = asyncio.ensure_future(_build_bank(store, settings, chapter))
+        _inflight[key] = task
+        task.add_done_callback(lambda _t, k=key: _inflight.pop(k, None))
+    else:
+        log.info("quiz bank chapter=%s joining in-flight build", key)
+    return await asyncio.shield(task)
+
+
+async def _build_bank(store, settings, chapter):
+    started = time.monotonic()
     concepts = chapter["concepts"]
     built = bank_mod.build_bank(concepts)
     if settings.app_mode == "live":
@@ -128,8 +147,18 @@ async def load_bank(store, settings, chapter, agents=None):
         except Exception as exc:
             log.warning("quiz bank chapter=%s live generation failed (%s); using deterministic bank", chapter["id"], type(exc).__name__)
     store.save_bank(chapter["id"], json.dumps(built, ensure_ascii=False))
-    log.info("quiz bank chapter=%s size=%s", chapter["id"], len(built))
+    log.info("quiz bank chapter=%s size=%s seconds=%.1f", chapter["id"], len(built), time.monotonic() - started)
     return built
+
+
+async def prewarm(store, settings, record):
+    """Generate and store the section's question bank right after the chapter is saved.
+    Never raises: on failure the bank is built lazily on the learner's first quiz request."""
+    try:
+        await load_bank(store, settings, {"id": record["id"], "concepts": record["concepts"]})
+        log.info("quiz prewarm chapter=%s ok", record["id"])
+    except Exception as exc:
+        log.warning("quiz prewarm chapter=%s failed error_type=%s; will build lazily", record.get("id"), type(exc).__name__)
 
 
 def live_questions(raw, concepts):

@@ -1,4 +1,5 @@
 """Document library: section-scoped, on-demand generation with per-(document, section, preferences) caching."""
+import asyncio
 import logging
 
 from starlette.concurrency import run_in_threadpool
@@ -28,6 +29,8 @@ class Library:
     def __init__(self, database, pipeline):
         self.database, self.pipeline = database, pipeline
         self.running: set[tuple] = set()
+        self.after_save = None  # async callback(record): e.g. quiz bank prewarm; must never fail the chapter
+        self._background: set = set()
         self.errors: dict[tuple, str] = {}
 
     def statuses(self, document_id, sections, jobs=None):
@@ -79,6 +82,22 @@ class Library:
                                    progress=progress,
                                    language=language_options(prefs.output_language, prefs.keep_terms_in_source_language))
 
+    async def _after_save(self, record):
+        """Run the post-save callback. Demo mode awaits it (instant); live mode runs it in the background so the
+        job finishes without waiting for the LLM. A failure never affects the saved chapter."""
+        callback = self.after_save
+        if callback is None:
+            return
+        try:
+            if self.pipeline.settings.app_mode == "live":
+                task = asyncio.ensure_future(callback(record))
+                self._background.add(task)
+                task.add_done_callback(self._background.discard)
+            else:
+                await callback(record)
+        except Exception as exc:
+            log.warning("library after_save failed error_type=%s", type(exc).__name__)
+
     def cached(self, document_id, section_id, genre=None, difficulty=None, language=None):
         return self.database.cached_chapter(document_id, section_id, genre, difficulty, language)
 
@@ -116,6 +135,7 @@ class Library:
             record["section_id"], record["origin"], record["language"] = section_id, origin, lang_key
             chapter = public_chapter(record, figures)
             await run_in_threadpool(self.database.add_chapter, record)
+            await self._after_save(record)
             self.errors.pop((document_id, section_id), None)
             log.info("library document=%s section=%s done chapter=%s figures=%s", document_id, section_id, record["id"], len(chapter.figures))
             return chapter

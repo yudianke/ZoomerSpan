@@ -36,6 +36,7 @@ from .services.pipeline import Pipeline
 from .services.story_bible import StoryService
 from .agents.bible import public_bible
 from .quiz import create_router as create_quiz_router
+from .quiz.service import prewarm as quiz_prewarm
 from .quiz.bank import pick_panel
 from .visuals.cast_router import install as install_cast
 
@@ -62,6 +63,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
                   responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 500, 502, 503, 504)})
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
     quiz_router, quiz_store = create_quiz_router(database, settings)
+    library.after_save = lambda record: quiz_prewarm(quiz_store, settings, record)  # question bank ready before the learner asks
     app.include_router(quiz_router)
     app.state.library = library
     jobs.setup(app, database=database, pipeline=pipeline, library=library)
