@@ -6,25 +6,16 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Cover from "@/components/Cover";
 import { useDoc } from "@/components/doc/DocContext";
 import StatusDot from "@/components/doc/StatusDot";
-import { getSectionChapter } from "@/lib/docs-api";
+import { getSectionChapter, getStory } from "@/lib/docs-api";
+import { ContinueLearning, ModeSelector, ProgressBar, SectionStatusBadge } from "@/components/progress";
 import { buildModules, lessonsOf, unlockHint, type LessonState } from "@/lib/learning";
 import { useLearning } from "@/lib/useLearning";
 import { useT } from "@/i18n/useI18n";
-import type { Key } from "@/i18n/dict";
 import { log } from "@/lib/log";
 import { useDocProgress, type LearnMode } from "@/lib/progress";
-import type { Character, Section } from "@/lib/types";
+import type { Character, Section, StoryOut } from "@/lib/types";
 import { CastPicker } from "@/components/cast";
 import { modeSnapshot, subscribeMode } from "@/lib/mode";
-import ProgressBar from "./ProgressBar";
-
-const STATE_LABEL: Record<LessonState, Key> = { locked: "work.state.locked", available: "work.state.available", in_progress: "work.state.in_progress", completed: "work.state.completed" };
-const STATE_STYLE: Record<LessonState, string> = {
-  locked: "bg-soft text-muted",
-  available: "bg-sky text-brand",
-  in_progress: "bg-amber-100 text-amber-900",
-  completed: "bg-green-100 text-green-900",
-};
 
 export default function WorkPage() {
   const { id } = useParams<{ id: string }>();
@@ -38,6 +29,13 @@ export default function WorkPage() {
   const backend = useSyncExternalStore(subscribeMode, modeSnapshot, () => null);
   const [cast, setCast] = useState<Character[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [story, setStory] = useState<StoryOut | null>(null);
+  useEffect(() => {
+    let live = true;
+    getStory(id).then((x) => live && setStory(x));
+    return () => { live = false; };
+  }, [id]);
+  const arcOf = (moduleId: string) => story?.modules.find((x) => x.module_id === moduleId);
 
   const done = lessons.filter((l) => view.sections[l.id]?.status === "completed").length;
   const resume =
@@ -78,35 +76,38 @@ export default function WorkPage() {
             <span className="rounded-full bg-white px-3 py-1">🔥 {t("work.streak", { days: view.streak_days })}</span>
             {view.badges.map((b) => <span key={b.id} className="rounded-full bg-white px-3 py-1" title={b.description}>🏅 {b.title}</span>)}
           </div>
-          <ProgressBar value={done} max={lessons.length} label={t("work.seriesProgress", { done, total: lessons.length })} className="mt-5 max-w-xl" />
-          <p className="mt-1 text-sm">{t("work.lessonsDone", { done, total: lessons.length })}</p>
+          <div className="mt-5 max-w-xl"><ProgressBar completed={done} total={lessons.length} size="work" label={t("work.seriesProgress", { done, total: lessons.length })} /></div>
           <div className="mt-4 flex flex-wrap gap-3">
-            {resume ? (
-              <Link href={`/doc/${id}/section/${resume.id}`} onClick={() => log("continue", resume.id)} className="btn btn-primary">
-                {done || p?.lastSectionId ? t("work.continue") : t("work.start")}: {resume.title}
-              </Link>
-            ) : (
-              <p className="font-bold text-green-800">{t("work.allDone")} 🎉</p>
-            )}
             <Link href={`/doc/${id}/read?page=${p?.lastPage ?? 1}`} className="btn btn-outline">{t("gen.readOriginal")}</Link>
           </div>
+          {story && (
+            <div className="mt-5 max-w-2xl rounded-2xl bg-white/70 p-4" aria-label={t("work.story")}>
+              <p className="text-xs font-bold uppercase tracking-wide text-muted">{t("work.story")}</p>
+              {story.logline && <p className="mt-1 text-lg font-semibold">{story.logline}</p>}
+              {story.protagonist_goal && <p className="mt-1 text-sm text-muted">{story.protagonist_goal}</p>}
+            </div>
+          )}
         </div>
       </section>
+
+      {view.modeChosen && (resume || done === lessons.length) && (
+        <div className="mt-6">
+          <ContinueLearning
+            documentTitle={doc.title}
+            sectionTitle={resume?.title}
+            moduleTitle={resumeModule?.title}
+            percent={lessons.length ? Math.round((100 * done) / lessons.length) : 0}
+            done={!resume}
+            href={`/doc/${id}/${resume ? `section/${resume.id}` : "read"}`}
+          />
+        </div>
+      )}
 
       {!view.modeChosen ? (
         <section aria-labelledby="mode-h" className="card mt-6 p-6">
           <h2 id="mode-h" className="text-2xl font-bold">{t("work.howLearn")}</h2>
           <p className="text-muted">{t("work.changeLater")}</p>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <button type="button" onClick={() => chooseMode("free")} className="rounded-2xl border border-line p-5 text-left hover:border-brand hover:bg-sky">
-              <strong className="text-lg">{t("work.freeMode")}</strong>
-              <span className="mt-1 block text-muted">{t("work.freeBlurb")}</span>
-            </button>
-            <button type="button" onClick={() => chooseMode("mandatory")} className="rounded-2xl border border-line p-5 text-left hover:border-brand hover:bg-sky">
-              <strong className="text-lg">{t("work.challengeMode")}</strong>
-              <span className="mt-1 block text-muted">{t("work.challengeBlurb")}</span>
-            </button>
-          </div>
+          <div className="mt-4"><ModeSelector initial="free" confirmLabel={t("work.start")} onConfirm={chooseMode} /></div>
         </section>
       ) : (
         <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -145,11 +146,12 @@ export default function WorkPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" aria-expanded={expanded} aria-controls={`mod-${m.id}`} onClick={() => toggle(m.id)} className="min-w-0 flex-1 text-left">
                   <h3 className="text-xl font-bold"><span aria-hidden className="mr-2 text-muted">{expanded ? "▾" : "▸"}</span>{m.title}</h3>
+                  {arcOf(m.id)?.arc_title && <p className="mt-1 text-sm font-bold text-brand">{arcOf(m.id)!.arc_title}</p>}
+                  {arcOf(m.id)?.summary && <p className="mt-0.5 text-sm">{arcOf(m.id)!.summary}</p>}
                   <p className="mt-1 text-sm text-muted">{m.objectives} · {t("work.moduleMeta", { min: m.minutes, n: m.lessons.length })}</p>
                 </button>
                 <div className="w-44">
-                  <ProgressBar value={mp.completed} max={mp.total} label={t("work.moduleProgress", { title: m.title, done: mp.completed, total: mp.total })} />
-                  <p className="mt-1 text-right text-xs">{t("work.moduleDone", { done: mp.completed, total: mp.total })}</p>
+                  <ProgressBar completed={mp.completed} total={mp.total} label={t("work.moduleProgress", { title: m.title, done: mp.completed, total: mp.total })} showCount />
                 </div>
               </div>
               {expanded && (
@@ -178,7 +180,8 @@ function Lesson({ docId, lesson, index, state, readPct, hint }: { docId: string;
         <span className="block text-sm text-muted">{locked ? hint : t("work.lessonMeta", { a: lesson.page_start, b: lesson.page_end, m: Math.max(1, Math.round(lesson.word_count / 220)) })}</span>
       </span>
       <StatusDot status={lesson.status} withLabel />
-      <span className={`shrink-0 rounded-full px-3 py-0.5 text-xs font-bold ${STATE_STYLE[state]}`}>{t(STATE_LABEL[state])}{state === "in_progress" && readPct > 0 ? ` ${Math.round(readPct * 100)}%` : ""}</span>
+      <SectionStatusBadge status={state} hint={hint} />
+      {state === "in_progress" && readPct > 0 && <span className="shrink-0 text-xs font-bold text-muted">{Math.round(readPct * 100)}%</span>}
     </>
   );
   return (

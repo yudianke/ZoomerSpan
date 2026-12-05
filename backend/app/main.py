@@ -36,7 +36,7 @@ from .quiz import create_router as create_quiz_router
 from .quiz.bank import pick_panel
 from .visuals.cast_router import install as install_cast
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s.%(msecs)03d %(levelname)s %(name)s %(message)s", datefmt="%H:%M:%S")
 log = logging.getLogger(__name__)
 
 
