@@ -59,3 +59,38 @@ The repo is **public**. API keys live in `.env` (gitignored) and are read from e
 - Only use source text we are allowed to publish.
 - Add a one-line entry to `CHANGELOG.md` (Keep a Changelog format) for each user-visible change.
 - Document how to install and run in `README.md` as soon as there is code.
+
+## Commands
+
+Run from the repository root. Python 3.12+. README.md has the Windows PowerShell equivalents.
+
+```sh
+uv venv backend/.venv && source backend/.venv/bin/activate
+uv pip install -r backend/requirements.txt     # covers backend, agents and visuals
+uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+
+python -m pytest backend/tests -q                                          # backend
+python -m unittest backend.app.agents.test_agents backend.app.visuals.test_visuals   # agents, visuals
+python -m pytest backend/tests/test_api.py::test_health_and_cors -q        # one backend test
+python -m unittest backend.app.visuals.test_visuals.VisualTests.test_pydantic_input  # one module test
+
+python -m backend.app.agents.demo      # offline; --live is paid
+python -m backend.app.visuals.demo     # offline; --live is paid
+```
+
+All tests run offline with fake clients. No linter or formatter is configured.
+
+## Architecture
+
+FastAPI + SQLite backend in `backend/app/`. HTTP contract: `docs/API_CONTRACT.md`; module interfaces and feedback payloads: `docs/BACKEND_HANDOFF.md`.
+
+Flow: `/api/upload` (parse TXT/PDF, first 5 pages) → `/api/generate` → `/api/answer` (grade, commit the attempt, then generate a remedial or advanced next chapter). `services/pipeline.py` runs: extract concepts → write story → validate → at most one correction → render images. `main.py` saves the chapter.
+
+- **Two modes** (`APP_MODE`). `demo` (default) needs no key, never imports `agents/` or `visuals/`, and only accepts `backend/tests/fixtures/renewable_energy.txt` with `fantasy` / `beginner`. `live` never falls back to demo text; image failures alone fall back to placeholders.
+- **Adapters** (`services/adapters.py`) are the only link to `agents/` and `visuals/`: lazy imports, async functions, timeouts, JSON-compatible dicts.
+- **Private vs public data.** `Draft` holds `image_prompt`, `correct_index` and `explanation`. Responses go through the allowlist `schemas.public_chapter`; a new public field must be added there. `agents/` has its own `schemas.py` and `public_chapter`, which the backend does not use.
+- **Constraints are enforced twice** and must stay compatible: `agents/story.py::structure_errors` (4–6 panels with ids `p1…`, 3–4 quiz options) and `backend/app/schemas.py` plus `pipeline.validate_*` (verbatim source excerpt, known concept ids, characters unchanged across chapters).
+- **Two caches replay live results:** `backend/data/agent_cache/` (backend; bump `AGENT_CACHE_NAMESPACE` after prompt or model changes) and `backend/app/agents/.raw/` (agents; raw responses and cache keyed by model, prompt, input and schema).
+- **Imports differ by context:** the server imports `app.…`; module tests and demos import `backend.app.…`. Use relative imports inside `agents/` and `visuals/`.
+- Only the server loads `backend/.env`; module demos need variables exported. Only `MEDIA_DIR` is served, at `/media`.
+- `assets/demo/chapter.json` (visual fixture, food chain) is separate from the backend's energy demo and is not a public API chapter.
