@@ -11,6 +11,8 @@ export type TextChapter = {
   panels: TextPanel[];
   concepts?: { id: string; name: string; source_page: number }[];
   segments?: { id: string; title?: string; panel_ids: string[] }[];
+  /** 4-koma strips; the text version groups panels by strip. */
+  strips?: { id: string; title?: string; concept_ids?: string[]; panel_ids: string[] }[];
 };
 
 export const ROLE_LABEL = { pretraining: "Key terms first", teach: "Lesson", summary: "Recap" } as const;

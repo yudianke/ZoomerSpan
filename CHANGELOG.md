@@ -9,9 +9,18 @@ All notable changes to this project are documented here. The format follows [Kee
 - Quiz calls send the learner id (shared with progress and review) instead of the default `demo` user; reopening a lesson loads the latest generated chapter instead of 404ing on a different genre; generation labels (Story/Art/Fact check) only show with `?debug=1`; the audio capsule shrinks to an icon on phones.
 - Page reader: server locate is only disabled on network/5xx errors (404 falls back to fuzzy match per quote), search hits highlight the whole text block instead of drifting character boxes, and the thumbnail strip stays windowed (about 3 pages beyond the viewport) even in an unbounded parent.
 
+### Changed
+
+- Panels render as landscape yonkoma frames (`PANEL_WIDTH`/`PANEL_HEIGHT`, size in the cache key) with a per-beat composition hint.
+- A chapter's genre is the request's genre (the cast genre is only the default), and it is stored as used.
+- Cast art-style and genre labels are English (Manga (B&W), Manhwa / Webtoon (color), Western comic; Adventure, Mystery, School, Sci-fi, Fantasy).
+
 ### Added
 
 - Document access control when `AUTH_ENABLED=true`: documents, pages, figures, jobs, chapters, search and the quiz API answer 404 to anyone but the owner (unowned samples stay public); mastery and quiz attempts are recorded per learner (`attempts.learner_id`), and the quiz API ignores the body `user_id`.
+- Comic reader uses a four-panel (4-koma) strip layout: equal 4:3 cells with speech bubbles and a source tag per cell, paper background with ink borders and hard shadow, one strip per page in paged mode, practice checks and concept chips per strip; the text version groups panels by strip. Uses `chapter.strips` when the backend sends them, else cuts panels into groups of four.
+- Concept wiki hides an empty definition and shows the evidence sentence with its page link.
+- Live mode extracts concepts, definitions (with a verbatim evidence sentence and page) and relations with the LLM, one batch per section in a background task; the fast heuristic index serves requests meanwhile.
 - Comic reader: quick-check practice questions between panels (reported as practice), spaced-review questions from earlier lessons in the section quiz, source badges and concept sources open the source peek with the passage highlighted from `/locate` (fuzzy match as fallback), an end-of-lesson "up next" block that says why the next lesson is locked or not drawn yet, and the tap guide shows only once.
 - Security review (`docs/security-review.md`) and fixes: request-body caps, per-IP rate and in-flight limits with 429, job queue cap, slug-only genre/difficulty, page-render pixel clamp, hardening headers, CORS `expose_headers` and wildcard guard, `react/no-danger` lint.
 - Knowledge indexing is bounded (600k chars / 1500 chunks per document, logged) and no longer starves the server on huge uploads; concept definitions come only from definition sentences (never padded), and garbled PDF text (broken font encodings) is skipped.

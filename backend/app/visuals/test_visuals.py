@@ -150,5 +150,26 @@ class VisualTests(unittest.IsolatedAsyncioTestCase):
         await self.render(draft=self.cast_draft('blue'), client=client)  # new reference image -> new cache keys
         self.assertEqual(len(api.calls), 8)
 
+    async def test_panel_size_beat_hint_and_cache_key(self):
+        os.environ['VISUAL_MODE'] = 'live'
+        os.environ.pop('PANEL_WIDTH', None)
+        os.environ.pop('PANEL_HEIGHT', None)
+        api = FakeImages()
+        client = SimpleNamespace(images=api)
+        self.draft['panels'][0]['beat'] = 'ten'
+        await self.render(client=client)
+        self.assertEqual({x[1]['size'] for x in api.calls}, {'1536x1024'})
+        first, second = api.calls[0][1]['prompt'], api.calls[1][1]['prompt']
+        self.assertIn('yonkoma', first)
+        self.assertIn('dramatic angle', first)
+        self.assertNotIn('yonkoma', second)  # panels without a beat get no composition hint
+        with patch.dict(os.environ, {'PANEL_WIDTH': '1024', 'PANEL_HEIGHT': '768'}):
+            await self.render(client=client, chapter='again')
+        self.assertEqual(len(api.calls), 8)  # a different size is a different cache key
+        self.assertEqual(api.calls[4][1]['size'], '1024x768')
+        with patch.dict(os.environ, {'PANEL_WIDTH': 'wide'}):
+            with self.assertRaises(ValueError):
+                await self.render(client=client)
+
 if __name__ == '__main__':
     unittest.main()
