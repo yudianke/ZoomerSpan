@@ -49,7 +49,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
                   responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 500, 502, 503, 504)})
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
     app.state.library = library
-    jobs.setup(app, database=database, pipeline=pipeline)
+    jobs.setup(app, database=database, pipeline=pipeline, library=library)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
                        allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])

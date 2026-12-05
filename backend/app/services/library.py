@@ -59,7 +59,7 @@ class Library:
         return self.database.cached_chapter(document_id, section_id, genre, difficulty)
 
     async def generate(self, document_id, section_id, genre, difficulty, *, regenerate=True, previous=None,
-                       feedback=None, origin="generate"):
+                       feedback=None, origin="generate", progress=None):
         document = await run_in_threadpool(self.database.document, document_id)
         entry, pages, records = await self.source(document, section_id)
         section_id = entry["id"] if entry else None
@@ -76,7 +76,8 @@ class Library:
         log.info("library document=%s section=%s pages=%s chars=%s start", document_id, section_id, len(pages),
                  sum(len(p["text"]) for p in pages))
         try:
-            record = await self.pipeline.generate({"id": document_id, "pages": pages}, genre, difficulty, previous, feedback)
+            extra = {"progress": progress} if progress else {}
+            record = await self.pipeline.generate({"id": document_id, "pages": pages}, genre, difficulty, previous, feedback, **extra)
             self.link(record, entry, records, figures)
             record["section_id"], record["origin"] = section_id, origin
             chapter = public_chapter(record, figures)
