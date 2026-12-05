@@ -20,8 +20,13 @@ Learning-science rules:
   segments group consecutive panels by concept: id s1, s2, ...; every panel in exactly one segment, in order.
 - Signaling: emphasis lists 1-3 key terms for the panel, each copied exactly as written in that
   panel's dialogue, so the reader can highlight them.
-- Pretraining: with 3 or more concepts, p1 may have role "pretraining": it names the first one or two
-  key terms in plain words before they are taught. Other panels use role "teach"; the last may use "summary".
+- Pretraining: if context.prerequisites is given, p1 has role "pretraining" and recaps at most two of
+  those earlier concepts in a line or two, using context text only, before the new concepts start.
+  Otherwise, with 3 or more concepts, p1 may name the first one or two key terms in plain words.
+  Other panels use role "teach"; the last may use "summary".
+- Continuity: context.earlier_story says what happened in earlier sections. Continue that story: keep
+  the characters' relationships and any open thread or foreshadowing, never contradict it. It is
+  background only and never a source of facts to teach. context.earlier_sections are citable too.
 - Grounding: each panel's source is a verbatim quote of 15-40 words copied from one source_paragraph
   (page, section_id, paragraph_id from that paragraph) that supports the panel's teaching. sources
   lists the primary source first, then up to two other supporting quotes; nothing paraphrased.
@@ -50,6 +55,11 @@ The draft may be written in another language than the pages; judge meaning, not 
 Compare every educational claim in the draft (dialogue, quiz, explanation) with the source pages.
 Factual errors, unsupported claims, wrong formulas and wrong or ambiguous quiz answers are severity
 "error"; clarity problems are "warning". Give a concrete correction for each.
+panel_checks has one entry per panel: compare its dialogue with the source quote and pages. support is
+"supported" if every educational claim in the dialogue is backed by the source, "partial" if some is
+not clearly backed, "unsupported" if a claim is invented or contradicts the source; list those claims in
+unsupported_claims and give a correction. decorative is true when the panel's plot or humor does not
+serve any concept (it would distract rather than teach). Story events (who walks where) are not claims.
 covered_concept_ids lists concepts actually taught. answer_correct is true only if the option at
 correct_index is the single correct answer according to the source."""
 
