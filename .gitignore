@@ -4,3 +4,16 @@
 !CLAUDE.md
 !AGENTS.md
 !.env.example
+__pycache__/
+*.pyc
+backend/media/
+backend/visual_raw/
+.venv/
+*.py[cod]
+.pytest_cache/
+venv/
+*.db
+*.db-*
+*.sqlite*
+backend/data/
+backend/uploads/

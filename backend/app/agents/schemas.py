@@ -16,10 +16,10 @@ class Concept(Strict):
     examples: List[str]
     source_page: int
     source_excerpt: str
+    learning_objective: str
 
 
 class Knowledge(Strict):
-    learning_objectives: List[str]
     concepts: List[Concept]
 
 
