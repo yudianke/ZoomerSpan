@@ -225,7 +225,7 @@ def test_http_contract_on_legacy_document(client, lesson):
     assert client.put(f"/api/documents/{doc}/progress/mode", json={"mode": "mandatory"}, headers=h).json()["mode"] == "mandatory"
     assert client.put(f"/api/documents/{doc}/progress/mode", json={"mode": "x"}, headers=h).status_code == 422
     r = client.post(f"/api/documents/{doc}/sections/s1/progress", json={"read_pct": 100, "quiz_score": 100, "quiz_passed": True}, headers=h).json()
-    assert r["section"]["status"] == "completed" and r["xp_gained"] > 0 and r["module_result"]["module_id"] == "m1"
+    assert r["section"]["status"] == "completed" and r["xp_gained"] > 0 and r["module_result"]["module_id"] == "s1"  # a text upload now has a real section s1 (level 1 = Module)
     assert client.post(f"/api/documents/{doc}/sections/zzz/progress", json={}, headers=h).status_code == 404
     assert client.get("/api/documents/00000000-0000-0000-0000-000000000000/progress", headers=h).status_code == 404
     assert client.get("/api/me/stats", headers=h).json()["xp"] == r["xp"]

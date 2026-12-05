@@ -13,7 +13,8 @@ from app.main import create_app
 @pytest.fixture
 def settings(tmp_path):
     return Settings(database_url=f"sqlite:///{tmp_path / 'app.db'}", media_dir=tmp_path / "media",
-                    agent_cache_dir=tmp_path / "cache", agent_cache_enabled=False)
+                    agent_cache_dir=tmp_path / "cache", agent_cache_enabled=False,
+                    assets_dir=tmp_path / "assets")
 
 
 @pytest.fixture
