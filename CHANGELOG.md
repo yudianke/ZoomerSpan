@@ -8,3 +8,4 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Initial README describing the ZoomerSpan idea, with hero banner.
 - AGENTS.md and CLAUDE.md with team commit-and-push rules and hackathon timeline.
+- Task ownership and feature-branch workflow in AGENTS.md, matching issues #1–#4.
