@@ -4,9 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Page reader: server locate is only disabled on network/5xx errors (404 falls back to fuzzy match per quote), search hits highlight the whole text block instead of drifting character boxes, and the thumbnail strip stays windowed (about 3 pages beyond the viewport) even in an unbounded parent.
+
 ### Added
 
 - Series page and comic reader take XP, level, streak, badges, lock state and module results from the progress API (reading progress, quiz results and every quiz attempt are reported; XP toasts, unlock banner and module-clear screen come from the server); the local XP model is now only an offline fallback.
+- OCR for scanned and garbled-font PDF pages (`OCR_PROVIDER=llm|tesseract|off`, `OCR_MODEL`, `OCR_MAX_PAGES`): pages with no text layer or low `text_quality` get bbox text blocks that flow into sections, references, page highlights and citation lookup; results are cached per file hash and page, raw LLM responses are saved to disk.
 - Quiz retries always serve fresh questions (reshuffled options, new numbers, moved cloze blanks, rephrased short answers) and log when they fall back to repeats; quiz and progress now share one pass mark, `QUIZ_PASS_THRESHOLD` (default 70%).
 - Accessibility: text version of every comic (scene, dialogue, source page per panel) with a Comic/Text switch, reading settings (text size, line spacing, Atkinson Hyperlegible / OpenDyslexic fonts, high contrast, reduced motion; saved locally, applied app-wide), read-aloud with the browser speech engine (per-panel highlight, speed and voice), skip link, landmarks, live-region announcements, and axe fixes on the main pages.
 - Optional accounts (`AUTH_ENABLED=true`): email + password sign-up/login (`/api/auth/*`, Argon2, httpOnly SameSite=Lax session cookie, login rate limit); shelf, progress and XP follow the account and anonymous `X-Learner-Id` data is merged at login. Default off, behavior unchanged.
