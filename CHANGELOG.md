@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Each comic panel has a source badge (p.N) that opens the original page beside the comic (CitationPeek) with the quoted passage highlighted.
 - Lesson generation shows job progress (steps, panels drawn so far) with cancel and retry, polling `/api/jobs/{id}`.
 - Progress UI kit (`components/progress`: progress bars, status badges, mode selector, XP toast, level-up, unlock animation, module result, streak badge, continue card), `useProgress` hook and `/dev/progress` preview.
 - LLM gateway support for live text agents: `LLM_API_STYLE=chat` (chat completions + json_schema, for DeepSeek) with `LLM_API_KEY`/`LLM_BASE_URL`/`LLM_TEXT_MODEL`; cache keys now include provider and model.
