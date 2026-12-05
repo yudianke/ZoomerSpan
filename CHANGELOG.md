@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Knowledge indexing is bounded (600k chars / 1500 chunks per document, logged) and no longer starves the server on huge uploads; concept definitions come only from definition sentences (never padded), and garbled PDF text (broken font encodings) is skipped.
 - Series page and comic reader take XP, level, streak, badges, lock state and module results from the progress API (reading progress, quiz results and every quiz attempt are reported; XP toasts, unlock banner and module-clear screen come from the server); the local XP model is now only an offline fallback.
 - Story arcs: a per-document story bible (main plot, module arcs, character arcs, foreshadowing) planned once and stored, every lesson told in ki-sho-ten-ketsu beats (`arc_beat`) with a concept-driven twist and a hook to the next lesson (`arc`), the bible updated after each lesson, and `GET /api/documents/{id}/story` for the series page.
 - Titles skip garbled font text and fall back to the file name; upload limit documented as `MAX_UPLOAD_MB` (default 50 MiB).
