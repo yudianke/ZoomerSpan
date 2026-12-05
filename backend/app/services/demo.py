@@ -96,3 +96,104 @@ def chapter_draft(previous_chapter=None, feedback=None):
                  "options": options, "correct_index": correct, "explanation": explanation},
         "visual_style": "manhwa",
     }
+
+
+# ---- Templated placeholder chapters for any document (demo mode, no API key) -------------------------------------
+import hashlib  # noqa: E402
+import re  # noqa: E402
+
+_STOP = {"which", "their", "there", "these", "those", "about", "would", "could", "should", "because", "between", "through",
+         "another", "during", "however", "within", "without", "being", "other", "where", "while", "after", "before"}
+
+
+def is_fixture(pages):
+    try:
+        return normalize(" ".join(p["text"] for p in pages)) == normalize(SOURCE_PATH.read_text(encoding="utf-8"))
+    except OSError:
+        return False
+
+
+def _sentences(pages):
+    """[(page, sentence)] with sentences that occur verbatim in the normalized page text."""
+    out = []
+    for page in pages:
+        text = normalize(page["text"])
+        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", text):
+            sentence = sentence.strip()
+            if 40 <= len(sentence) <= 260 and len(sentence.split()) >= 7 and sentence in text:
+                out.append((page["page"], sentence))
+    return out
+
+
+def _pick(items, n):
+    if len(items) <= n:
+        return items
+    step = len(items) / n
+    return [items[int(i * step)] for i in range(n)]
+
+
+def generic_concepts(pages, title):
+    """Up to three concepts whose excerpts are real sentences from the section (so citations resolve)."""
+    sentences = _sentences(pages)
+    if not sentences:
+        text = normalize(" ".join(p["text"] for p in pages))
+        if not text:
+            raise ServiceError(422, "This section has no text to build a chapter from.")
+        page = pages[0]["page"]
+        return [{"id": "concept_1", "name": (title or "Key idea")[:80], "explanation": text[:240], "source_page": page,
+                 "source_excerpt": normalize(pages[0]["text"])[:200], "figure_ids": []}]
+    concepts = []
+    for i, (page, sentence) in enumerate(_pick(sentences, 3), 1):
+        name = (title or "Key idea")[:80] if i == 1 else " ".join(sentence.split()[:5]).strip(",;:.")
+        concepts.append({"id": f"concept_{i}", "name": name, "explanation": sentence, "source_page": page,
+                         "source_excerpt": sentence, "figure_ids": []})
+    return concepts
+
+
+def _cloze(sentence, pool, seed):
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z-]{4,}", sentence) if w.lower() not in _STOP]
+    # Skip the first word of the sentence so the blank is not trivially capitalised.
+    body = [w for w in words if not sentence.startswith(w)] or words
+    if not body:
+        return None
+    answer = max(body, key=lambda w: (len(w), w))
+    distractors = []
+    for w in pool:
+        if w.lower() != answer.lower() and w.lower() not in {d.lower() for d in distractors} and w.lower() not in _STOP:
+            distractors.append(w)
+    distractors = sorted(distractors, key=lambda w: hashlib.md5((seed + w).encode()).hexdigest())[:3]
+    if len(distractors) < 2:
+        return None
+    options = distractors + [answer]
+    options.sort(key=lambda w: hashlib.md5((seed + "o" + w).encode()).hexdigest())
+    return sentence.replace(answer, "_____", 1), options, options.index(answer), answer
+
+
+def generic_draft(concepts, title, pages, previous_chapter=None, feedback=None):
+    kind = (feedback or {}).get("kind")
+    title = (title or concepts[0]["name"])[:80]
+    pool = sorted({w for _, s in _sentences(pages) for w in re.findall(r"[A-Za-z][A-Za-z-]{5,}", s)})
+    focus = concepts[min(1, len(concepts) - 1)] if kind == "advancement" else concepts[0]
+    cloze = _cloze(focus["source_excerpt"], pool or re.findall(r"[A-Za-z][A-Za-z-]{5,}", focus["explanation"]), focus["id"] + kind.__str__())
+    if cloze:
+        question, options, correct, answer = f"Fill in the blank: \"{cloze[0]}\"", cloze[1], cloze[2], cloze[3]
+    else:
+        question, options, correct, answer = f"True or false: \"{focus['source_excerpt']}\"", ["True", "False"], 0, "True"
+    prefix = {"remediation": "Review: ", "advancement": "Next: "}.get(kind, "")
+    lines = [("Nova", f"Today's lesson is {title}. Let's read what the text says."),
+             *[("Pip" if i % 2 else "Nova", c["source_excerpt"][:230]) for i, c in enumerate(concepts, 1)]]
+    while len(lines) < 4:
+        lines.append(("Pip", f"Remember: {focus['source_excerpt'][:200]}"))
+    lines = lines[:4]
+    panels = []
+    for i, (speaker, text) in enumerate(lines, 1):
+        concept = concepts[min(max(i - 2, 0), len(concepts) - 1)]
+        scene = f"Panel {i}: {speaker} explains {concept['name']}."
+        panels.append({"id": f"p{i}", "scene": scene, "image_prompt": scene, "dialogue": [{"speaker": speaker, "text": text}],
+                       "alt_text": scene, "concept_ids": [concept["id"]], "image_url": None})
+    return {"title": f"{prefix}{title}"[:120],
+            "characters": deepcopy(previous_chapter["characters"] if previous_chapter else CHARACTERS),
+            "panels": panels,
+            "quiz": {"id": "q1", "concept_id": focus["id"], "question": question, "options": options, "correct_index": correct,
+                     "explanation": f"The source says: \"{focus['source_excerpt']}\" (answer: {answer})."},
+            "visual_style": "manhwa"}

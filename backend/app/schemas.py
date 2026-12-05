@@ -30,6 +30,7 @@ class AnswerRequest(RequestModel):
     chapter_id: UUID
     quiz_id: Identifier
     selected_index: Annotated[StrictInt, Field(ge=0)]
+    user_id: Identifier | None = None  # optional, recorded in quiz_attempts (default "demo")
 
 
 class ErrorResponse(BaseModel):
@@ -85,6 +86,7 @@ class SectionOut(BaseModel):
     kind: Literal["module", "lesson"] = "lesson"  # module = has child lessons
     generation: Literal["none", "generating", "ready", "error"] = "none"
     chapter_id: UUID | None = None
+    job_id: str | None = None  # latest generate_section job, when one exists
 
 
 class DocumentOut(BaseModel):
@@ -212,6 +214,13 @@ class AnswerResponse(BaseModel):
     feedback: str
     mastery: dict[str, Literal[0, 1]]
     next_chapter: Chapter
+    # Added for the quiz overhaul (all optional, old clients ignore them):
+    concept_id: str | None = None
+    explanation: str | None = None
+    source_page: int | None = None
+    section_id: str | None = None
+    source_excerpt: str | None = None
+    panel_id: str | None = None
 
 
 class PrivatePanel(Panel):
@@ -282,3 +291,18 @@ def public_chapter(record: dict, figures: dict | None = None) -> Chapter:
         validation=ValidationResult(**record["validation"]),
         generation_mode=record["generation_mode"], visual_mode=record["visual_mode"],
     )
+
+
+class SectionGenerateResponse(BaseModel):
+    status: str  # "ready" (chapter included) or the job status: queued | running | retrying | ...
+    job_id: str | None = None
+    chapter: Chapter | None = None
+
+
+class LocateResponse(BaseModel):
+    page: int
+    method: Literal["exact", "normalized", "windows", "block", "fuzzy"]
+    width: float | None = None  # page size in PDF points
+    height: float | None = None
+    bboxes: list[list[float]]  # fractions (0..1) of the page, origin top-left: same unit as pages/{n} blocks
+    bboxes_pt: list[list[float]]  # the same boxes in PDF points, origin top-left
