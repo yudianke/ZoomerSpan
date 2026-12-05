@@ -61,7 +61,7 @@ export default function Reader({ chapter, mastery }: { chapter: Chapter; mastery
 function PanelView({ panel, index, names }: { panel: Panel; index: number; names: Record<string, string> }) {
   const [broken, setBroken] = useState(false);
   return (
-    <figure className="card overflow-hidden">
+    <figure id={`panel-${panel.id}`} className="card overflow-hidden">
       {panel.image_url && !broken ? (
         // eslint-disable-next-line @next/next/no-img-element -- served by the backend, already web sized
         <img

@@ -87,6 +87,7 @@ export default function Home() {
               <Reader chapter={chapter} mastery={mastery} />
               <Quiz
                 key={chapter.chapter_id}
+                chapterId={chapter.chapter_id}
                 quiz={chapter.quiz}
                 result={result}
                 busy={busy !== null}
