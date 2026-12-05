@@ -2,7 +2,9 @@
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Query, Request
+import html
+
+from fastapi import APIRouter, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from ..services.errors import ServiceError
@@ -10,6 +12,18 @@ from .service import Knowledge, set_default
 
 log = logging.getLogger("app.knowledge.api")
 router = APIRouter(tags=["knowledge"])
+
+
+def marked_html(snippet, ranges):
+    """HTML-escape the snippet and wrap highlight ranges in <mark>."""
+    out, pos = [], 0
+    for start, end in sorted(ranges):
+        if start < pos:
+            continue
+        out += [html.escape(snippet[pos:start]), "<mark>", html.escape(snippet[start:end]), "</mark>"]
+        pos = end
+    out.append(html.escape(snippet[pos:]))
+    return "".join(out)
 
 
 def get_kg(request: Request) -> Knowledge:
@@ -25,15 +39,18 @@ async def _document_exists(kg, document_id):
 
 
 @router.get("/api/search")
-async def search(request: Request, q: str = Query(..., min_length=1, max_length=300), document_id: str | None = None,
+async def search(request: Request, response: Response, q: str = Query(..., min_length=1, max_length=300), document_id: str | None = None,
                  type: Literal["chunk", "concept"] = "chunk", k: int = Query(10, ge=1, le=50)):
     kg = get_kg(request)
     if document_id:
         await _document_exists(kg, document_id)
     await kg.ensure_indexed(document_id)
     results = await run_in_threadpool(kg.search, q, document_id, type, k)
-    return {"query": q, "type": type, "document_id": document_id,
-            "mode": "hybrid" if kg.embedder else "keyword", "total": len(results), "results": results}
+    response.headers["X-Search-Mode"] = "hybrid" if kg.embedder else "keyword"
+    for item in results:
+        item["title"] = item["name"] if item["type"] == "concept" else f"Page {item['page']}"
+        item["snippet_html"] = marked_html(item["snippet"], item["highlights"])
+    return results
 
 
 @router.get("/api/concepts")
@@ -43,7 +60,7 @@ async def concepts(request: Request, document_id: str | None = None):
         await _document_exists(kg, document_id)
     await kg.ensure_indexed(document_id)
     items = await run_in_threadpool(kg.list_concepts, document_id)
-    return {"document_id": document_id, "total": len(items), "concepts": items}
+    return items
 
 
 @router.get("/api/concepts/{concept_id}")

@@ -72,19 +72,24 @@ def test_api_search_concepts_graph_demo_mode(app_kg):
     app, client = app_kg
     doc = add_doc(app)
     r = client.get("/api/search", params={"q": "chlorophyll pigment", "document_id": doc}).json()
-    assert r["mode"] == "keyword" and r["results"]
-    top = r["results"][0]
+    assert r and client.get("/api/search", params={"q": "chlorophyll", "document_id": doc}).headers["x-search-mode"] == "keyword"
+    top = r[0]
+    assert "<mark>" in top["snippet_html"] and top["title"] == "Page 1"
     assert top["page"] == 1 and top["section_id"].startswith("p1-") and top["highlights"]
     s, e = top["highlights"][0]
     assert top["snippet"][s:e].lower().startswith("chlorophyll") or top["snippet"][s:e].lower() == "pigment"
     c = client.get("/api/search", params={"q": "photosynthesis", "document_id": doc, "type": "concept"}).json()
-    assert c["results"][0]["type"] == "concept" and c["results"][0]["name"].lower() == "photosynthesis"
+    assert c[0]["type"] == "concept" and c[0]["name"].lower() == "photosynthesis"
     listing = client.get("/api/concepts", params={"document_id": doc}).json()
-    assert listing["total"] >= 2
-    cid = next(x["id"] for x in listing["concepts"] if x["name"].lower() == "chlorophyll")
+    assert len(listing) >= 2
+    cid = next(x["id"] for x in listing if x["name"].lower() == "chlorophyll")
     page = client.get(f"/api/concepts/{cid}").json()
     assert page["definition"] and page["occurrences"] and page["occurrences"][0]["page"] == 1
-    assert all({"type", "direction", "concept", "evidence", "page"} <= set(rel) for rel in page["relations"])
+    assert page["appearances"][0]["page"] == 1
+    assert all({"type", "relation_type", "direction", "target_id", "target_name", "evidence", "page"} <= set(rel) for rel in page["relations"])
+    ph = next(x["id"] for x in listing if x["name"].lower() == "photosynthesis")
+    rels = client.get(f"/api/concepts/{ph}").json()["relations"]
+    assert any(r["relation_type"] == "contrasts_with" for r in rels)
     g = client.get(f"/api/documents/{doc}/graph").json()
     ids = {n["id"] for n in g["nodes"]}
     assert g["edges"] and all(e["source"] in ids and e["target"] in ids for e in g["edges"])
@@ -96,7 +101,7 @@ def test_api_search_concepts_graph_demo_mode(app_kg):
 def test_search_without_hits_and_empty_docs(app_kg):
     app, client = app_kg
     doc = add_doc(app)
-    assert client.get("/api/search", params={"q": "zzzqqq", "document_id": doc}).json()["results"] == []
+    assert client.get("/api/search", params={"q": "zzzqqq", "document_id": doc}).json()== []
     assert client.get("/api/search", params={"q": ""}).status_code == 422
 
 
@@ -140,3 +145,18 @@ def test_module_retrieve_uses_installed_default(app_kg):
     client.get("/api/concepts", params={"document_id": doc})
     from app.knowledge import retrieve
     assert retrieve("chlorophyll", doc, k=2)[0]["page"] == 1
+
+
+def test_upload_triggers_background_index(app_kg):
+    import time
+    from app.knowledge.store import connect
+    app, client = app_kg
+    lesson = (__import__("pathlib").Path(__file__).parent / "fixtures/renewable_energy.txt").read_bytes()
+    doc = client.post("/api/upload", files={"file": ("renewable_energy.txt", lesson)}).json()["document_id"]
+    for _ in range(50):
+        with connect(app.state.database.engine) as conn:
+            if conn.execute("SELECT 1 FROM kg_docs WHERE document_id=?", (doc,)).fetchone():
+                break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("document was not indexed after upload")

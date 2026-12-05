@@ -222,7 +222,8 @@ class Knowledge:
             for r in rels:
                 out = r["source_id"] == cid
                 other = (r["target_id"], r["tname"]) if out else (r["source_id"], r["sname"])
-                relations.append({"id": r["id"], "type": r["type"], "direction": "out" if out else "in",
+                relations.append({"id": r["id"], "type": _view_type(r["type"], out), "relation_type": r["type"],
+                                  "direction": "out" if out else "in", "target_id": other[0], "target_name": other[1],
                                   "concept": {"id": other[0], "name": other[1]}, "evidence": r["evidence"],
                                   "page": r["page"], "section_id": r["section_id"]})
             try:
@@ -230,7 +231,13 @@ class Knowledge:
             except Exception as exc:
                 log.warning("chapter lookup failed: %s", type(exc).__name__)
                 chapters = []
-            return {"id": c["id"], "document_id": c["document_id"], "name": c["name"], "aliases": json.loads(c["aliases"]),
+            seen, appearances = set(), []
+            for o in occ:
+                if (o["page"], o["section_id"]) not in seen:
+                    seen.add((o["page"], o["section_id"]))
+                    appearances.append({"document_id": c["document_id"], "section_id": o["section_id"], "page": o["page"]})
+            return {"appearances": appearances,
+                    "id": c["id"], "document_id": c["document_id"], "name": c["name"], "aliases": json.loads(c["aliases"]),
                     "definition": c["definition"], "page": c["page"], "section_id": c["section_id"], "source": c["source"],
                     "occurrences": [dict(o) for o in occ], "relations": relations, "chapters": chapters}
 
@@ -261,7 +268,8 @@ class Knowledge:
             edges = conn.execute("SELECT * FROM kg_relations WHERE document_id=? ORDER BY type, id", (document_id,)).fetchall()
             return {"document_id": document_id,
                     "nodes": [{"id": n["id"], "name": n["name"], "page": n["page"], "section_id": n["section_id"],
-                               "definition": n["definition"], "degree": n["degree"], "mention_count": n["mentions"]} for n in nodes],
+                               "definition": n["definition"], "degree": n["degree"], "mention_count": n["mentions"],
+                               "weight": n["degree"] + n["mentions"] + 1} for n in nodes],
                     "edges": [{"id": e["id"], "source": e["source_id"], "target": e["target_id"], "type": e["type"],
                                "evidence": e["evidence"], "page": e["page"], "section_id": e["section_id"]} for e in edges]}
 
@@ -285,6 +293,20 @@ class Knowledge:
                             out.append(dict(r))
                 frontier = nxt
         return out
+
+
+_VIEW = {  # stored (source -> target) type -> label from the page of (target, source)
+    "prerequisite_of": ("unlocks", "prerequisite"),  # source page: it unlocks target; target page: source is a prerequisite
+    "part_of": ("belongs_to", "has_part"),
+    "example_of": ("exemplifies", "has_example"),
+}
+
+
+def _view_type(rel_type, is_source):
+    """Relation label as seen from the concept's own page; the UI groups by this string."""
+    if rel_type in _VIEW:
+        return _VIEW[rel_type][0 if is_source else 1]
+    return rel_type
 
 
 def retrieve(query, document_id=None, k=8):

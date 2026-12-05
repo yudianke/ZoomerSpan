@@ -78,7 +78,18 @@ python -m backend.app.agents.demo      # offline; --live is paid
 python -m backend.app.visuals.demo     # offline; --live is paid
 ```
 
-All tests run offline with fake clients. No linter or formatter is configured.
+Python tests run offline with fake clients. No Python linter or formatter is configured.
+
+Frontend (Node 20.9+, pnpm; run in `frontend/`, with the backend already started):
+
+```sh
+pnpm install
+pnpm dev          # http://localhost:3000
+pnpm lint
+pnpm build        # the only type check; there are no frontend tests
+```
+
+Read `frontend/AGENTS.md` before editing the frontend: this Next.js version differs from older ones.
 
 ## Architecture
 
@@ -94,3 +105,5 @@ Flow: `/api/upload` (parse TXT/PDF, first 5 pages) → `/api/generate` → `/api
 - **Imports differ by context:** the server imports `app.…`; module tests and demos import `backend.app.…`. Use relative imports inside `agents/` and `visuals/`.
 - Only the server loads `backend/.env`; module demos need variables exported. Only `MEDIA_DIR` is served, at `/media`.
 - `assets/demo/chapter.json` (visual fixture, food chain) is separate from the backend's energy demo and is not a public API chapter.
+- **Frontend** is a single page: `frontend/src/app/page.tsx` holds all state, and `src/lib/api.ts` is the only backend caller. `src/lib/types.ts` mirrors the API contract by hand, so change it together with `schemas.py`. Image URLs are relative to the backend (`mediaUrl`). `NEXT_PUBLIC_API_URL` and the backend's `CORS_ORIGINS` default to ports 8000 and 3000.
+- **Demo path:** "Use the sample lesson" → generate → read → answer → continue. With the backend down, "Read a bundled sample chapter" shows the reader without grading.
