@@ -62,7 +62,8 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
     images, statuses, errors = {}, {}, {}
     reference = None
     try:
-        for panel, prompt, panel_refs in zip(panels, prompts, refs):
+        async def one(panel, prompt, panel_refs):
+            nonlocal reference
             pid = panel['id']
             ref_key = ','.join(hashlib.sha256(b).hexdigest() for _, b in panel_refs)
             # Cache key = model + prompt + hashes of the reference images (unchanged when no cast).
@@ -86,7 +87,7 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
                     if panel_refs:
                         files = [(cid + '.webp', data_, 'image/webp') for cid, data_ in panel_refs]
                         request = client.images.edit(image=files, **args)
-                    elif reference is None:
+                    elif cast or reference is None:  # with a cast, a panel without characters is plain text-to-image
                         request = client.images.generate(**args)
                     else:
                         request = client.images.edit(image=('reference.webp', reference, 'image/webp'), **args)
@@ -117,6 +118,20 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
             atomic_write(target, data)
             images[pid] = '/media/' + chapter_id + '/' + pid + '.webp'
             statuses[pid] = status
+
+        # Panels are drawn in order (strip 1 first). With a cast every panel stands alone, so PANEL_CONCURRENCY
+        # may overlap requests; without one each panel is edited against the first rendered panel.
+        limit = max(1, int(os.getenv('PANEL_CONCURRENCY', '1'))) if cast else 1
+        gate = asyncio.Semaphore(limit)
+
+        async def gated(*args):
+            async with gate:
+                await one(*args)
+
+        started_all = time.monotonic()
+        await asyncio.gather(*(gated(p, q, r) for p, q, r in zip(panels, prompts, refs)))
+        log.info('Chapter %s rendered panels=%d concurrency=%d ms=%d modes=%s', chapter_id, len(panels), limit,
+                 (time.monotonic() - started_all) * 1000, sorted(set(statuses.values())))
     finally:
         if owned_client:
             await client.close()

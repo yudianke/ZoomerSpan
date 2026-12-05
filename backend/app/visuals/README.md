@@ -81,6 +81,15 @@ Panels are landscape yonkoma frames (about 3:2 on OpenAI, 4:3 on ComfyUI). Overr
 `PANEL_HEIGHT`; the size is part of the cache key. A panel with a `beat` (or `arc_beat`) of `ki`, `sho`, `ten`
 or `ketsu` gets a composition hint (`ten` asks for a more dramatic angle); panels without one get none.
 
+## Speed (ComfyUI, measured on n8)
+
+Each panel carries only the portraits of characters named in its scene, image prompt, alt text or (failing that)
+dialogue speakers, at most `CAST_MAX_REFS` (3); a panel with nobody in it is plain text-to-image. Measured per
+four-panel strip: 25 s with `COMFYUI_REF_RESOLUTION=768`, 19 s at 512, 17 s at 512 with `COMFYUI_STEPS=6`
+(new defaults; quality was comparable, samples in `/tmp/zs-cast-ref-compare/`). `PANEL_CONCURRENCY=2` was slower
+(33 s) on the single GPU, so panels render in order (strip 1 first) with the default of 1. Steps and reference
+resolution are part of the cache key.
+
 ## Cast (fixed characters and art style per document)
 
 Each document has one cast of 2-4 characters (name, appearance, colors, personality, catchphrase), an art
