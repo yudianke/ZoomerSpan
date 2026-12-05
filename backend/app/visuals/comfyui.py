@@ -29,7 +29,7 @@ DEFAULTS = {
     'COMFYUI_STEPS': '8',
     'COMFYUI_CFG': '1',
     'COMFYUI_REF_RESOLUTION': '768',
-    'COMFYUI_STYLE_PREFIX': 'Polished comic panel illustration, clean line art, vivid flat colors, clear readable composition. ',
+    'COMFYUI_STYLE_PREFIX': 'One single full-frame illustration (no collage, no panel borders), polished comic art, clean line art, vivid colors, clear readable composition. ',
     'COMFYUI_NEGATIVE': 'text, letters, words, captions, speech bubbles, watermark, logo, signature, blurry, low quality, deformed hands',
 }
 
