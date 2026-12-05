@@ -1,0 +1,82 @@
+/* ZoomerSpan design tokens. Documented in ../design-system.md.
+   Brand values in the first block come from frontend/src/app/globals.css; everything else extends them. */
+@font-face { font-family: "Source Sans 3"; font-style: normal; font-weight: 200 900; font-display: swap;
+  src: url("fonts/source-sans-3-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Source Sans 3"; font-style: italic; font-weight: 200 900; font-display: swap;
+  src: url("fonts/source-sans-3-latin-wght-italic.woff2") format("woff2"); }
+
+:root {
+  /* Brand (existing) */
+  --zs-ink: #0f1114;
+  --zs-muted: #5b6780;
+  --zs-brand: #0056d2;
+  --zs-brand-dark: #00419e;
+  --zs-navy: #00255d;
+  --zs-sky: #f0f6ff;
+  --zs-soft: #f5f7f8;
+  --zs-line: #dae1ed;
+  --zs-white: #ffffff;
+
+  /* Reading surface (new): the page the comic sits on */
+  --zs-paper: #fbf7ee;
+  --zs-paper-edge: #efe6d2;
+  --zs-panel-ink: #14161f;      /* panel borders, hard shadows, night reader background */
+  --zs-night: #0e1220;
+  --zs-night-2: #171c30;
+
+  /* Signals (new) */
+  --zs-highlight: #ffe066;      /* the only colour used to mark source text */
+  --zs-highlight-ink: #5a4500;
+  --zs-xp: #f5a524;
+  --zs-xp-ink: #7a4b00;
+  --zs-xp-bg: #fff4d6;
+  --zs-flame: #ff6a3d;
+  --zs-flame-bg: #ffece4;
+  --zs-success: #1a7f4b;
+  --zs-success-bg: #e3f5ea;
+  --zs-retry: #b45309;          /* "not quite yet": warm amber, never red */
+  --zs-retry-bg: #fff1dc;
+  --zs-lock: #8a94a8;
+  --zs-lock-bg: #eef1f6;
+
+  /* Mastery ladder */
+  --zs-m-attempted: #8a94a8;
+  --zs-m-familiar: #3b82f6;
+  --zs-m-proficient: #6f42c1;
+  --zs-m-mastered: #d99a00;
+
+  /* Type */
+  --zs-font: "Source Sans 3", "Source Sans Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --zs-fs-xs: 12px; --zs-fs-sm: 14px; --zs-fs-md: 16px; --zs-fs-lg: 20px;
+  --zs-fs-xl: 24px; --zs-fs-2xl: 32px; --zs-fs-3xl: 44px;
+
+  /* Space (4px grid) */
+  --zs-s1: 4px; --zs-s2: 8px; --zs-s3: 12px; --zs-s4: 16px; --zs-s5: 24px; --zs-s6: 32px; --zs-s7: 48px; --zs-s8: 64px;
+
+  /* Radius */
+  --zs-r-panel: 3px;    /* comic panels stay almost square */
+  --zs-r-sm: 6px;       /* buttons, inputs, chips */
+  --zs-r-md: 12px;      /* cards */
+  --zs-r-lg: 16px;      /* large cards, sheets */
+  --zs-r-pill: 999px;
+
+  /* Shadow: two families. Soft for UI, hard "ink" for comic objects and primary actions. */
+  --zs-sh-1: 0 1px 2px rgba(15,17,20,.06);
+  --zs-sh-2: 0 4px 16px rgba(0,37,93,.10);
+  --zs-sh-3: 0 12px 40px rgba(0,37,93,.18);
+  --zs-sh-ink: 4px 4px 0 var(--zs-panel-ink);
+  --zs-sh-ink-sm: 2px 2px 0 var(--zs-panel-ink);
+
+  /* Motion */
+  --zs-ease: cubic-bezier(.2,.8,.2,1);
+  --zs-t-fast: 120ms; --zs-t-base: 200ms; --zs-t-slow: 320ms;
+
+  /* Screentone: the texture signature */
+  --zs-tone: radial-gradient(circle, rgba(0,37,93,.22) 1px, transparent 1.5px);
+  --zs-tone-size: 6px 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --zs-t-fast: 0.01ms; --zs-t-base: 0.01ms; --zs-t-slow: 0.01ms; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

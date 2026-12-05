@@ -14,16 +14,16 @@ from sqlalchemy import text
 log = logging.getLogger(__name__)
 
 STYLES = {
-    'manga': {'label': '黑白日漫', 'label_en': 'B&W Japanese manga'},
-    'manhwa': {'label': '彩色韩漫/条漫', 'label_en': 'Color Korean webtoon'},
-    'comic': {'label': '美漫', 'label_en': 'American comic'},
+    'manga': {'label': 'Manga (B&W)', 'label_en': 'Manga (B&W)'},
+    'manhwa': {'label': 'Manhwa / Webtoon (color)', 'label_en': 'Manhwa / Webtoon (color)'},
+    'comic': {'label': 'Western comic', 'label_en': 'Western comic'},
 }
 DEFAULT_STYLE = 'manhwa'
 
 # mood is appended to the panel prompt; cast is the default 3-person ensemble for the genre.
 GENRES = {
     'adventure': {
-        'label': '冒险', 'mood': 'Adventure story: open landscapes, motion, discovery.',
+        'label': 'Adventure', 'mood': 'Adventure story: open landscapes, motion, discovery.',
         'cast': [
             ('rin', 'Rin', 'Girl, short messy black hair, tan skin, red scarf, brown explorer vest, goggles on forehead.',
              'red, brown, cream', 'Bold, curious, leaps before looking.', "Let's go find out!"),
@@ -33,7 +33,7 @@ GENRES = {
              'white, blue, amber', 'Playful, sarcastic sidekick.', 'Told you so!'),
         ]},
     'mystery': {
-        'label': '悬疑', 'mood': 'Mystery story: moody lighting, long shadows, clues in the frame.',
+        'label': 'Mystery', 'mood': 'Mystery story: moody lighting, long shadows, clues in the frame.',
         'cast': [
             ('mei', 'Mei', 'Girl detective, long dark braid, navy trench coat, magnifying glass pendant.',
              'navy, grey, gold', 'Calm, observant, speaks softly.', 'Something does not add up.'),
@@ -43,7 +43,7 @@ GENRES = {
              'plum, silver, black', 'Dry wit, tests everyone with questions.', 'Prove it.'),
         ]},
     'school': {
-        'label': '校园', 'mood': 'School-life story: classrooms, hallways, warm afternoon light.',
+        'label': 'School', 'mood': 'School-life story: classrooms, hallways, warm afternoon light.',
         'cast': [
             ('haru', 'Haru', 'Boy, spiky black hair, blue school blazer with loosened tie, sneakers.',
              'navy, white, red', 'Sleepy but secretly smart.', 'Five more minutes...'),
@@ -53,7 +53,7 @@ GENRES = {
              'mint, grey, pink', 'Warm, loves surprise pop quizzes.', 'Who can tell me why?'),
         ]},
     'scifi': {
-        'label': '科幻', 'mood': 'Science-fiction story: neon accents, spaceship or lab interiors, holograms.',
+        'label': 'Sci-fi', 'mood': 'Science-fiction story: neon accents, spaceship or lab interiors, holograms.',
         'cast': [
             ('nova', 'Nova', 'Girl pilot, short silver hair, teal flight suit, glowing wrist computer.',
              'teal, silver, orange', 'Fearless, quick-witted.', 'Engaging!'),
@@ -63,7 +63,7 @@ GENRES = {
              'white, blue, grey', 'Literal-minded and endlessly polite.', 'Calculating...'),
         ]},
     'fantasy': {
-        'label': '奇幻', 'mood': 'Fantasy story: lanterns, ancient bridges, soft magical glow.',
+        'label': 'Fantasy', 'mood': 'Fantasy story: lanterns, ancient bridges, soft magical glow.',
         'cast': [
             ('nova', 'Nova', 'Short dark hair, green jacket, silver compass.',
              'green, silver, dark brown', 'Brave and practical.', 'Follow the compass!'),

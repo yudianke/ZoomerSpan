@@ -102,3 +102,25 @@ def chunks_from_pages(document_id: str, pages: list[dict], sections: list[dict] 
         log.info("chunking document=%s skipped_low_quality_pages=%s skipped_garbled_chunks=%d kept=%d",
                  document_id, skipped_pages, skipped_chunks, len(chunks))
     return chunks
+
+
+def sanitize_chunks(document_id: str, chunks: list[Chunk]) -> list[Chunk]:
+    """Applied to every chunk source: fold ligatures, drop garbled chunks, enforce the per-document caps."""
+    out, budget, garbled, truncated = [], MAX_INDEX_CHARS, 0, False
+    for c in chunks:
+        if budget <= 0 or len(out) >= MAX_CHUNKS:
+            truncated = True
+            break
+        text = normalize(c.text)
+        if not usable_text(text):
+            garbled += 1
+            continue
+        text = text[:budget]
+        budget -= len(text)
+        out.append(Chunk(c.doc_id, c.section_id, c.page, text) if text != c.text else c)
+    if truncated:
+        log.warning("sanitize document=%s truncated to %d chunks / %d chars (limits %d / %d)", document_id, len(out),
+                    MAX_INDEX_CHARS - budget, MAX_CHUNKS, MAX_INDEX_CHARS)
+    if garbled:
+        log.info("sanitize document=%s dropped_garbled_chunks=%d kept=%d", document_id, garbled, len(out))
+    return out
