@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { Citation } from "@/components/page-reader";
 import { mediaUrl } from "@/lib/api";
 import type { Chapter, Mastery, Panel } from "@/lib/types";
@@ -47,6 +47,15 @@ export function Concepts({ chapter, mastery, docId, onSource }: { chapter: Chapt
   );
 }
 
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Dialogue text with the panel's key terms in bold. */
+function Emphasised({ text, terms }: { text: string; terms: string[] }) {
+  const list = terms.filter((t) => t.trim());
+  if (!list.length) return <>{text}</>;
+  return <>{text.split(new RegExp(`(${list.map(escapeRe).join("|")})`, "gi")).map((p, i) => (i % 2 ? <strong key={i} className="bg-[#fff3b0]">{p}</strong> : <Fragment key={i}>{p}</Fragment>))}</>;
+}
+
 /** One cell of a 4-koma strip: an equal 4:3 box with the picture, speech bubbles on top and the source tag in the corner. */
 export function PanelCard({ panel, index, chapter, eager, onSource }: { panel: Panel; index: number; chapter: Chapter; docId?: string; eager: boolean; onSource?: (c: Citation) => void }) {
   const [broken, setBroken] = useState(false);
@@ -77,7 +86,7 @@ export function PanelCard({ panel, index, chapter, eager, onSource }: { panel: P
         {panel.dialogue.map((line, i) => (
           <p key={i} className={`max-w-[88%] rounded-2xl border-2 border-[#14161f] bg-white px-3 py-1 text-[13px] leading-snug shadow-[2px_2px_0_#14161f] ${i % 2 ? "self-end" : "self-start"}`}>
             <span className="block text-[10px] font-extrabold uppercase text-brand">{line.speaker}</span>
-            {line.text}
+            <Emphasised text={line.text} terms={panel.emphasis ?? []} />
           </p>
         ))}
       </figcaption>

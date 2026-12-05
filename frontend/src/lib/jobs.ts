@@ -3,11 +3,13 @@ import { API_URL, json, mediaUrl, request } from "./api";
 import type { SectionChapter } from "./types";
 
 export type JobStatus = "queued" | "running" | "retrying" | "interrupted" | "succeeded" | "failed" | "cancelled";
+/** Text-only panel emitted as soon as the story is written (before checks and art). */
+export type DraftPanel = { id: string; scene: string; alt_text: string; dialogue: { speaker: string; text: string }[] };
 export type Job = {
   id: string;
   status: JobStatus;
   progress?: { step?: string; current?: number; total?: number; message?: string; percent?: number } | null;
-  partial?: { panels?: Record<string, string> } | null;
+  partial?: { panels?: Record<string, string>; draft_panels?: DraftPanel[] } | null;
   result?: SectionChapter | null;
   error?: { message?: string } | null;
 };
