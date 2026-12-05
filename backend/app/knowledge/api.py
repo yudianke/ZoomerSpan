@@ -7,6 +7,7 @@ import html
 from fastapi import APIRouter, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from ..auth.access import visible_document_ids
 from ..services.errors import ServiceError
 from .service import Knowledge, set_default
 
@@ -46,6 +47,9 @@ async def search(request: Request, response: Response, q: str = Query(..., min_l
         await _document_exists(kg, document_id)
     await kg.ensure_indexed(document_id)
     results = await run_in_threadpool(kg.search, q, document_id, type, k)
+    allowed = visible_document_ids(request) if not document_id else None  # accounts on: only documents the caller may see
+    if allowed is not None:
+        results = [r for r in results if r.get("document_id") in allowed]
     response.headers["X-Search-Mode"] = "hybrid" if kg.embedder else "keyword"
     for item in results:
         item["title"] = item["name"] if item["type"] == "concept" else f"Page {item['page']}"
@@ -60,6 +64,9 @@ async def concepts(request: Request, document_id: str | None = None, section_id:
         await _document_exists(kg, document_id)
     await kg.ensure_indexed(document_id)
     items = await run_in_threadpool(kg.list_concepts, document_id, section_id)
+    allowed = visible_document_ids(request) if not document_id else None
+    if allowed is not None:
+        items = [i for i in items if i.get("document_id") in allowed]
     return items
 
 
@@ -69,6 +76,11 @@ async def concept(request: Request, concept_id: str):
     found = await run_in_threadpool(kg.concept, concept_id)
     if found is None:
         raise ServiceError(404, "Concept not found.")
+    allowed = visible_document_ids(request)
+    if allowed is not None:  # a concept is shared across documents: show only the appearances the caller may see
+        found["appearances"] = [a for a in found.get("appearances", []) if a.get("document_id") in allowed]
+        if found.get("document_id") not in (None, *allowed) and not found["appearances"]:
+            raise ServiceError(404, "Concept not found.")
     return found
 
 

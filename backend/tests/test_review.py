@@ -35,10 +35,10 @@ def learn(client, doc, ch, user=ME, miss=False):
     names = [c["name"] for c in ch["concepts"]]
     r = client.post(f"/api/documents/{doc}/sections/s1/progress", headers=H, json={"read_pct": 100, "quiz_score": 100, "quiz_passed": True, "concepts": names})
     assert r.status_code == 200, r.text
-    nxt = client.post("/api/quiz/next", json={"chapter_id": ch["chapter_id"], "session_id": "rv1", "user_id": user}).json()
+    nxt = client.post("/api/quiz/next", json={"chapter_id": ch["chapter_id"], "session_id": "rv1"}, headers=H).json()
     q = nxt["item"]
     ans = {"selected_index": 99} if miss and q["type"] == "single" else {"text": "zzz"} if q["type"] == "short" else {"selected_bool": True} if q["type"] == "truefalse" else {"selected_index": 0}
-    client.post("/api/quiz/grade", json={"chapter_id": ch["chapter_id"], "question_id": q["id"], "session_id": "rv1", "user_id": user, **ans})
+    client.post("/api/quiz/grade", json={"chapter_id": ch["chapter_id"], "question_id": q["id"], "session_id": "rv1", **ans}, headers=H)
 
 
 def queue(client, doc=None, **kw):
@@ -124,10 +124,11 @@ def test_queue_builds_cards_from_three_sources(client, lesson, clock):
     assert sorted(c["id"] for c in again["cards"]) == sorted(c["id"] for c in q["cards"])
 
 
-def test_quiz_variant_uses_attempts_logged_under_demo_user_too(client, lesson, clock):
+def test_quiz_cards_ignore_attempts_of_other_learners(client, lesson, clock):
     doc, ch = setup(client, lesson)
-    learn(client, doc, ch, user="demo")
-    assert "quiz" in {c["kind"] for c in queue(client, doc)["cards"]}
+    client.post("/api/quiz/grade", json={"chapter_id": ch["chapter_id"], "question_id": "concept_1-e1", "session_id": "x", "selected_index": 0},
+                headers={"X-Learner-Id": "learner-other-01"})
+    assert "quiz" not in {c["kind"] for c in queue(client, doc)["cards"]}
 
 
 def test_quiz_card_does_not_leak_private_answer_fields(client, lesson, clock):

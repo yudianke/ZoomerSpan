@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Annotated
 
+from app.auth import access
 from app.schemas import Lang, Slug
 from app.services.errors import ServiceError
 from . import store as S
@@ -33,10 +34,15 @@ def public_job(job: dict) -> dict:
     return {k: v for k, v in job.items() if k != "payload"}
 
 
-async def require(manager, job_id):
+async def require(manager, job_id, request=None):
     job = await manager.get(job_id)
     if job is None:
         raise ServiceError(404, "Job not found.")
+    if request is not None:  # accounts on: a job is visible to whoever may see its document
+        try:
+            await asyncio.to_thread(access.require_document, request, (job.get("payload") or {}).get("document_id"))
+        except ServiceError:
+            raise ServiceError(404, "Job not found.") from None
     return job
 
 
@@ -48,6 +54,7 @@ def sse(event_id, event, data):
 async def submit_generate(body: GenerateJobRequest, request: Request):
     """Start chapter generation in the background. Returns at once with the job id."""
     manager = request.app.state.jobs
+    await asyncio.to_thread(access.require_document, request, body.document_id)
     await asyncio.to_thread(request.app.state.database.document, str(body.document_id))  # 404 early
     key = f"generate_chapter:{body.document_id}:{body.section_id}:{body.genre}:{body.difficulty}:{body.output_language}:{body.keep_terms_in_source_language}"
     job_id, created = await manager.enqueue_ex("generate_chapter", {
@@ -61,25 +68,29 @@ async def submit_generate(body: GenerateJobRequest, request: Request):
 @router.get("")
 async def list_jobs(request: Request, status: str | None = None, kind: str | None = None,
                     limit: int = Query(50, ge=1, le=200)):
-    return {"jobs": [public_job(j) for j in await request.app.state.jobs.list(status, kind, limit)]}
+    jobs = await request.app.state.jobs.list(status, kind, limit)
+    allowed = await asyncio.to_thread(access.visible_document_ids, request)
+    if allowed is not None:  # accounts on: only jobs on documents the caller may see
+        jobs = [j for j in jobs if (j.get("payload") or {}).get("document_id") in allowed]
+    return {"jobs": [public_job(j) for j in jobs]}
 
 
 @router.get("/{job_id}")
 async def get_job(job_id: str, request: Request):
-    return public_job(await require(request.app.state.jobs, job_id))
+    return public_job(await require(request.app.state.jobs, job_id, request))
 
 
 @router.post("/{job_id}/cancel")
 async def cancel_job(job_id: str, request: Request):
     manager = request.app.state.jobs
-    await require(manager, job_id)
+    await require(manager, job_id, request)
     return public_job(await manager.cancel(job_id))
 
 
 @router.post("/{job_id}/retry")
 async def retry_job(job_id: str, request: Request):
     manager = request.app.state.jobs
-    job = await require(manager, job_id)
+    job = await require(manager, job_id, request)
     if job["status"] not in (S.FAILED, S.CANCELLED, S.INTERRUPTED):
         raise ServiceError(409, f"Only failed, cancelled or interrupted jobs can be retried (status is {job['status']}).")
     return public_job(await manager.retry(job_id))
@@ -92,7 +103,7 @@ async def job_events(job_id: str, request: Request, after: int = Query(0, ge=0))
     The final event is `end`; clients should close the EventSource on it to avoid reconnecting.
     """
     manager = request.app.state.jobs
-    await require(manager, job_id)
+    await require(manager, job_id, request)
     try:
         last = max(after, int(request.headers.get("last-event-id", 0)))
     except ValueError:
