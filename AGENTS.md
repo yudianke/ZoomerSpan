@@ -105,5 +105,7 @@ Flow: `/api/upload` (parse TXT/PDF, first 5 pages) → `/api/generate` → `/api
 - **Imports differ by context:** the server imports `app.…`; module tests and demos import `backend.app.…`. Use relative imports inside `agents/` and `visuals/`.
 - Only the server loads `backend/.env`; module demos need variables exported. Only `MEDIA_DIR` is served, at `/media`.
 - `assets/demo/chapter.json` (visual fixture, food chain) is separate from the backend's energy demo and is not a public API chapter.
-- **Frontend** is a single page: `frontend/src/app/page.tsx` holds all state, and `src/lib/api.ts` is the only backend caller. `src/lib/types.ts` mirrors the API contract by hand, so change it together with `schemas.py`. Image URLs are relative to the backend (`mediaUrl`). `NEXT_PUBLIC_API_URL` and the backend's `CORS_ORIGINS` default to ports 8000 and 3000.
-- **Demo path:** "Use the sample lesson" → generate → read → answer → continue. With the backend down, "Read a bundled sample chapter" shows the reader without grading.
+- **Frontend** is a multi-route app (`frontend/src/app/`). Backend calls go through `src/lib/` (`api.ts`, `api/`, `docs-api.ts`, `progress-api.ts`). `src/lib/types.ts` mirrors the API contract by hand, so change it together with `schemas.py`. `NEXT_PUBLIC_API_URL` and the backend's `CORS_ORIGINS` default to ports 8000 and 3000.
+- **Mock fallback:** `src/lib/mode.ts` switches to mock data when `GET /api/documents` fails (`NEXT_PUBLIC_MOCK_BACKEND=off` forces the real backend). Confirm the mode before trusting or presenting what the UI shows.
+- **Add-on modules** in `backend/app/`: `jobs/` (background generation with SSE), `knowledge/` (concept wiki, graph, search), `progress/`, `visuals/cast*` (character picker). `jobs/` and `knowledge/` have their own READMEs.
+- **Demo path:** upload the sample lesson from the library page, then generate, read and answer.
