@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Optional accounts (`AUTH_ENABLED=true`): email + password sign-up/login (`/api/auth/*`, Argon2, httpOnly SameSite=Lax session cookie, login rate limit); shelf, progress and XP follow the account and anonymous `X-Learner-Id` data is merged at login. Default off, behavior unchanged.
 - Knowledge layer indexes real document sections; README, AGENTS.md and API contract describe the document library API.
 - Advisory CI (`.github/workflows/ci.yml`): repo sanity, backend tests, frontend lint/build, Playwright smoke test of the main path (`e2e/`) and a Docker build once Dockerfiles exist; never blocks merges.
 - Story generation uses retrieval context (earlier sections and prerequisite concepts from the knowledge module, plus story summaries of earlier sections) for pretraining recaps and cross-section continuity; the validator fact-checks every panel against its source and rejects unsupported claims or plots that overshadow the concepts.

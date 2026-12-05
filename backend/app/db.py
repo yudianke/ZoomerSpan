@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, create_engine, event, inspect, select, text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, create_engine, event, inspect, or_, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -134,9 +134,19 @@ class Database:
             result["pages"] = self.pages(document_id) or result["pages"]
         return result
 
-    def documents(self) -> list[dict]:
+    def documents(self, visible_to: tuple[str | None, str | None] | None = None) -> list[dict]:
+        """`visible_to=(owner_id, learner_id)` limits the shelf to that caller plus unowned documents."""
+        query = select(Document).order_by(Document.created_at.desc())
+        if visible_to is not None:
+            owner, learner = visible_to
+            allowed = [Document.owner_id.is_(None) & Document.learner_id.is_(None)]
+            if owner:
+                allowed.append(Document.owner_id == owner)
+            if learner:
+                allowed.append(Document.owner_id.is_(None) & (Document.learner_id == learner))
+            query = query.where(or_(*allowed))
         with self.sessions() as session:
-            rows = session.scalars(select(Document).order_by(Document.created_at.desc())).all()
+            rows = session.scalars(query).all()
             return [{**{k: v for k, v in snapshot(row).items() if k not in ("pages", "figures")},
                      "section_count": len(row.sections or [])} for row in rows]
 
