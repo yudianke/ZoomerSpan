@@ -1,0 +1,27 @@
+// Mirrors backend/app/schemas.py (public DTOs). See docs/API_CONTRACT.md.
+export type UploadResponse = { document_id: string; title: string; page_count: number; truncated: boolean };
+export type Concept = { id: string; name: string; explanation: string; source_page: number; source_excerpt: string };
+export type Character = { id: string; name: string; description: string };
+export type Panel = {
+  id: string;
+  scene: string;
+  dialogue: { speaker: string; text: string }[];
+  image_url: string | null;
+  alt_text: string;
+  concept_ids: string[];
+};
+export type Quiz = { id: string; concept_id: string; question: string; options: string[] };
+export type Chapter = {
+  chapter_id: string;
+  document_id: string;
+  title: string;
+  concepts: Concept[];
+  characters: Character[];
+  panels: Panel[];
+  quiz: Quiz;
+  validation: { status: "passed" | "failed" | "not_run"; notes: string[] };
+  generation_mode: "live" | "demo";
+  visual_mode: "live" | "cached" | "placeholder";
+};
+export type Mastery = Record<string, 0 | 1>;
+export type AnswerResponse = { correct: boolean; feedback: string; mastery: Mastery; next_chapter: Chapter };

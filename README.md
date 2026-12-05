@@ -6,7 +6,11 @@
 
 An AI-powered platform that transforms textbook chapters and lecture material into manga / manhwa-style stories, built for [UN SDG 4: Quality Education](https://sdgs.un.org/goals/goal4).
 
-> **Status:** backend, AI agents and visual engine are merged. The backend runs in no-key demo mode; the frontend is not built yet and live generation is untested.
+> **Status:** backend, AI agents and visual engine are merged. The backend runs in no-key demo mode; the web frontend is in [`frontend/`](frontend/README.md); live generation is untested.
+
+## Run the web app
+
+Start the backend (below), then `cd frontend && pnpm install && pnpm dev` and open <http://localhost:3000>.
 
 ## Run the visual engine
 
@@ -127,7 +131,7 @@ Tests use temporary SQLite databases, locally created PDFs and fake async agents
 
 See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the HTTP contract and [`docs/BACKEND_HANDOFF.md`](docs/BACKEND_HANDOFF.md) for precise teammate interfaces and feedback payloads. Install Task 2/3 provider dependencies when their modules are integrated, configure keys only in server environment, then set `APP_MODE=live`. Missing text modules produce a clear 503; image failures preserve validated text with placeholders. Live text failures never silently switch to the demo. Each failed academic check permits one correction; a second failure publishes no chapter.
 
-Only the dedicated media directory is served at `/media`. Frontend must resolve relative image URLs against `http://localhost:8000`, not its own Next.js origin. Task 3's existing food-chain fixture remains separate from the energy demo. No frontend files, AI agent files or visual engine files are owned or replaced by Task 1.
+Only the dedicated media directory is served at `/media`. Frontend must resolve relative image URLs against `http://localhost:8000`, not its own Next.js origin. Task 3's existing food-chain fixture remains separate from the energy demo. No AI agent files or visual engine files are owned or replaced by Task 1.
 | Privacy and safety | If minors use it, what data do we keep and how is content moderated? |
 
 ## AI agents
