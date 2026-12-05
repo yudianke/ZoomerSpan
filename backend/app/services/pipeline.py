@@ -60,6 +60,10 @@ class Pipeline:
         self.cast_service = None  # set by visuals.cast_router.install
         self.story_service = None  # set by main.create_app: the per-document story bible
 
+    async def _render_after(self, previous, timed, visual_draft, chapter_id):
+        await asyncio.gather(previous, return_exceptions=True)
+        return await timed("visuals", self.visuals.render(visual_draft, chapter_id))
+
     async def generate(self, document, genre, difficulty, previous=None, feedback=None, progress=None, language=None):
         """`progress(step, current=, total=, message=, partial=)` is optional and never affects the result."""
         async def notify(step, **info):
@@ -169,8 +173,8 @@ class Pipeline:
                     raw = await timed("story_correction", self.agents.call("generate_chapter", concepts, genre, difficulty,
                                                                            previous_chapter=prior_draft, feedback=correction, optional=extras, **cast_kwargs))
                     draft = validate_draft(raw, concepts, prior_draft)
-                    await asyncio.gather(render_task, return_exceptions=True)  # let the speculative run fill the cache first
-                    render_task = asyncio.create_task(timed("visuals", self.visuals.render(visual_draft_of(draft), chapter_id)))
+                    # Re-validate at once; the corrected art starts after the speculative run so its cache is filled first.
+                    render_task = asyncio.create_task(self._render_after(render_task, timed, visual_draft_of(draft), chapter_id))
                 visual = await render_task
                 if watcher is not None:
                     await watcher.scan()
