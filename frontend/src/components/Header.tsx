@@ -23,6 +23,7 @@ export default function Header() {
             <Link href="/" className="font-bold hover:text-brand">{t("nav.library")}</Link>
             <Link href="/search" className="font-bold hover:text-brand">{t("nav.search")}</Link>
             <ReviewNavLink />
+            <Link href="/settings" className="font-bold hover:text-brand">{t("nav.settings")}</Link>
           </nav>
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
             <ModeBadge />
