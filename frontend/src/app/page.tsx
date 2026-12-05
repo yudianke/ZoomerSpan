@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Header from "@/components/Header";
+import { Faq, Features, Hero } from "@/components/Landing";
 import Quiz from "@/components/Quiz";
 import Reader from "@/components/Reader";
 import Setup from "@/components/Setup";
@@ -31,7 +33,7 @@ export default function Home() {
   function show(next: Chapter | null) {
     setChapter(next);
     setResult(null);
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   const onGenerate = (file: File, genre: string, difficulty: string) =>
@@ -63,50 +65,54 @@ export default function Home() {
     show(null);
   }
 
-  return (
-    <main className="mx-auto w-full max-w-2xl space-y-6 px-4 py-6">
-      <nav className="flex items-center justify-between">
-        <button type="button" onClick={restart} className="display text-2xl">ZoomerSpan</button>
-        {chapter && <button type="button" onClick={restart} className="btn bg-white text-sm">New story</button>}
-      </nav>
-
+  const alerts = (error || notice) && (
+    <div className="wrap mt-4 space-y-3">
       {error && (
-        <p role="alert" className="ink-box bg-punch p-4 font-bold text-white">
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 font-bold text-red-800">
           {error} <span className="block text-sm font-normal">You can try again.</span>
         </p>
       )}
-      {notice && <p className="ink-box bg-sun p-3 font-bold">{notice}</p>}
+      {notice && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 font-bold">{notice}</p>}
+    </div>
+  );
 
-      {chapter ? (
-        <>
-          <Reader chapter={chapter} mastery={mastery} />
-          <Quiz
-            key={chapter.chapter_id}
-            quiz={chapter.quiz}
-            result={result}
-            busy={busy !== null}
-            offline={offline}
-            onSubmit={onSubmit}
-            onContinue={() => result && show(result.next_chapter)}
-          />
-        </>
-      ) : (
-        <>
-          <header className="halftone ink-box p-6 sm:p-10">
-            <h1 className="display bg-white p-3 text-5xl sm:text-6xl">Turn textbooks into adventures.</h1>
-            <p className="mt-4 border-3 border-ink bg-white p-3 text-lg">
-              Upload a chapter and read it as a manhwa where the concepts drive the plot, then answer a question that
-              shapes what happens next. Built for <strong>UN SDG 4: Quality Education</strong>.
-            </p>
-            <a href="#start" className="btn mt-4 inline-block bg-punch text-white">Start Learning</a>
-          </header>
-          <Setup
-            busy={busy}
-            onGenerate={onGenerate}
-            onOffline={() => { setError(""); setOffline(true); show(sample as Chapter); }}
-          />
-        </>
-      )}
-    </main>
+  return (
+    <>
+      <Header reading={chapter !== null} onHome={restart} />
+      <main>
+        {chapter ? (
+          <>
+            {alerts}
+            <div className="mx-auto my-6 max-w-2xl space-y-6 px-4">
+              <Reader chapter={chapter} mastery={mastery} />
+              <Quiz
+                key={chapter.chapter_id}
+                quiz={chapter.quiz}
+                result={result}
+                busy={busy !== null}
+                offline={offline}
+                onSubmit={onSubmit}
+                onContinue={() => result && show(result.next_chapter)}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <Hero />
+            <Features />
+            {alerts}
+            <Setup
+              busy={busy}
+              onGenerate={onGenerate}
+              onOffline={() => { setError(""); setOffline(true); show(sample as Chapter); }}
+            />
+            <Faq />
+          </>
+        )}
+      </main>
+      <footer className="border-t border-line bg-soft py-6 text-sm text-muted">
+        <p className="wrap">ZoomerSpan · Turn textbooks into adventures · Hackathon project for UN SDG 4</p>
+      </footer>
+    </>
   );
 }
