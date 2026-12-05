@@ -121,7 +121,6 @@ class VisualGateway:
         self.settings, self.renderer = settings, renderer
 
     async def render(self, draft, chapter_id):
-        fallback = {"images": {}, "visual_mode": "placeholder"}
         try:
             function = self.renderer or getattr(importlib.import_module("app.visuals.generator"), "render_panels")
             # Task 3 already supports this optional kwarg; keep its files and public API intact.
@@ -145,13 +144,25 @@ class VisualGateway:
                 if isinstance(url, str) and url.startswith(f"/media/{chapter_id}/"):
                     path = (self.settings.media_dir / url.removeprefix("/media/")).resolve()
                     valid = (path.is_relative_to(self.settings.media_dir / chapter_id)
-                             and path.suffix.lower() in {".webp", ".png", ".jpg", ".jpeg"}
+                             and path.suffix.lower() in {".webp", ".png", ".jpg", ".jpeg", ".svg"}
                              and await run_in_threadpool(path.is_file))
                 images[panel["id"]] = url if valid else None
                 if not valid:
                     mode = "placeholder"
-            log.info("visual chapter=%s output=%s elapsed=%.1fs", chapter_id, mode, time.monotonic() - started)
+            missing = {panel_id for panel_id, url in images.items() if url is None}
+            if missing:  # no art for these panels: hand-drawn SVG sketches instead of an empty slot
+                images.update((await self.sketch(draft, chapter_id, only=missing))["images"])
+            log.info("visual chapter=%s output=%s sketched=%d elapsed=%.1fs", chapter_id, mode, len(missing), time.monotonic() - started)
             return {"images": images, "visual_mode": mode}
         except Exception as exc:
             log.warning("visual chapter=%s fallback=placeholder error_type=%s", chapter_id, type(exc).__name__)
-            return fallback
+            return await self.sketch(draft, chapter_id)
+
+    async def sketch(self, draft, chapter_id, only=None):
+        """Write deterministic hand-drawn SVG placeholders for the chapter's panels (never raises)."""
+        try:
+            from app.visuals.sketch import render_chapter_svgs
+            return await run_in_threadpool(render_chapter_svgs, draft, chapter_id, self.settings.media_dir, only)
+        except Exception as exc:
+            log.warning("visual chapter=%s sketch_failed error_type=%s", chapter_id, type(exc).__name__)
+            return {"images": {}, "visual_mode": "placeholder"}

@@ -128,7 +128,7 @@ def test_visual_failure_keeps_validated_text(settings, lesson):
         assert result.status_code == 200
         assert result.json()["validation"]["status"] == "passed"
         assert result.json()["visual_mode"] == "placeholder"
-        assert all(p["image_url"] is None for p in result.json()["panels"])
+        assert all(p["image_url"].endswith(".svg") for p in result.json()["panels"])  # sketch placeholders
         assert "private provider" not in result.text
 
 
@@ -215,7 +215,9 @@ def test_renderer_missing_files_and_outside_urls_become_placeholders(settings, l
         result = generate(client, upload(client, lesson).json()["document_id"])
         assert result.status_code == 200
         assert result.json()["visual_mode"] == "placeholder"
-        assert all(panel["image_url"] is None for panel in result.json()["panels"])
+        chapter_id = result.json()["chapter_id"]
+        # every panel with unusable art gets a sketch inside its own media folder, never the untrusted URL
+        assert all(panel["image_url"] == f"/media/{chapter_id}/{panel['id']}.svg" for panel in result.json()["panels"])
 
 
 def test_changed_continuation_characters_are_rejected(settings, lesson):

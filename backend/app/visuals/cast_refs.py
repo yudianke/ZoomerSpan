@@ -1,18 +1,16 @@
 """One reference portrait per character: generated once, then attached to every panel request."""
 import asyncio
 import base64
-import io
 import logging
 import os
 import time
 from pathlib import Path
 from uuid import uuid4
 
-from PIL import Image, ImageDraw
-
 from .cast import ref_is_fresh, spec_hash
 from .prompts import reference_prompt
 from .providers import image_model, make_client, provider_configured
+from .sketch import render_character_svg
 from .storage import atomic_write, optimize
 
 log = logging.getLogger(__name__)
@@ -35,29 +33,9 @@ def ref_url(document_id, character):
     return f"/media/cast/{document_id}/{character['ref_file']}" if character.get('ref_file') else None
 
 
-def _color(word, fallback):
-    try:
-        from PIL import ImageColor
-        return ImageColor.getrgb(word.strip().lower().replace(' ', ''))
-    except ValueError:
-        return fallback
-
-
-def placeholder_portrait(character):
-    """Offline stand-in drawn from the character's palette. Never counts as live art."""
-    words = [w for w in character.get('palette', '').replace(';', ',').split(',') if w.strip()]
-    base = _color(words[0], (110, 120, 160)) if words else (110, 120, 160)
-    accent = _color(words[1], (240, 200, 90)) if len(words) > 1 else (240, 200, 90)
-    image = Image.new('RGB', (768, 768), '#eef0f7')
-    d = ImageDraw.Draw(image)
-    d.ellipse((284, 120, 484, 320), fill=(244, 214, 188), outline='#31394f', width=5)
-    d.rounded_rectangle((234, 330, 534, 650), radius=60, fill=base, outline='#31394f', width=5)
-    d.rectangle((234, 470, 534, 500), fill=accent)
-    d.text((384, 700), character.get('name', ''), fill='#31394f', font_size=36, anchor='mm')
-    d.text((384, 40), 'Placeholder reference', fill='#6b7390', font_size=22, anchor='mm')
-    out = io.BytesIO()
-    image.save(out, 'WEBP', quality=82)
-    return out.getvalue()
+def placeholder_portrait(character, style='manhwa'):
+    """Offline stand-in: a hand-drawn SVG sketch built from the character's appearance. Never counts as live art."""
+    return render_character_svg(character, style=style).encode('utf-8')
 
 
 def live_available(settings, client):
@@ -74,7 +52,8 @@ async def make_ref(settings, document_id, cast, character, store, *, client=None
     """
     live = live_available(settings, client)
     fresh = ref_is_fresh(cast, character)
-    if fresh and not force and (character.get('ref_mode') == 'live' or not live):
+    legacy = character.get('ref_mode') == 'placeholder' and str(character.get('ref_file', '')).endswith('.webp')  # old flat-color stand-in
+    if fresh and not force and not legacy and (character.get('ref_mode') == 'live' or not live):
         return 'kept'
     async with _lock((document_id, character['id'])):
         data, mode = None, 'placeholder'
@@ -104,9 +83,9 @@ async def make_ref(settings, document_id, cast, character, store, *, client=None
                 if owned:
                     await client.close()
         if data is None:
-            data = placeholder_portrait(character)
+            data = placeholder_portrait(character, cast['style'])
             log.info('cast ref placeholder document=%s character=%s', document_id, character['id'])
-        name = f"{character['id']}-{uuid4().hex[:8]}.webp"
+        name = f"{character['id']}-{uuid4().hex[:8]}." + ('webp' if mode == 'live' else 'svg')
         atomic_write(ref_dir(settings.media_dir, document_id) / name, data)
         old = ref_path(settings.media_dir, document_id, character)
         store.set_ref(document_id, character['id'], name, spec_hash(cast['style'], character), mode)

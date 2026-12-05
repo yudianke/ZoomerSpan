@@ -66,7 +66,7 @@ export default function CastPicker({ documentId }: Props) {
       <h2 className="text-2xl font-bold">Cast and art style</h2>
       <p className="mt-1 text-sm text-muted">
         The same characters and look are used in every chapter of this document.
-        {!cast.live_refs && " Portraits are offline placeholders until the image model is connected."}
+        {!cast.live_refs && " Sketch preview — full art renders when the image model is connected."}
       </p>
 
       <Choice label="Art style" value={cast.style} disabled={busy !== null}
@@ -92,7 +92,7 @@ export default function CastPicker({ documentId }: Props) {
               <div className="min-w-0 flex-1 text-sm">
                 <p className="truncate text-lg font-bold">{value(c, "name")}</p>
                 <p className="text-muted">
-                  {c.ref_mode === "placeholder" ? "Placeholder portrait" : c.ref_mode === "live" ? "Reference portrait" : "Not drawn"}
+                  {c.ref_mode === "placeholder" ? "Sketch preview" : c.ref_mode === "live" ? "Reference portrait" : "Not drawn"}
                   {c.ref_stale && " · out of date"}
                 </p>
                 <button type="button" disabled={busy !== null} className="mt-2 font-bold text-brand underline disabled:opacity-50"
