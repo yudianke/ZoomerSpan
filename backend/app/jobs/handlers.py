@@ -41,3 +41,25 @@ def make_generate_handler(database, pipeline, library=None):
         return {"result": chapter.model_dump(mode="json"), "ref": {"type": "chapter", "id": record["id"]}}
 
     return generate_chapter
+
+
+def make_section_handler(library):
+    """`generate_section` job: payload {document_id, section_id, genre, difficulty, regenerate}."""
+    from app.schemas import Preferences
+
+    async def generate_section(ctx):
+        payload = ctx.payload
+
+        async def progress(step, *, current=None, total=None, message=None, partial=None):
+            start, end = STEP_START.get(step, 0), STEP_END.get(step, 100)
+            percent = start if not (current and total) else round(start + (end - start) * current / total)
+            await ctx.progress(step, current=current, total=total, message=message, percent=percent, partial=partial)
+
+        prefs = Preferences(genre=payload["genre"], difficulty=payload["difficulty"], regenerate=bool(payload.get("regenerate")))
+        chapter = await library.generate_section(payload["document_id"], payload["section_id"], prefs, progress=progress)
+        await progress("save", message="Saved chapter")
+        log.info("jobs generate_section job=%s document=%s section=%s chapter=%s", ctx.job_id, payload["document_id"],
+                 payload["section_id"], chapter.chapter_id)
+        return {"result": chapter.model_dump(mode="json"), "ref": {"type": "chapter", "id": str(chapter.chapter_id)}}
+
+    return generate_section
