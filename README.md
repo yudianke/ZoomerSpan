@@ -95,7 +95,7 @@ Default `APP_MODE=demo` requires **no API key** and never calls the AI or visual
 | `VISUAL_TIMEOUT_SECONDS` | `120` | Timeout for the whole renderer call |
 | `AGENT_CACHE_DIR` | `data/agent_cache` | Private unvalidated agent-result cache |
 | `AGENT_CACHE_ENABLED` | `true` | Enable replay for identical calls |
-| `AGENT_CACHE_NAMESPACE` | `v3-story-lang` | Bump after any agent prompt/schema/model change (story prompt v3: output_language rules; v2: source quotes, emphasis, segments; also after changing the quiz prompts in `agents/quiz.py`) |
+| `AGENT_CACHE_NAMESPACE` | `v4-arc` | Bump after any agent prompt/schema/model change (story prompt v4: story arc, bible, arc_beat; v3: output_language rules; v2: source quotes, emphasis, segments; also after changing the quiz prompts in `agents/quiz.py`) |
 | `QUIZ_PASS_THRESHOLD` | `0.7` | Section quiz pass mark (0-1); progress uses the same value (x100) unless a document overrides `pass_score` |
 
 ## Complete no-key demo

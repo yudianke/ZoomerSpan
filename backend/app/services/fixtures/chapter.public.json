@@ -58,7 +58,8 @@
       "emphasis": [
         "energy"
       ],
-      "role": "teach"
+      "role": "teach",
+      "arc_beat": "ki"
     },
     {
       "id": "p2",
@@ -94,7 +95,8 @@
         "Power",
         "constant power"
       ],
-      "role": "teach"
+      "role": "teach",
+      "arc_beat": "sho"
     },
     {
       "id": "p3",
@@ -129,7 +131,8 @@
       "emphasis": [
         "E = P x t"
       ],
-      "role": "teach"
+      "role": "teach",
+      "arc_beat": "ten"
     },
     {
       "id": "p4",
@@ -164,7 +167,8 @@
       "emphasis": [
         "watt-hours"
       ],
-      "role": "summary"
+      "role": "summary",
+      "arc_beat": "ketsu"
     }
   ],
   "quiz": {
@@ -193,6 +197,16 @@
     }
   ],
   "story_summary": "The Last Light: Nova and Pip use power and time to calculate the energy that lights the bridge.",
+  "arc": {
+    "module_arc_title": "The Lantern Bridge",
+    "beat_summary": "Multiplying power by time tells Nova and Pip how much energy the bridge needs.",
+    "hook": "The bridge is lit, but how do they store energy for the night? Next: batteries and stored energy.",
+    "planted_foreshadowing": [],
+    "resolved_foreshadowing": [],
+    "character_growth": [
+      "Pip: from guessing to calculating with E = P x t."
+    ]
+  },
   "validation": {
     "status": "not_run",
     "notes": [
