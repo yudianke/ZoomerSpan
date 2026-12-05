@@ -106,6 +106,23 @@ class Chapter(Strict):
     quiz: Quiz
 
 
+class Opening(Strict):
+    """First strip only, so the learner can start reading while the rest is written."""
+    title: str
+    characters: List[Character]
+    panels: List[Panel]
+    strips: List[Strip]
+
+
+class Remainder(Strict):
+    """Everything after the opening strip: strips 2..N and the lesson-level fields."""
+    panels: List[Panel]
+    strips: List[Strip]
+    story_summary: str
+    arc: Arc
+    quiz: Quiz
+
+
 class PanelCheck(Strict):
     panel_id: str
     support: Literal['supported', 'partial', 'unsupported']

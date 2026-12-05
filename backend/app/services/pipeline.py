@@ -184,8 +184,26 @@ class Pipeline:
             if bible_view:
                 extras["story_bible"] = bible_view
             extras.update(language or language_options())  # output_language is always "en"
-            raw = await timed("story", self.agents.call("generate_chapter", concepts, genre, difficulty,
-                                                        previous_chapter=prior_draft, feedback=feedback, optional=extras, **cast_kwargs))
+            raw = None
+            # Staged writing: the first strip is readable after one short call while the rest is written.
+            if ("generate_chapter" not in self.agents.implementations
+                    and os.getenv("STORY_STAGED", "true").lower() in ("1", "true", "yes")):
+                try:
+                    opening = await timed("story_opening", self.agents.call(
+                        "generate_opening", concepts, genre, difficulty, previous_chapter=prior_draft, feedback=feedback,
+                        optional=extras, **cast_kwargs))
+                    await notify("story", message="First strip ready", partial={"draft_panels": [
+                        {"id": p["id"], "scene": p["scene"], "alt_text": p["alt_text"], "dialogue": p["dialogue"]}
+                        for p in opening["panels"]]})
+                    raw = await timed("story", self.agents.call(
+                        "generate_chapter_rest", concepts, genre, difficulty, opening, previous_chapter=prior_draft,
+                        feedback=feedback, optional=extras, **cast_kwargs))
+                except ServiceError as error:
+                    log.warning("pipeline chapter=%s staged_story_failed status=%s; writing the lesson in one call",
+                                chapter_id, error.status_code)
+            if raw is None:
+                raw = await timed("story", self.agents.call("generate_chapter", concepts, genre, difficulty,
+                                                            previous_chapter=prior_draft, feedback=feedback, optional=extras, **cast_kwargs))
             draft = validate_draft(raw, concepts, prior_draft)
 
             def visual_draft_of(d):
