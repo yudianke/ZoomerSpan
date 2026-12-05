@@ -6,6 +6,7 @@ export const en = {
   "nav.main": "Main",
   "nav.library": "Library",
   "nav.search": "Search",
+  "nav.settings": "Settings",
   "nav.upload": "Upload",
   "auth.login": "Log in",
   "auth.signup": "Sign up",
@@ -155,6 +156,11 @@ export const en = {
   "notFound.title": "Page not found",
   "notFound.body": "This page does not exist or has moved.",
   "notFound.home": "Back to the library",
+  "reader.moduleDone": "Module complete",
+  "draft.hint": "The story is ready. Start reading now; the pictures appear in place as they are drawn.",
+  "job.wait": "Elapsed {time}. A full lesson usually takes 2 to 3 minutes. You can leave this page and come back; the job keeps running.",
+  "job.finished": "The pictures are done.",
+  "job.open": "Open the finished comic",
 } as const;
 
 export type Key = keyof typeof en;
@@ -166,6 +172,7 @@ export const zh: Record<Key, string> = {
   "nav.main": "主导航",
   "nav.library": "书架",
   "nav.search": "搜索",
+  "nav.settings": "设置",
   "nav.upload": "上传",
   "auth.login": "登录",
   "auth.signup": "注册",
@@ -314,4 +321,9 @@ export const zh: Record<Key, string> = {
   "notFound.title": "页面不存在",
   "notFound.body": "这个页面不存在或已移动。",
   "notFound.home": "返回书架",
+  "reader.moduleDone": "模块完成",
+  "draft.hint": "故事已写好，可以先读；图片画好后会原位替换。",
+  "job.wait": "已用时 {time}。一课通常需要 2 到 3 分钟。你可以离开本页稍后再回来，任务会继续运行。",
+  "job.finished": "图片已全部画好。",
+  "job.open": "打开完成版漫画",
 };

@@ -21,7 +21,7 @@ export type Cast = {
   style: StyleId;
   genre: string;
   characters: CastCharacter[];
-  /** True when portraits are drawn by the image model; false means offline placeholders. */
+  /** True when portraits are drawn by the image model; false means hand-drawn sketch previews. */
   live_refs: boolean;
   styles: { id: StyleId; label: string; label_en: string }[];
   genres: { id: string; label: string }[];

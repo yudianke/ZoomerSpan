@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException
 from . import auth
 from .auth import Identity, get_current_learner, get_identity
 from .auth import access
-from .config import Settings
+from .config import Settings, cors_origin_regex
 from .db import Database
 from . import jobs
 from .knowledge import install as install_knowledge
@@ -28,6 +28,7 @@ from .services import locate as locate_service
 from .services.knowledge_source import sections_chunk_source
 from .services.library import Library, language_key, language_options
 from .progress import router as progress_router
+from .providers import install as install_providers
 from .security import SecurityMiddleware
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
@@ -65,12 +66,15 @@ def create_app(settings=None, *, agents=None, renderer=None):
     jobs.setup(app, database=database, pipeline=pipeline, library=library)
     pipeline.story_service = StoryService(database, pipeline)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
+    app.state.cors_origin_regex = cors_origin_regex(settings)  # dev: any localhost port; production: CORS_ORIGINS only
     # Added before CORS so CORS stays outermost and 413/429 responses stay readable by the browser.
     app.add_middleware(SecurityMiddleware, max_upload_bytes=settings.max_upload_bytes)
-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_credentials=True, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"],
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_origin_regex=app.state.cors_origin_regex,
+                       allow_credentials=True, allow_methods=["GET", "POST", "PUT"],
+                       allow_headers=["Content-Type", "Authorization", "X-Admin-Token", "X-Learner-Id", "X-Timezone"],
                        expose_headers=["X-Search-Mode", "Retry-After"])
     app.include_router(progress_router)
+    install_providers(app)
     auth.install(app)  # /api/auth/*; a no-op for everything else unless AUTH_ENABLED=true
     try:  # spaced repetition needs the `fsrs` package (see requirements.txt); the rest of the API works without it
         from .review import router as review_router

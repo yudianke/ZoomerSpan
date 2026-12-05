@@ -15,6 +15,16 @@ def absolute_path(value: str | Path) -> Path:
     return (path if path.is_absolute() else BACKEND_ROOT / path).resolve()
 
 
+LOCAL_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
+
+
+def cors_origin_regex(settings) -> str | None:
+    """Development (demo mode, or ENV not set to production) accepts the frontend on any localhost port;
+    production uses the CORS_ORIGINS whitelist only."""
+    production = os.getenv("ENV", "").lower() == "production"
+    return None if production and settings.app_mode != "demo" else LOCAL_ORIGIN_REGEX
+
+
 @dataclass
 class Settings:
     app_mode: str = "demo"
@@ -94,6 +104,9 @@ class Settings:
     @classmethod
     def from_env(cls):
         load_dotenv(BACKEND_ROOT / ".env", override=False)
+        # environment > data/settings.json > preset: fills os.environ (incl. APP_MODE) for the provider modules.
+        from .providers import apply_environment, store
+        apply_environment(store.load())
         return cls(
             app_mode=os.getenv("APP_MODE", "demo"),
             database_url=os.getenv("DATABASE_URL", "sqlite:///data/zoomerspan.db"),
