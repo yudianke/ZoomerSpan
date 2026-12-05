@@ -9,6 +9,7 @@ import type { Chapter, Mastery, Panel } from "@/lib/types";
 
 const VALIDATION = {
   passed: { text: "Fact check passed", style: "bg-green-100 text-green-900" },
+  warnings: { text: "Fact check: some panels simplified", style: "bg-amber-100 text-amber-900" },
   failed: { text: "Fact check failed", style: "bg-red-100 text-red-900" },
   not_run: { text: "Fact check not run", style: "bg-amber-100 text-amber-900" },
 };
@@ -59,9 +60,30 @@ function Emphasised({ text, terms }: { text: string; terms: string[] }) {
 /** One cell of a 4-koma strip: an equal 4:3 box with the picture, speech bubbles on top and the source tag in the corner. */
 export function PanelCard({ panel, index, chapter, eager, onSource }: { panel: Panel; index: number; chapter: Chapter; docId?: string; eager: boolean; onSource?: (c: Citation) => void }) {
   const [broken, setBroken] = useState(false);
+  const debug = useSearchParams().get("debug") === "1";
   const sourcePage = panel.source?.page ?? chapter.concepts.find((c) => panel.concept_ids.includes(c.id))?.source_page;
+  const issues = panel.issues ?? [];
+  const flag = debug && issues.length > 0 && (
+    <span title={issues.join("\n")} className="absolute bottom-1 left-1 z-10 rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">⚠ {issues.length}</span>
+  );
+  if (panel.quote_only) {
+    // Dialogue could not be verified against the textbook: show the excerpt itself, not a character speaking.
+    const quote = panel.source?.quote ?? panel.dialogue.map((l) => l.text).join(" ");
+    const open = () => sourcePage && onSource?.({ page: sourcePage, quote: panel.source?.quote ?? quote, label: `p.${sourcePage}`, sectionId: panel.source?.section_id });
+    return (
+      <figure id={`panel-${index}`} className="relative aspect-4/3 overflow-hidden bg-[#fffdf5] text-ink">
+        <button type="button" onClick={open} disabled={!sourcePage} aria-label={`Textbook excerpt${sourcePage ? `, page ${sourcePage}. Open the source page` : ""}`} className="absolute inset-0 flex flex-col items-start justify-center gap-2 border-l-8 border-[#ffe066] p-5 text-left hover:bg-[#fff8d6] disabled:cursor-default">
+          <span className="rounded bg-ink px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">Textbook excerpt{sourcePage ? ` · p.${sourcePage}` : ""}</span>
+          <blockquote className="max-h-[70%] overflow-y-auto font-serif text-[15px] leading-snug">&ldquo;{quote}&rdquo;</blockquote>
+          {sourcePage ? <span className="text-xs font-bold text-brand underline">Open page {sourcePage}</span> : null}
+        </button>
+        {flag}
+      </figure>
+    );
+  }
   return (
     <figure id={`panel-${index}`} className="relative aspect-4/3 overflow-hidden bg-white text-ink">
+      {flag}
       {panel.image_url && !broken ? (
         // eslint-disable-next-line @next/next/no-img-element -- served by the backend, already web sized
         <img src={mediaUrl(panel.image_url)} alt={panel.alt_text} loading={eager ? "eager" : "lazy"} onError={() => setBroken(true)} className="absolute inset-0 size-full object-cover" />

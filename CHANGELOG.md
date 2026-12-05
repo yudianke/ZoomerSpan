@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Panels the backend reduced to a textbook quote (`quote_only`) show as a "Textbook excerpt" card with the page and open the source peek; panel issues show as a corner flag only with `?debug=1`, and a `warnings` fact check adds "Some panels were simplified to stay true to the textbook." on the last page.
 - Reviewer tuning: character catchphrases are voice, not claims; only false, contradicted or invented specifics count as unsupported; uncovered concepts are warnings instead of errors.
 - Document titles come from the metadata, then the largest text on the detected cover page, then the outline root (unless it reads like a chapter or the first section), then the file name.
 - `OCR_MAX_PAGES` defaults per engine (600 for tesseract, 20 for the paid llm engine; an explicit value wins), and the upload warning says "OCR processed only M of N page(s) that need it".

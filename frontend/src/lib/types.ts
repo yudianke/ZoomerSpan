@@ -23,6 +23,10 @@ export type Panel = {
   /** Four-panel strip this panel belongs to (when the backend groups panels into strips). */
   strip_id?: string | null;
   beat?: string | null;
+  /** The dialogue could not be verified: the panel shows only the textbook quote (speaker "Textbook"). */
+  quote_only?: boolean;
+  /** Unresolved validation notes for this panel (developer view, `?debug=1`). */
+  issues?: string[];
 };
 /** A named group of panels (a teaching segment). */
 export type Segment = { id: string; title?: string; concept_ids?: string[]; panel_ids: string[] };
@@ -55,7 +59,7 @@ export type Chapter = {
   characters: Character[];
   panels: Panel[];
   quiz: Quiz;
-  validation: { status: "passed" | "failed" | "not_run"; notes: string[] };
+  validation: { status: "passed" | "warnings" | "failed" | "not_run"; notes: string[] };
   generation_mode: "live" | "demo";
   /** "partial": some panels are real art, the rest sketches. */
   visual_mode: "live" | "cached" | "placeholder" | "partial";

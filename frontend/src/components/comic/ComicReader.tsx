@@ -249,6 +249,7 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
       </div>
       {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 font-bold text-red-800">{error}</p>}
       <div role="status" className="card border-2 border-brand p-5 text-ink">
+        {chapter.validation.status === "warnings" && <p className="mb-3 text-xs text-muted">{t("reader.simplified")}</p>}
         {chapter.arc?.hook && <p className="mb-3 rounded-lg bg-sky p-3 font-bold text-brand">{t("reader.hook", { hook: chapter.arc.hook })}</p>}
         {next ? (
           <>
