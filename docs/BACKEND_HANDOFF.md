@@ -1,0 +1,90 @@
+# Backend integration handoff
+
+Task 1 owns `main.py`, `schemas.py`, `db.py`, `config.py`, `services/`, backend tests and core dependency/configuration files. Task 2 owns `agents/`; Task 3 owns `visuals/` and `assets/demo/`; Task 4 owns `frontend/`. No placeholder modules are created in teammate directories. See [API contract](API_CONTRACT.md).
+
+## Task 2: AI agents
+
+Export these **async** functions. Inputs and outputs are JSON-compatible dicts/lists, not ORM objects or Pydantic instances:
+
+```python
+from app.agents.knowledge import extract_knowledge
+from app.agents.story import generate_chapter
+from app.agents.validation import validate_chapter
+
+async def extract_knowledge(pages): ...
+async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, feedback=None): ...
+async def validate_chapter(pages, concepts, draft): ...
+```
+
+- `pages = [{"page":1,"text":"..."}, ...]` contains only processed pages, at most five; blank pages retain their original number.
+- Extraction returns a nonempty list of `{id,name,explanation,source_page,source_excerpt}`. IDs must be unique. An excerpt must occur on the specified processed page (whitespace normalized). Do not use printed textbook page numbers in place of actual PDF page numbers.
+- Story returns `{title,characters,panels,quiz}`; optional `visual_style` defaults to `manhwa`. Each character has `{id,name,description}`. Each panel has `{id,scene,dialogue:[{speaker,text}],image_prompt,alt_text,concept_ids}`. Quiz has `{id,concept_id,question,options,correct_index,explanation}` with a strict zero-based integer private answer. See `services/demo.py` for executable examples and `schemas.py` for checks.
+- Prefer 4–6 initial panels. All concept references must exist. Preserve every previous character's exact ID/name/description; new characters may be added. For continuations, concepts are reused from the saved chapter rather than re-extracted, preserving IDs.
+- `previous_chapter` is the **private draft** of the last saved chapter, including its characters, panels and quiz. It is `None` for an initial chapter. Metadata is passed separately as `genre` and `difficulty`.
+- Validation returns `{"status":"passed"|"failed","notes":[...]}`; check claims, formulas, answer correctness, context assumptions and coverage. `not_run` is forbidden for live content. Structural checks alone are not academic validation.
+
+### Feedback payloads
+
+1. Initial generation: `feedback=None`.
+2. Academic correction after a failed validation:
+
+```json
+{
+  "kind": "validation_correction",
+  "notes": ["Include the constant power and no losses assumptions."],
+  "draft_to_revise": {"title":"...","characters":[],"panels":[],"quiz":{}},
+  "learning_feedback": null
+}
+```
+
+The abbreviated `draft_to_revise` above is the full failed private draft in actual calls. Correct it using notes. `previous_chapter` still refers to the prior **saved** chapter (or `None`), not the failed draft. For a continuation, `learning_feedback` contains the original remediation/advancement payload below, so correction retains the learning direction. The backend permits exactly one correction and then one revalidation.
+
+3. Incorrect learner answer:
+
+```json
+{
+  "kind": "remediation", "concept_id": "concept_1", "quiz_id": "q1",
+  "selected_index": 0, "correct": false,
+  "explanation": "Energy = power x time. At constant power with no losses, 200 W x 4 h = 800 Wh.",
+  "mastery": {"concept_1": 0}
+}
+```
+
+4. Correct learner answer: same fields with `kind="advancement"`, `correct=true`, the submitted index and latest document-scoped mastery. For this fixture the initial correct index is 1. Request harder application or story progress, keeping the concept identity. `mastery` is a last-result flag, not a psychometric score.
+
+### Timeouts, cache and logs
+
+`GENERATION_TIMEOUT_SECONDS` applies to each external text step (not the whole request). Use async SDK clients and propagate cancellation. Never log source text, prompts, keys or provider exception bodies. The backend logs step names, document/chapter IDs, output states and sanitized exception types.
+
+`services/adapters.py` caches the unvalidated JSON-compatible **module result** before backend schema parsing in private `AGENT_CACHE_DIR`; cache keys include step, full inputs and namespace. A raw SDK response is not visible to this adapter: **Task 2 must save the raw paid provider response before parsing inside each agent**, outside `/media`, and read keys from server environment. This is still a Task 2 integration requirement. Disable caching with `AGENT_CACHE_ENABLED=false`, or invalidate it by changing `AGENT_CACHE_NAMESPACE`. Never cache credentials or expose private cache files as media. No paid API is called by Task 1 tests.
+
+## Task 3: visual generation
+
+Export `async render_panels(draft, chapter_id)` from `app.visuals.generator`. `chapter_id` is a UUID string. Input includes the private draft plus concepts, genre and difficulty. Only academically validated live text reaches this call.
+
+Return `{"images":{"p1":"/media/<chapter_uuid>/p1.webp","p2":null},"visual_mode":"live"|"cached"|"placeholder"}`. Save under the dedicated configured `MEDIA_DIR/<chapter_uuid>/`. URLs must match actual local image files (`.webp`, `.png`, `.jpg`, `.jpeg`); missing/out-of-directory references become null and downgrade provenance. Save raw provider responses **outside** this directory.
+
+The existing `feature/visual-engine` implementation was inspected. It accepts optional `media_root`; the adapter detects and passes this argument, so `MEDIA_DIR` is authoritative even though Task 3 also defines `VISUAL_MEDIA_ROOT`. If replacing it with the minimal two-argument interface, read the same configured `MEDIA_DIR` in your module. Existing extra `panel_modes` and `errors` fields are internal. `mixed` is mapped conservatively: any placeholder → `placeholder`; otherwise any live → `live`; all cached → `cached`.
+
+Task 3's food-chain example and pre-rendered assets remain independent. They do not match the energy demo, so Task 1 does not reuse them for that story. Demo mode never invokes the renderer, including when an API key is present. Live mode catches missing visual dependencies/errors/timeouts and retains validated text with placeholders. To enable Task 3 after integration, install its `backend/app/visuals/requirements.txt` as well; its files are not copied into this backend branch.
+
+## Task 4: frontend
+
+1. Run the backend using the repository README. No API key needed for default demo. Start Next.js on `http://localhost:3000`.
+2. Upload `backend/tests/fixtures/renewable_energy.txt` via `FormData`, key `file`. Let the browser set the multipart boundary.
+3. POST returned `document_id`, `genre="fantasy"`, `difficulty="beginner"` to `/api/generate`; render the entire Chapter. A ready-to-use public JSON example is in `backend/app/services/fixtures/chapter.public.json`.
+4. POST `chapter_id`, its `quiz.id`, and numeric `selected_index` to `/api/answer`. Render `correct`, `feedback`, latest-result `mastery`, and replace/append the complete `next_chapter`.
+5. Always use the returned next chapter's ID/quiz/options for the next answer; `q1` is chapter-local and can have a different answer in continuations.
+6. Display demo/validation/visual provenance honestly. If `truncated`, tell the user only the first five pages were used. Treat null images as text panels. Resolve `/media/...` using backend origin. Catch string `detail` errors; on saved-answer continuation failures offer retry without implying the answer disappeared.
+
+No poll endpoint, login, task queue, or SSE is provided. Requests can take multiple model calls in live mode; allow sufficient client wait time (up to four text-step timeouts plus the visual timeout for an initial corrected chapter).
+
+## Implemented versus remaining
+
+Real functionality: multipart parsing, PDF/TXT validation, SQLite persistence, server grading, per-document latest-answer history, CORS, safe static media, explicit public/private DTOs, orchestration, one correction limit, timeouts, cached agent results and integration adapters.
+
+Demo: original lesson and four-panel initial/remedial/advanced fixtures, null images, `generation_mode=demo`, `validation.status=not_run`. Demo verifies fixture identity, not real academic correctness through an agent.
+
+Live depends on Task 2's three modules and provider configuration; these were absent on main when implementation started. Task 3's branch exists but is not merged here; its renderer can be integrated without backend changes. Task 4's app is outside this task. Until these are integrated, the no-key demo is the complete runnable path. There is no claim of end-to-end paid-provider validation.
+
+Database schema uses `documents`, `chapters`, `attempts`, with JSON for pages/concepts/private drafts. Attempts commit before continuation awaits. The backend holds no SQLite session/transaction while awaiting agents or images. Schema is created on startup; this new MVP has no migration framework. Runtime DB, caches and media are ignored by Git and survive restart.

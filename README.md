@@ -6,7 +6,7 @@
 
 An AI-powered platform that transforms textbook chapters and lecture material into manga / manhwa-style stories, built for [UN SDG 4: Quality Education](https://sdgs.un.org/goals/goal4).
 
-> **Status:** idea stage. This README describes what we plan to build; no code exists yet.
+> **Status:** Task 1 backend MVP is runnable in no-key demo mode. Live AI, artwork and frontend integration are separate teammate tasks; the product goals below remain hypotheses to test.
 
 ## The problem
 
@@ -53,4 +53,75 @@ Engagement, accessibility, comprehension and long-term retention. These are hypo
 | Copyright | What may users upload, and can generated adaptations be shared? |
 | Accessibility | Comics are visual: how do we serve screen-reader, low-vision and dyslexic users? |
 | Cost and speed | Image generation per chapter is expensive and slow. What can be cached, reused or generated on demand? |
+
+## Backend quick start (Windows PowerShell)
+
+Requires Python 3.12+ (tested with 3.12). From the repository root:
+
+```powershell
+py -3.12 -m venv backend/.venv
+& ./backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+Copy-Item backend/.env.example backend/.env
+& ./backend/.venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+If `backend/.env` already exists, keep it and edit it instead of overwriting. No virtual-environment activation or PowerShell execution-policy change is necessary. On macOS/Linux, use `python3 -m venv backend/.venv` and `backend/.venv/bin/python` for the equivalent commands.
+
+Backend: <http://localhost:8000>. API docs: <http://localhost:8000/docs>. Health: <http://localhost:8000/api/health>. Default frontend origin: <http://localhost:3000>. The server loads `backend/.env`; existing shell environment variables take precedence.
+
+Default `APP_MODE=demo` requires **no API key** and never calls the AI or visual modules. Runtime paths resolve relative to `backend/`, regardless of the working directory: database `data/zoomerspan.db`, media `media/`, private agent cache `data/agent_cache/`. SQLite and media survive restart. Do not commit these directories or real `.env` files.
+
+| Configuration | Default | Purpose |
+| --- | --- | --- |
+| `APP_MODE` | `demo` | `demo` or `live` |
+| `DATABASE_URL` | `sqlite:///data/zoomerspan.db` | SQLite location; relative path anchored to backend |
+| `MEDIA_DIR` | `media` | Dedicated image directory, never the project/upload/private-cache root |
+| `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated frontend origins; add `http://127.0.0.1:3000` if needed |
+| `GENERATION_TIMEOUT_SECONDS` | `90` | Timeout per external text call |
+| `VISUAL_TIMEOUT_SECONDS` | `120` | Timeout for the whole renderer call |
+| `AGENT_CACHE_DIR` | `data/agent_cache` | Private unvalidated agent-result cache |
+| `AGENT_CACHE_ENABLED` | `true` | Enable replay for identical calls |
+| `AGENT_CACHE_NAMESPACE` | `v1` | Change after agent prompt/model updates |
+
+## Complete no-key demo
+
+Use the original lesson at [`backend/tests/fixtures/renewable_energy.txt`](backend/tests/fixtures/renewable_energy.txt). Fixed demo stories only support this lesson, `fantasy` and `beginner`; other documents can be uploaded but receive a clear error on demo generation. This avoids presenting unrelated fixed content as an adaptation of the learner's upload.
+
+With the server running, open another PowerShell window at the repository root:
+
+```powershell
+# curl.exe works in Windows PowerShell 5.1 and PowerShell 7; the file field must be named file.
+$document = curl.exe -sS -F "file=@backend/tests/fixtures/renewable_energy.txt" http://localhost:8000/api/upload | ConvertFrom-Json
+$generateBody = @{ document_id = $document.document_id; genre = 'fantasy'; difficulty = 'beginner' } | ConvertTo-Json
+$chapter = Invoke-RestMethod http://localhost:8000/api/generate -Method Post -ContentType 'application/json' -Body $generateBody
+$chapter | ConvertTo-Json -Depth 20
+
+# Wrong answer (0): receive "One Hour at a Time", a remedial four-panel chapter.
+$wrongBody = @{ chapter_id = $chapter.chapter_id; quiz_id = $chapter.quiz.id; selected_index = 0 } | ConvertTo-Json
+$wrong = Invoke-RestMethod http://localhost:8000/api/answer -Method Post -ContentType 'application/json' -Body $wrongBody
+$wrong | ConvertTo-Json -Depth 20
+
+# Correct answer to the ORIGINAL chapter (1): receive "Beyond the Lantern Bridge".
+$rightBody = @{ chapter_id = $chapter.chapter_id; quiz_id = $chapter.quiz.id; selected_index = 1 } | ConvertTo-Json
+$right = Invoke-RestMethod http://localhost:8000/api/answer -Method Post -ContentType 'application/json' -Body $rightBody
+$right | ConvertTo-Json -Depth 20
+```
+
+Both responses contain a complete `next_chapter`; use its own ID and quiz for further answers. `mastery` is only the latest 0/1 answer result per document/concept, not a validated ability score. The demo's images are `null`, visual mode is `placeholder`, and academic validation is honestly `not_run`. Render text/dialogue/alt text without images. A public sample for frontend development is [`chapter.public.json`](backend/app/services/fixtures/chapter.public.json).
+
+Uploads accept UTF-8 TXT or a text-based PDF up to **5 MiB**. Only the first **five PDF pages** are processed, preserving real 1-based page numbers; `page_count` still reports the original total and `truncated` tells the frontend to show a notice. There is no OCR. This local single-learner MVP does not implement authentication.
+
+## Backend tests
+
+```powershell
+& ./backend/.venv/Scripts/python.exe -m pytest backend/tests -q
+```
+
+Tests use temporary SQLite databases, locally created PDFs and fake async agents/renderers. No paid calls or keys are used. They exercise upload → generation → both answer branches, private-field filtering, restart persistence, PDF page numbering/truncation, invalid requests, validation correction limits, saved answers after continuation failure, timeouts and fallback behavior.
+
+## Live integration
+
+See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the HTTP contract and [`docs/BACKEND_HANDOFF.md`](docs/BACKEND_HANDOFF.md) for precise teammate interfaces and feedback payloads. Install Task 2/3 provider dependencies when their modules are integrated, configure keys only in server environment, then set `APP_MODE=live`. Missing text modules produce a clear 503; image failures preserve validated text with placeholders. Live text failures never silently switch to the demo. Each failed academic check permits one correction; a second failure publishes no chapter.
+
+Only the dedicated media directory is served at `/media`. Frontend must resolve relative image URLs against `http://localhost:8000`, not its own Next.js origin. Task 3's existing food-chain fixture remains separate from the energy demo. No frontend files, AI agent files or visual engine files are owned or replaced by Task 1.
 | Privacy and safety | If minors use it, what data do we keep and how is content moderated? |
