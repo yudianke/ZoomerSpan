@@ -142,6 +142,11 @@ export const en = {
   "work.state.available": "Unread",
   "work.state.in_progress": "In progress",
   "work.state.completed": "Completed",
+  "reader.nextLocked": "Next lesson locked: {title}. Pass the quiz above to unlock it.",
+  "reader.upNext": "Up next: {title}",
+  "reader.nextNotDrawn": "It is not a comic yet. You pick the genre and generate it on the next page.",
+  "reader.lastLesson": "This was the last lesson of the series.",
+  "reader.generateNext": "Generate next lesson: {title}",
 } as const;
 
 export type Key = keyof typeof en;
@@ -288,4 +293,9 @@ export const zh: Record<Key, string> = {
   "work.state.available": "未读",
   "work.state.in_progress": "进行中",
   "work.state.completed": "已完成",
+  "reader.nextLocked": "下一课未解锁：{title}。通过上面的测验即可解锁。",
+  "reader.upNext": "下一课：{title}",
+  "reader.nextNotDrawn": "它还不是漫画，在下一页选好题材即可生成。",
+  "reader.lastLesson": "这是本连载的最后一课。",
+  "reader.generateNext": "生成下一课：{title}",
 };

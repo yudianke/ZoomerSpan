@@ -5,7 +5,7 @@ import type { BBox, PageFigure } from "@/lib/api/pages";
 export type PageHighlight = { page?: number; bbox?: BBox; bboxes?: BBox[]; quote?: string; text?: string };
 
 /** A comic panel's pointer back to the source page. */
-export type Citation = { page: number; quote?: string; bbox?: BBox; bboxes?: BBox[]; label?: string };
+export type Citation = { page: number; quote?: string; bbox?: BBox; bboxes?: BBox[]; label?: string; sectionId?: string };
 
 export type PageReaderProps = {
   documentId: string;
