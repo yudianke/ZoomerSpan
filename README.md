@@ -78,7 +78,7 @@ Quantised models take roughly 0.6 GB of memory per billion parameters plus room 
 | 16 GB (default) | `qwen3:8b`, `qwen3.5:9b` | `qwen3-embedding:0.6b` |
 | 24 GB or more, or Apple silicon with 32 GB+ | `gpt-oss:20b`, `qwen3.6:27b` | `qwen3-embedding:4b` |
 
-Structured output matters here: ZoomerSpan asks for strict JSON, which Ollama, LM Studio, llama.cpp and vLLM enforce with `json_schema`. Small models still produce weaker stories and quizzes than hosted ones; use the largest that fits. Images: the ComfyUI provider drives a Qwen-Image-2.1 Turbo workflow and needs a GPU (see [visual-engine setup](backend/app/visuals/README.md) for the model files); without one, keep placeholders by leaving `IMAGE_PROVIDER` on a ComfyUI URL that is not running, or set `OPENAI_API_KEY` yourself to use OpenAI images with a local text model.
+Structured output matters here: ZoomerSpan asks for strict JSON, which Ollama, LM Studio, llama.cpp and vLLM enforce with `json_schema`. Small models still produce weaker stories and quizzes than hosted ones; use the largest that fits. Images: the ComfyUI provider drives a Qwen-Image-2.1 Turbo workflow and needs a GPU (see [visual-engine setup](backend/app/visuals/README.md) for the model files); without one (or when ComfyUI is unreachable) panels fall back to clearly labelled placeholders, or set `IMAGE_PROVIDER=openai` with your own `OPENAI_API_KEY` to draw with OpenAI while the text stays local.
 
 ### Preset examples
 
@@ -90,7 +90,7 @@ PROVIDER_PRESET=local
 EMBEDDING_BASE_URL=http://localhost:11434/v1   # omit to use BM25 search
 ```
 
-LM Studio (start its local server, load a model): `LLM_BASE_URL=http://localhost:1234/v1`, `LLM_TEXT_MODEL=<model id shown in LM Studio>`. llama.cpp server: `llama-server -m model.gguf --port 8080`, then `LLM_BASE_URL=http://localhost:8080/v1`. vLLM: `vllm serve <model>`, then `LLM_BASE_URL=http://localhost:8000/v1` (change the backend port, or vLLM's with `--port`).
+LM Studio (start its local server, load a model): `LLM_BASE_URL=http://localhost:1234/v1`, `LLM_TEXT_MODEL=<model id shown in LM Studio>`. llama.cpp server: `llama-server -m model.gguf --port 8080`, then `LLM_BASE_URL=http://localhost:8080/v1`. vLLM: `vllm serve <model> --port 8001`, then `LLM_BASE_URL=http://localhost:8001/v1` (vLLM's default port 8000 is the ZoomerSpan API).
 
 Inside Docker, `localhost` is the container. Reach a server on your machine with `host.docker.internal`, for example `LLM_BASE_URL=http://host.docker.internal:11434/v1` and `COMFYUI_URL=http://host.docker.internal:8188`; the bundled Ollama profile uses `http://ollama:11434/v1`. Bind servers on the host to an address Docker can reach (Ollama: `OLLAMA_HOST=0.0.0.0`).
 
