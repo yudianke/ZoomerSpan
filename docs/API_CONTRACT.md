@@ -141,6 +141,7 @@ Learner = `X-Learner-Id` header (same as progress); `X-Timezone` sets the "today
 - `POST /api/review/{card_id}/answer` `{grade: again|hard|good|easy | 1-4}` returns `{correct, next_due, interval_days, remaining, tomorrow_count, xp_gained, xp, level, level_up, streak_days, badges, concept: {name, level, previous_level}}`. 409 when the card is not due. XP (hard 2, good 4, easy 5, again 0), concept mastery and the study streak are written through the progress service.
 - `GET /api/review/stats?document_id=` returns `{due_count, tomorrow_count, forecast_7d[], total_cards, by_kind, reviewed_today, retention_7d, xp, level, streak_days, algorithm}`.
 - Quiz identity: the quiz API defaults `user_id` to `demo`; the review service reads `quiz_attempts` for the learner id and falls back to `demo` rows. Clients should send `user_id` = X-Learner-Id to `/api/quiz/*`.
+
 ## Document library (`/api/documents`)
 
 Extraction results are available as soon as the upload returns. bbox values are fractions (0..1) of the page, origin top-left, `[x0, y0, x1, y1]`; `width`/`height` are page size in PDF points. Image URLs are relative to the API origin.
