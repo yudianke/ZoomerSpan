@@ -4,16 +4,38 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Page reader: server locate is only disabled on network/5xx errors (404 falls back to fuzzy match per quote), search hits highlight the whole text block instead of drifting character boxes, and the thumbnail strip stays windowed (about 3 pages beyond the viewport) even in an unbounded parent.
+
 ### Added
 
+- `/review` page: flip cards, four self-grades (Again, Hard, Good, Easy; keys 1-4), end-of-session settlement with "N more tomorrow", and a Header "Review" link with a red due-count dot.
+- OCR for scanned and garbled-font PDF pages (`OCR_PROVIDER=llm|tesseract|off`, `OCR_MODEL`, `OCR_MAX_PAGES`): pages with no text layer or low `text_quality` get bbox text blocks that flow into sections, references, page highlights and citation lookup; results are cached per file hash and page, raw LLM responses are saved to disk.
+- Quiz retries always serve fresh questions (reshuffled options, new numbers, moved cloze blanks, rephrased short answers) and log when they fall back to repeats; quiz and progress now share one pass mark, `QUIZ_PASS_THRESHOLD` (default 70%).
+- Accessibility: text version of every comic (scene, dialogue, source page per panel) with a Comic/Text switch, reading settings (text size, line spacing, Atkinson Hyperlegible / OpenDyslexic fonts, high contrast, reduced motion; saved locally, applied app-wide), read-aloud with the browser speech engine (per-panel highlight, speed and voice), skip link, landmarks, live-region announcements, and axe fixes on the main pages.
+- Optional accounts (`AUTH_ENABLED=true`): email + password sign-up/login (`/api/auth/*`, Argon2, httpOnly SameSite=Lax session cookie, login rate limit); shelf, progress and XP follow the account and anonymous `X-Learner-Id` data is merged at login. Default off, behavior unchanged.
+- Knowledge layer indexes real document sections; README, AGENTS.md and API contract describe the document library API.
+- Advisory CI (`.github/workflows/ci.yml`): repo sanity, backend tests, frontend lint/build, Playwright smoke test of the main path (`e2e/`) and a Docker build once Dockerfiles exist; never blocks merges.
+- Story generation uses retrieval context (earlier sections and prerequisite concepts from the knowledge module, plus story summaries of earlier sections) for pretraining recaps and cross-section continuity; the validator fact-checks every panel against its source and rejects unsupported claims or plots that overshadow the concepts.
+- Spaced review API (`GET /api/review/queue`, `POST /api/review/{card_id}/answer`, `GET /api/review/stats`): FSRS-scheduled daily cards from concept definitions, variants of attempted quiz questions and key comic panels; answers update concept mastery, XP and the study streak through the progress service.
+- Sections are normalised to Module (level 1) and Lesson (level 2), split by word count when unstructured; page `text_quality`, ligature fixes, better titles, repaired PDFs accepted with a warning, per-language chapter cache, and 10x faster image scanning (232-page book uploads in about 2 s).
+- Local image provider: `IMAGE_PROVIDER=comfyui` + `COMFYUI_URL` renders panels and cast portraits on a ComfyUI server (Qwen-Image-2.1 Turbo) instead of the paid OpenAI API, with reference-image editing and placeholder fallback; default stays OpenAI.
+- Generating lessons resume their job progress after a reload (section `job_id` from the document API).
+- Lesson pages mount the audio MiniPlayer; quiz "back to source" opens the original page beside the comic.
+- Knowledge UI now talks to the real knowledge API (sample data only with `NEXT_PUBLIC_KNOWLEDGE_MOCK=1`): relation views and prerequisite chain follow the API contract, `ConceptChips` uses the section filter, search shows keyword/hybrid mode, and the concept map fits the view.
+- Section generation runs as a `generate_section` background job (cached chapters return at once), demo mode builds templated placeholder chapters for any document, and `GET /api/documents/{id}/locate` finds a quote's bounding boxes on the page.
+- Each comic panel has a source badge (p.N) that opens the original page beside the comic (CitationPeek) with the quoted passage highlighted.
+- Section quiz: five question types (single, true/false, ordering, matching, short answer), concept and source-page bound items, adaptive difficulty with same-concept variants after a miss, configurable pass verdict (default 70%), retries with fresh variants, spaced-review mixing, inline practice checks, combo and points, wrong-answer links back to the source page and comic panel, and `quiz_attempts` logging via `record_attempt`.
+- Study audio `MiniPlayer` (Spotify, YouTube or mp3 source, collapsible capsule, remembers last source) and `useAudio()` narration channel that ducks the background music; try it at `/dev/audio`.
+- Lesson generation shows job progress (steps, panels drawn so far) with cancel and retry, polling `/api/jobs/{id}`.
+- Progress UI kit (`components/progress`: progress bars, status badges, mode selector, XP toast, level-up, unlock animation, module result, streak badge, continue card), `useProgress` hook and `/dev/progress` preview.
+- LLM gateway support for live text agents: `LLM_API_STYLE=chat` (chat completions + json_schema, for DeepSeek) with `LLM_API_KEY`/`LLM_BASE_URL`/`LLM_TEXT_MODEL`; cache keys now include provider and model.
 - Story agent grounds every panel in the textbook: verbatim `source`/`sources` quotes (page, section_id) that are verified and repaired in code, `emphasis` key terms, `role`, concept `segments`, 1-2 concepts per panel and `story_summary`; the validator re-checks quotes on the cited page. Public API fields are additive; `AGENT_CACHE_NAMESPACE` default is now `v2-story`.
-<<<<<<< HEAD
 - Library API: whole-textbook PDF extraction (ordered text, figures, captions, references), Module/Lesson sections, page images and on-demand per-section generation with caching.
-=======
 - Frontend now mounts the PageReader for original text, the ConceptChips on lesson end pages, and syncs lesson progress, quiz results and mode with the progress API (X-Learner-Id) when the document API is real, falling back to local progress.
 - CitationPeek drawer and citation highlights (bbox, backend /locate or fuzzy quote match, fade-out) for jumping from a comic panel to its source page.
 - Background jobs (`/api/jobs`): generate a chapter in the background with step progress, panels as they finish, polling and SSE, cancel, retry with backoff and restart resume.
->>>>>>> origin/main
 - Knowledge API: canonical relation types with direction, `/api/concepts?section_id=` filter, and local-deployable embeddings via `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` / `EMBEDDING_API_KEY` (Ollama, LM Studio, llama.cpp).
 - Per-document cast: fixed 2-4 characters with a reference portrait per character attached to every panel render, art-style (B&W manga, color manhwa, American comic) and genre presets, `GET/PUT /api/documents/{id}/cast`, `POST .../cast/regenerate`, and a `CastPicker` component.
 - Bookshelf home with generated covers, series page (Module > Lesson list with lock/status, free vs challenge mode, XP, streak, continue card), immersive comic reader (vertical scroll or paged, tap zones with guide, per-panel source links, resume at the exact panel, end page with quiz, results and next lesson) and original-text reader with virtualized contents/page list, zoom, keyboard paging and clickable figure references.

@@ -110,7 +110,7 @@ Every HTTP error has a string detail: `{"detail":"A clear error message."}`. Val
 | --- | --- |
 | 400 | Malformed multipart/HTTP request |
 | 404 | Document/chapter missing, quiz not in chapter, media missing |
-| 413 | File exceeds 5 MiB |
+| 413 | File exceeds the upload limit (`MAX_UPLOAD_MB`, default 50 MiB) |
 | 415 | Unsupported file extension/type |
 | 422 | Invalid/empty/textless PDF or TXT, bad UUID/request fields/index, unsupported demo lesson/style |
 | 500 | Unexpected internal/storage failure (sanitized) |
@@ -123,3 +123,49 @@ Every HTTP error has a string detail: `{"detail":"A clear error message."}`. Val
 This is the first backend public API on `feature/backend-core`; it preserves the team's requested v1 structure. Task 3's existing `mixed` image status is normalized in the service adapter, without expanding the public enum. Its food-chain demo JSON has a non-UUID ID and different source-page conventions, and is a visual input fixture, **not** a public API Chapter or the energy lesson. No teammate files are rewritten.
 
 Current Task 2 exports the expected concept list and `status`/`notes`, with extra private diagnostics. The adapter also accepts its earlier `{learning_objectives, concepts}` and `{passed, issues, uncovered_concept_ids, answer_correct, correction_instructions}` envelopes and normalizes them to v1. These differences do not change the HTTP response. Its current live extractor accepts at most 60,000 processed text characters; use short chapters. The backend does not use Task 2's demo fallback or its partial public-chapter helper.
+
+## Section quiz (`/api/quiz/*`)
+
+Stateless-ish: the server keeps the question bank per chapter (`quiz_questions`) and every first answer per `session_id` (`quiz_attempts`). Answers are never sent to the client before grading.
+
+- `POST /api/quiz/next` `{chapter_id, session_id?, user_id="demo", max_questions=5, pass_threshold?, retry=false, review_chapter_ids=[]}` returns `{done, item, progress, summary, session_id}`. `item.type` is `single | truefalse | ordering | matching | short`; every item carries `concept_id`, `concept_name`, `difficulty` (1-3), `source_page`, `section_id`, `variant_of`. Difficulty rises after 2 correct in a row; a miss serves a variant of the same concept next. `summary` (when `done`) has `score` (0-1), `passed` (score >= pass_threshold, default 0.7 or env `QUIZ_PASS_THRESHOLD`), `attempts`, `points`, `best_combo`, per-concept results. `retry=true` prefers questions not seen in earlier sessions; `review_chapter_ids` mixes in up to 2 questions from earlier sections (ids start with `r_`).
+- `POST /api/quiz/grade` `{chapter_id, question_id, session_id?, user_id?, practice=false, selected_index | selected_bool | order[] | pairs{} | text}` returns `{correct, score, grader (exact|keyword|llm), feedback, explanation, correct_answer, source{page, section_id, excerpt, panel_id}, progress, points_earned}`. Short answers: LLM rubric in live mode, keyword-group fallback otherwise.
+- `POST /api/quiz/inline` `{chapter_id, concept_id?, limit=2}` returns easy single/true-false items for embedded checks; grade them with `practice=true` (not scored).
+- `POST /api/answer` is unchanged for old clients; its response additionally has optional `concept_id, explanation, source_page, section_id, source_excerpt, panel_id`, and the request accepts optional `user_id`. Attempts from all paths are logged in `quiz_attempts` via `record_attempt(user_id, concept, correct, question_id)`.
+
+## Spaced review (`backend/app/review/`)
+
+Learner = `X-Learner-Id` header (same as progress); `X-Timezone` sets the "today" boundary. Scheduling is FSRS-6 (`fsrs` package, MIT), daily intervals, target retention 0.9. Cards are created lazily from what the learner has learned: concept definitions (knowledge layer or chapter concepts), a variant of a quiz question from `quiz_attempts` (picked with the quiz service's own selector), and the best comic panel per concept.
+
+- `GET /api/review/queue?document_id=&limit=50` returns `{due_count, new_count, tomorrow_count, cards[]}`; card = `{id, kind: concept|quiz|panel, document_id, concept, is_new, reps, lapses, due, retrievability, front: {text, options?, image_url?}, back: {text, explanation?, source?}}`. Overdue cards first, then at most 15 new cards per day.
+- `POST /api/review/{card_id}/answer` `{grade: again|hard|good|easy | 1-4}` returns `{correct, next_due, interval_days, remaining, tomorrow_count, xp_gained, xp, level, level_up, streak_days, badges, concept: {name, level, previous_level}}`. 409 when the card is not due. XP (hard 2, good 4, easy 5, again 0), concept mastery and the study streak are written through the progress service.
+- `GET /api/review/stats?document_id=` returns `{due_count, tomorrow_count, forecast_7d[], total_cards, by_kind, reviewed_today, retention_7d, xp, level, streak_days, algorithm}`.
+- Quiz identity: the quiz API defaults `user_id` to `demo`; the review service reads `quiz_attempts` for the learner id and falls back to `demo` rows. Clients should send `user_id` = X-Learner-Id to `/api/quiz/*`.
+
+## Document library (`/api/documents`)
+
+Extraction results are available as soon as the upload returns. bbox values are fractions (0..1) of the page, origin top-left, `[x0, y0, x1, y1]`; `width`/`height` are page size in PDF points. Image URLs are relative to the API origin.
+
+| Method | Path | Response |
+| --- | --- | --- |
+| POST | `/api/documents` | multipart `file` -> Document (below). Limits: `MAX_UPLOAD_MB` (50), `MAX_PDF_PAGES` (600); damaged-but-readable PDFs are accepted with a `warnings` entry |
+| GET | `/api/documents` | `[{id, title, page_count, created_at, section_count}]`, newest first |
+| GET | `/api/documents/{id}` | Document |
+| GET | `/api/documents/{id}/pages/{n}` | `{page, width, height, image_url, text_quality, blocks:[{type: heading|paragraph|caption, text, bbox, level?, figure_id?}], figures:[Figure], references:[{text, label, target_figure_id, context}]}` |
+| GET | `/api/documents/{id}/pages/{n}/image?scale=1.5` | PNG of the page (scale 0.5-3, cached) |
+| GET | `/api/figures/{figure_id}` | figure image (WebP for photos, PNG for vector figures/tables), rendered lazily and cached |
+| GET | `/api/documents/{id}/locate?quote=&page=&section_id=` | `{page, method: exact|normalized|windows|block|fuzzy, width, height, bboxes, bboxes_pt}`; 404 if the quote is not found. Without `page`, searches the section's pages (or the whole document) |
+| POST | `/api/documents/{id}/sections/{sid}/generate` | body `{genre?, difficulty?, regenerate?, output_language?, keep_terms_in_source_language?}`. Cached -> `{status:"ready", chapter}`; else queues a `generate_section` job -> `{status, job_id}` (poll `/api/jobs/{job_id}`; `result` is the Chapter). `?wait=true` returns the Chapter inline |
+| GET | `/api/documents/{id}/sections/{sid}/generate` | latest cached Chapter (optionally filtered by `genre`, `difficulty`, `output_language`), else 404 |
+
+```json
+{"id": "…", "document_id": "…", "title": "Grade 5A English Learners", "page_count": 232, "processed_page_count": 232,
+ "truncated": false, "status": "ready", "warnings": [], "outline_source": "outline",
+ "sections": [{"id": "s4", "title": "Many different plants and animals", "level": 2, "outline_level": 4, "kind": "lesson",
+   "parent_id": "s3", "module_id": "s3", "order": 3, "part": 1, "parts": 1, "page_start": 16, "page_end": 28, "word_count": 1998,
+   "figure_ids": ["<doc>-fig_p17_1"], "generation": "none", "chapter_id": null, "job_id": null}],
+ "figures": [{"id": "<doc>-fig_p17_1", "page": 17, "type": "figure", "kind": "raster", "label": "Figure 1.1",
+   "caption": "Figure 1.1: …", "bbox": [0.1, 0.2, 0.6, 0.5], "width": 480, "height": 320, "url": "/api/figures/<doc>-fig_p17_1"}]}
+```
+
+Sections: level 1 = Module, level 2 = Lesson (`parent_id` is the enclosing module); long sections are split into `part i/parts`. `generation` is `none|generating|ready|error`. Chapters gained `section_id`, `source_pages`, `figures` (the figures their concepts cite) and per-concept `figure_ids`. `kind: "caption_only"` figures (a captioned table without a drawable region) have `url: null`.

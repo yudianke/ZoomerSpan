@@ -1,10 +1,15 @@
 // Mock data for the knowledge API contract. Used when NEXT_PUBLIC_KNOWLEDGE_MOCK != "0".
 import type { ConceptDetail, ConceptGraphData, ConceptSummary, Relation, SearchResult, SearchType } from "./knowledge";
 
-export const MOCK_DOCUMENTS = [
-  { id: "energy-demo", title: "Energy & Work (demo textbook)" },
-  { id: "large-demo", title: "Large textbook (160 concepts)" },
-];
+// Legacy short kinds used in the sample table below -> backend shape (type, direction, view) seen from the concept's page.
+const SHAPE: Record<string, [string, "in" | "out", string]> = {
+  prerequisite: ["prerequisite_of", "in", "prerequisite"],
+  component: ["part_of", "in", "has_part"],
+  example: ["example_of", "in", "has_example"],
+  contrast: ["contrasts_with", "out", "contrasts_with"],
+  related: ["related_to", "out", "related_to"],
+};
+
 
 type C = { id: string; name: string; aliases: string[]; definition: string; page: number; section: string; rel: [string, string, string?][] };
 
@@ -87,7 +92,8 @@ export function mockConcept(id: string): ConceptDetail | null {
   if (c) {
     const relations: Relation[] = c.rel.map(([type, target, evidence]) => {
       const t = CONCEPTS.find((x) => x.id === target)!;
-      return { type, target_id: target, target_name: t.name, evidence: evidence ?? null, page: t.page };
+      const [ty, direction, view] = SHAPE[type];
+      return { type: ty, direction, view, target_id: target, target_name: t.name, evidence: evidence ?? null, page: t.page, section_id: t.section };
     });
     const chunkPages = CHUNKS.filter((k) => k.text.toLowerCase().includes(c.name.toLowerCase().split(" ")[0])).map((k) => ({ document_id: "energy-demo", section_id: k.section, page: k.page }));
     const appearances = [{ document_id: "energy-demo", section_id: c.section, page: c.page }, ...chunkPages].filter(
@@ -97,8 +103,8 @@ export function mockConcept(id: string): ConceptDetail | null {
   }
   const n = largeGraph().nodes.find((x) => x.id === id);
   if (!n) return null;
-  const relations = largeGraph().edges.filter((e) => e.source === id).slice(0, 6).map((e) => ({
-    type: e.type, target_id: e.target, target_name: largeGraph().nodes.find((x) => x.id === e.target)!.name, evidence: null, page: null,
+  const relations: Relation[] = largeGraph().edges.filter((e) => e.source === id).slice(0, 6).map((e) => ({
+    type: e.type, direction: "out" as const, view: e.type, target_id: e.target, target_name: largeGraph().nodes.find((x) => x.id === e.target)!.name, evidence: null, page: null,
   }));
   return { id, name: n.name, aliases: [], definition: `Generated concept used to test the graph at scale (${n.name}).`, relations, appearances: [{ document_id: "large-demo", section_id: "s1", page: 1 }] };
 }
@@ -108,7 +114,7 @@ function largeGraph(): ConceptGraphData {
   if (_large) return _large;
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const types = ["prerequisite", "component", "example", "contrast", "related"];
+  const types = ["prerequisite_of", "part_of", "example_of", "contrasts_with", "related_to"];
   const nodes = Array.from({ length: 160 }, (_, i) => ({ id: `n${i}`, name: `Concept ${i}`, weight: 1 + Math.floor(rnd() * 8) }));
   const edges: ConceptGraphData["edges"] = [];
   for (let i = 1; i < nodes.length; i++) {
@@ -122,6 +128,11 @@ function largeGraph(): ConceptGraphData {
 export function mockGraph(documentId: string): ConceptGraphData {
   if (documentId === "large-demo") return largeGraph();
   const nodes = CONCEPTS.map((c) => ({ id: c.id, name: c.name, weight: 1 + c.rel.length }));
-  const edges = CONCEPTS.flatMap((c) => c.rel.map(([type, target]) => ({ source: c.id, target, type })));
+  const edges = CONCEPTS.flatMap((c) =>
+    c.rel.map(([kind, target]) => {
+      const [type, direction] = SHAPE[kind];
+      return direction === "in" ? { source: target, target: c.id, type } : { source: c.id, target, type };
+    }),
+  );
   return { nodes, edges };
 }

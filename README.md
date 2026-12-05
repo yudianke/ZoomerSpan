@@ -2,6 +2,8 @@
 
 # ZoomerSpan
 
+[![CI](https://github.com/yudianke/ZoomerSpan/actions/workflows/ci.yml/badge.svg)](https://github.com/yudianke/ZoomerSpan/actions/workflows/ci.yml)
+
 **Turn textbooks into adventures.**
 
 An AI-powered platform that transforms textbook chapters and lecture material into manga / manhwa-style stories, built for [UN SDG 4: Quality Education](https://sdgs.un.org/goals/goal4).
@@ -12,7 +14,7 @@ An AI-powered platform that transforms textbook chapters and lecture material in
 
 Start the backend (below), then `cd frontend && pnpm install && pnpm dev` and open <http://localhost:3000>.
 
-Frontend pages: `/` bookshelf + upload, `/doc/[id]` series page (modules, lessons, mode, progress), `/doc/[id]/read?page=N` original text reader, `/doc/[id]/section/[sid]` immersive comic reader with end-of-lesson quiz. Document endpoints (`/api/documents...`) fall back to an in-browser mock (badge "Demo data") when the backend does not serve them; force with `NEXT_PUBLIC_MOCK_BACKEND=on|off` (default `auto`).
+Frontend pages: `/` bookshelf + upload, `/doc/[id]` series page (modules, lessons, mode, progress), `/doc/[id]/read?page=N` original text reader, `/doc/[id]/section/[sid]` immersive comic reader with end-of-lesson quiz. `/review` spaced-review cards (FSRS, due count badge in the header). Document endpoints (`/api/documents...`) can run on an in-browser mock (badge "Demo data"); choose with `NEXT_PUBLIC_MOCK_BACKEND=on|off` (default `off`, the real API).
 
 ## Run the visual engine
 
@@ -38,6 +40,7 @@ Traditional learning material often struggles to hold attention, especially for 
 - **Genres by interest:** pick the kind of story you want to learn through
 - **Personalized storylines** that adapt to the learner
 - **Interactive questions** woven into the narrative
+- **Study audio:** a mini player for Spotify, YouTube or mp3 background music that ducks under read-aloud narration
 
 ## First milestone (proposed)
 
@@ -92,7 +95,8 @@ Default `APP_MODE=demo` requires **no API key** and never calls the AI or visual
 | `VISUAL_TIMEOUT_SECONDS` | `120` | Timeout for the whole renderer call |
 | `AGENT_CACHE_DIR` | `data/agent_cache` | Private unvalidated agent-result cache |
 | `AGENT_CACHE_ENABLED` | `true` | Enable replay for identical calls |
-| `AGENT_CACHE_NAMESPACE` | `v2-story` | Bump after any agent prompt/schema/model change (story prompt v2: source quotes, emphasis, segments) |
+| `AGENT_CACHE_NAMESPACE` | `v3-story-lang` | Bump after any agent prompt/schema/model change (story prompt v3: output_language rules; v2: source quotes, emphasis, segments; also after changing the quiz prompts in `agents/quiz.py`) |
+| `QUIZ_PASS_THRESHOLD` | `0.7` | Section quiz pass mark (0-1); progress uses the same value (x100) unless a document overrides `pass_score` |
 
 ## Complete no-key demo
 
@@ -120,7 +124,11 @@ $right | ConvertTo-Json -Depth 20
 
 Both responses contain a complete `next_chapter`; use its own ID and quiz for further answers. `mastery` is only the latest 0/1 answer result per document/concept, not a validated ability score. The demo's images are `null`, visual mode is `placeholder`, and academic validation is honestly `not_run`. Render text/dialogue/alt text without images. A public sample for frontend development is [`chapter.public.json`](backend/app/services/fixtures/chapter.public.json).
 
-Uploads accept UTF-8 TXT or a text-based PDF up to **5 MiB**. Only the first **five PDF pages** are processed, preserving real 1-based page numbers; `page_count` still reports the original total and `truncated` tells the frontend to show a notice. There is no OCR. This local single-learner MVP does not implement authentication.
+Uploads accept UTF-8 TXT or a text-based PDF up to **50 MiB** (`MAX_UPLOAD_MB`) and **600 pages** (`MAX_PDF_PAGES`); a whole textbook is extracted at upload (about 2 s for 232 pages) into pages, Module/Lesson sections, figures with captions and figure references. `page_count` is the original total and `truncated` flags a page or time limit. Scanned PDFs (no text layer) are rejected and garbled pages carry a low `text_quality`; there is no OCR. Generation is per section. This local single-learner MVP does not implement authentication.
+
+## Accounts (optional)
+
+Off by default: `AUTH_ENABLED=false` keeps the anonymous `X-Learner-Id` flow exactly as before, so local and personal use need nothing. Set `AUTH_ENABLED=true` in `backend/.env` to let learners sign up at `/signup` and log in at `/login` (email + password, Argon2 hashes, httpOnly `SameSite=Lax` session cookie, failed-login rate limit). Their shelf, progress and XP then follow the account across devices, and whatever the browser did anonymously is merged into the account at login (idempotent). Behind HTTPS also set `AUTH_COOKIE_SECURE=true`. Routes: `POST /api/auth/register|login|logout`, `GET /api/auth/me`.
 
 ## Backend tests
 
@@ -143,6 +151,26 @@ See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the HTTP contract and [`d
 Missing text modules produce a clear 503; image failures preserve validated text with placeholders. Live text failures never silently switch to the demo. Each failed academic check permits one correction; a second failure publishes no chapter. The current Task 2 extractor limits processed text to 60,000 characters; use short lessons. Provider generation was tested only with fake responses, without paid API calls.
 
 Only the dedicated media directory is served at `/media`. Frontend must resolve relative image URLs against `http://localhost:8000`, not its own Next.js origin. Task 3's existing food-chain fixture remains separate from the energy demo. No frontend files, AI agent files or visual engine files are owned or replaced by Task 1.
+
+## Live LLM through the gateway (DeepSeek)
+
+For local live tests, text generation goes through our own LLM gateway (`llm.lishuyu.app`, OpenAI-compatible, base `https://api.lishuyu.app/llm/v1`) with DeepSeek, not paid OpenAI. The gateway has no `/responses` for DeepSeek, so use the chat style; strict `json_schema` output works there.
+
+```sh
+# backend/.env (gitignored). Use your own key, never commit it.
+LLM_API_KEY=<your gateway key>
+LLM_BASE_URL=https://api.lishuyu.app/llm/v1
+LLM_TEXT_MODEL=deepseek/deepseek-flash
+LLM_API_STYLE=chat
+APP_MODE=live
+```
+
+- `LLM_*` override `OPENAI_*` for text agents only; images keep using `OPENAI_API_KEY`/`OPENAI_IMAGE_MODEL` (no key means placeholder images). Without `LLM_*` the default stays OpenAI Responses.
+- Models available to a key: `GET /llm/v1/models` with the key. DeepSeek: `deepseek/deepseek-flash` (cheap, used for tests), `deepseek/deepseek-v4-pro`. `LLM_RESPONSE_FORMAT=json_object` is the fallback if a provider rejects `json_schema`.
+- Embeddings (knowledge layer) work through the same key: `EMBEDDING_BASE_URL=https://api.lishuyu.app/llm/v1`, `EMBEDDING_MODEL=openai/text-embedding-3-small` (1536-d), `EMBEDDING_API_KEY=<same key>`. DeepSeek has no embeddings endpoint.
+- Cache keys include style, base URL, model and prompt, so switching provider never reuses another model's answers. Raw responses are saved under `AGENT_RAW_DIR` (`backend/app/agents/.raw/` by default) before parsing.
+- One full chapter (extract, story, validate) takes about 30 s and costs about $0.01 on `deepseek-flash`; keep `GENERATION_TIMEOUT_SECONDS` at 90 or more.
+- Get a key: ask the gateway admin, or create one at `https://llm.lishuyu.app/keys` (New). Set the model whitelist to `deepseek/*` plus `openai/text-embedding-3-small` and a small daily limit, for example $3. Check it with `curl -H "Authorization: Bearer $LLM_API_KEY" https://api.lishuyu.app/llm/api/me`.
 
 ## AI agents
 

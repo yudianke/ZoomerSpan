@@ -7,11 +7,19 @@ DEFAULT_CONFIG = {
     "sequential": True,          # lessons inside a module unlock in order
     "module_prereqs": {},        # {module_id: [module_id, ...]}; absent -> previous module (when sequential)
     "read_threshold": 90,        # read_pct (0-100) that counts as "finished reading"
-    "pass_score": 60,            # quiz_score (0-100) that counts as passed when quiz_passed is not sent
+    "pass_score": 70,            # quiz_score (0-100) that counts as passed when quiz_passed is not sent (default follows QUIZ_PASS_THRESHOLD)
     "deadline": None,            # "YYYY-MM-DD", reminder only; never penalises
     "deadline_reminders": True,
     "daily_goal_sections": 1,    # separate from the streak, which only needs one finished section
 }
+
+
+def default_config() -> dict:
+    """DEFAULT_CONFIG with pass_score taken from the shared QUIZ_PASS_THRESHOLD (read at call time)."""
+    from app.config import quiz_pass_threshold
+    return {**DEFAULT_CONFIG, "pass_score": round(quiz_pass_threshold() * 100)}
+
+
 XP = {"read": 10, "quiz_passed": 20, "first_perfect": 15, "module": 30, "combo_step": 5, "combo_cap": 5}
 FREEZE_CAP, FREEZE_START = 2, 1
 MASTERY_LEVELS = ("attempted", "familiar", "proficient", "mastered")

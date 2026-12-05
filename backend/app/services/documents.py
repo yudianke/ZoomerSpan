@@ -9,7 +9,7 @@ import pymupdf
 
 from . import assets
 from .errors import ServiceError
-from .pdf_extract import extract_pdf
+from .pdf_extract import extract_pdf, text_quality
 from .sections import attach_reference_figures, build_sections
 
 log = logging.getLogger(__name__)
@@ -31,15 +31,30 @@ def bind_ids(extraction, document_id):
     return data
 
 
-def _pdf_title(pdf, pages):
-    meta = (pdf.metadata or {}).get("title", "") if pdf is not None else ""
-    if meta and len(meta.strip()) >= 3 and not re.match(r"^(untitled|microsoft word|[\w-]+\.(docx?|tex|indd))", meta.strip(), re.I):
-        return meta.strip()[:120]
-    for page in pages:
-        for block in page["blocks"]:
-            if block["type"] == "heading":
+def _readable(text):
+    letters = sum(c.isalpha() for c in text)
+    return letters >= 3 and letters >= 0.5 * len(text.replace(" ", "")) and text_quality(text) >= 0.6
+
+
+def _pdf_title(pdf, pages, toc, filename):
+    """PDF metadata title, first usable outline entry, largest text on page 1, then the file name."""
+    meta = ((pdf.metadata or {}).get("title") or "").strip() if pdf is not None else ""
+    if _readable(meta) and not re.match(r"^(untitled|microsoft word)", meta, re.I):
+        return meta[:120]
+    for _, title, _ in toc:
+        title = re.sub(r"\s+(cover|title page)$", "", title.strip(), flags=re.I)
+        if _readable(title) and not re.search(r"\.(pdf|docx?|indd|tex)$", title, re.I) and not re.match(
+                r"^(cover|front matter|contents|table of contents|title page)$", title, re.I):
+            return title[:120]
+    first = pages[0] if pages else None
+    if first:
+        sized = [b for b in first["blocks"] if b["type"] == "heading" and _readable(b["text"])]
+        if sized:
+            return sized[0]["text"][:120]
+        for block in first["blocks"]:
+            if _readable(block["text"]):
                 return block["text"][:120]
-    return next((line.strip() for p in pages for line in p["text"].splitlines() if line.strip()), "")[:120]
+    return Path(filename).stem.replace("_", " ").strip()[:120] or "Untitled document"
 
 
 def parse_document(filename: str, content: bytes, settings, document_id: str) -> dict:
@@ -61,26 +76,32 @@ def parse_document(filename: str, content: bytes, settings, document_id: str) ->
             log.info("parse extraction=cache key=%s", key)
         try:
             with pymupdf.open(stream=content, filetype="pdf") as pdf:
-                if pdf.needs_pass or pdf.is_repaired or not pdf.page_count:
-                    raise ServiceError(422, "The PDF is damaged, encrypted, or empty.")
+                if pdf.needs_pass or not pdf.page_count:
+                    raise ServiceError(422, "The PDF is encrypted, damaged beyond repair, or empty.")
+                repaired = bool(pdf.is_repaired)  # merged/exported PDFs often are: accept when pages and text can be read
                 if extraction is None:
-                    extraction = extract_pdf(pdf, settings)
+                    extraction = extract_pdf(pdf, settings, key.split("-")[0])
                     if not extraction["timed_out"]:
                         assets.store_extraction(settings, key, content, extraction)
                 pdf_title_source = pdf
                 data = bind_ids(extraction, document_id)
-                title = _pdf_title(pdf_title_source, data["pages"])
+                title = _pdf_title(pdf_title_source, data["pages"], data["toc"], filename)
         except ServiceError:
             raise
         except Exception as exc:
             log.warning("parse pdf_error=%s", type(exc).__name__)
             raise ServiceError(422, "The PDF could not be parsed.") from None
         if not any(p["text"].strip() for p in data["pages"]):
-            raise ServiceError(422, "This PDF has no text layer (scanned or image-only). OCR is not supported; upload a text-based PDF.")
+            tried = (extraction.get("ocr") or {}).get("provider")
+            raise ServiceError(422, "OCR could not read any text from this scanned PDF." if tried else
+                               "This PDF has no text layer (scanned or image-only). Set OCR_PROVIDER=llm or tesseract to enable OCR, or upload a text-based PDF.")
         if extraction.get("timed_out") and key:
             log.warning("parse extraction_timed_out key=%s", key)
         pages, figures, toc = data["pages"], data["figures"], data["toc"]
-        page_count, truncated, warnings = data["page_count"], data["truncated"], data["warnings"]
+        page_count, truncated, warnings = data["page_count"], data["truncated"], list(data["warnings"])
+        if repaired:
+            warnings.append("The PDF structure was damaged and has been repaired; some content may be missing.")
+            log.warning("parse pdf_repaired document=%s", document_id)
     elif extension == ".txt":
         try:
             text = content.decode("utf-8-sig")
@@ -93,9 +114,10 @@ def parse_document(filename: str, content: bytes, settings, document_id: str) ->
             raise ServiceError(422, "No extractable text was found.")
         paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
         blocks = [{"i": i, "type": "paragraph", "text": p, "bbox": [0, 0, 0, 0]} for i, p in enumerate(paragraphs)]
-        pages = [{"page": 1, "width": None, "height": None, "text": text, "blocks": blocks, "references": []}]
+        pages = [{"page": 1, "width": None, "height": None, "text": text, "text_quality": text_quality(text), "blocks": blocks,
+                  "references": []}]
         figures, toc, page_count, truncated, warnings = [], [], 1, False, []
-        title = next(line.strip() for line in text.splitlines() if line.strip())[:120]
+        title = next((line.strip() for line in text.splitlines() if _readable(line.strip())), Path(filename).stem)[:120]
     else:
         raise ServiceError(415, "Only text-based PDF and UTF-8 TXT files are supported.")
     sections, source = build_sections(pages, toc, title, settings)

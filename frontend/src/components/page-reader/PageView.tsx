@@ -175,11 +175,12 @@ export default function PageView({ documentId, data, width, height, src, page, q
           const w = (b.box[2] - b.box[0]) * width;
           const h = (b.box[3] - b.box[1]) * height;
           const fs = Math.max(4, Math.min(h, Math.sqrt((w * h) / (0.625 * Math.max(b.text.length, 1)))));
+          const hit = !!query && b.text.toLowerCase().includes(query.toLowerCase());
           const refs = (data?.references ?? []).filter((r) => r.target_figure_id && b.text.includes(r.text)) as { text: string; target_figure_id: string }[];
           return (
             <div
               key={i}
-              className="absolute overflow-hidden text-transparent selection:bg-brand/30 selection:text-transparent"
+              className={`absolute overflow-hidden rounded-sm text-transparent selection:bg-brand/30 selection:text-transparent ${hit ? "bg-orange-400/25 ring-2 ring-orange-500/60" : ""}`}
               style={{ ...pct(b.box), fontSize: fs, lineHeight: 1.4, textAlign: "justify", fontFamily: "Helvetica, Arial, sans-serif" }}
               data-block={b.type}
             >
@@ -199,7 +200,7 @@ export default function PageView({ documentId, data, width, height, src, page, q
                     {s.text}
                   </a>
                 ) : s.mark ? (
-                  <mark key={j} className="rounded-sm bg-orange-400/60 text-transparent" data-testid="pr-mark">
+                  <mark key={j} className="bg-transparent text-transparent" data-testid="pr-mark">
                     {s.text}
                   </mark>
                 ) : (

@@ -167,8 +167,9 @@ def test_section_generation_live_flow_links_figures(settings):
         lesson = next(s for s in doc["sections"] if s["title"] == "1.1 Power and energy")
         assert doc["sections"][0]["generation"] == "none"
         url = f"/api/documents/{doc['id']}/sections/{lesson['id']}/generate"
+        wait = url + "?wait=true"
         assert client.get(url).status_code == 404
-        chapter = client.post(url, json={"genre": "fantasy", "difficulty": "beginner"})
+        chapter = client.post(wait, json={"genre": "fantasy", "difficulty": "beginner"})
         assert chapter.status_code == 200, chapter.text
         chapter = chapter.json()
         assert chapter["section_id"] == lesson["id"] and chapter["source_pages"] == [1]
@@ -178,14 +179,14 @@ def test_section_generation_live_flow_links_figures(settings):
         for figure in chapter["figures"]:
             assert client.get(figure["url"]).status_code == 200
         calls = len(agents.events)
-        again = client.post(url, json={"genre": "fantasy", "difficulty": "beginner"}).json()
+        again = client.post(wait, json={"genre": "fantasy", "difficulty": "beginner"}).json()
         assert again["chapter_id"] == chapter["chapter_id"] and len(agents.events) == calls  # cached
         assert client.get(url).json()["chapter_id"] == chapter["chapter_id"]
-        fresh = client.post(url, json={"regenerate": True}).json()
+        fresh = client.post(wait, json={"regenerate": True}).json()
         assert fresh["chapter_id"] != chapter["chapter_id"]
         status = {s["id"]: s for s in client.get(f"/api/documents/{doc['id']}").json()["sections"]}
         assert status[lesson["id"]]["generation"] == "ready" and status[lesson["id"]]["chapter_id"] == fresh["chapter_id"]
-        assert client.post(f"/api/documents/{doc['id']}/sections/nope/generate").status_code == 404
+        assert client.post(f"/api/documents/{doc['id']}/sections/nope/generate?wait=true").status_code == 404
         # an answer continues inside the same section
         nxt = client.post("/api/answer", json={"chapter_id": fresh["chapter_id"], "quiz_id": "q1", "selected_index": 1})
         assert nxt.status_code == 200 and nxt.json()["next_chapter"]["section_id"] == lesson["id"]
@@ -209,3 +210,155 @@ def test_text_upload_has_one_section_and_no_images(client, lesson):
     assert client.get(f"/api/documents/{doc['id']}/pages/1/image").status_code == 404
     page = client.get(f"/api/documents/{doc['id']}/pages/1").json()
     assert page["image_url"] is None and page["blocks"]
+
+
+def test_demo_section_generation_runs_as_a_job_for_any_pdf(client, settings):
+    import time
+    settings.min_section_words = 10
+    doc = post_doc(client, build_textbook(pages=4, outline=True))
+    lesson = next(s for s in doc["sections"] if s["title"] == "1.1 Power and energy")
+    url = f"/api/documents/{doc['id']}/sections/{lesson['id']}/generate"
+    queued = client.post(url, json={})
+    assert queued.status_code == 200, queued.text
+    queued = queued.json()
+    assert queued["job_id"] and queued["status"] in ("queued", "running", "succeeded") and "chapter" not in queued
+    again = client.post(url, json={}).json()
+    assert again.get("job_id") in (None, queued["job_id"])  # active job is deduplicated
+    for _ in range(100):
+        job = client.get(f"/api/jobs/{queued['job_id']}").json()
+        if job["status"] in ("succeeded", "failed"):
+            break
+        time.sleep(0.05)
+    assert job["status"] == "succeeded", job
+    chapter = job["result"]
+    assert chapter["section_id"] == lesson["id"] and chapter["generation_mode"] == "demo"
+    assert chapter["concepts"][0]["source_page"] == 1
+    from app.services.demo import normalize
+    page1 = client.get(f"/api/documents/{doc['id']}/pages/1").json()
+    assert normalize(chapter["concepts"][0]["source_excerpt"]) in normalize(" ".join(b["text"] for b in page1["blocks"]))
+    status = {s["id"]: s for s in client.get(f"/api/documents/{doc['id']}").json()["sections"]}
+    assert status[lesson["id"]]["generation"] == "ready" and status[lesson["id"]]["chapter_id"] == chapter["chapter_id"]
+    cached = client.post(url, json={}).json()
+    assert cached["status"] == "ready" and cached["chapter"]["chapter_id"] == chapter["chapter_id"]
+    # another section stays untouched
+    assert status[doc["sections"][-1]["id"]]["generation"] == "none"
+
+
+def test_locate_quote_exact_normalized_and_fuzzy(client, settings):
+    settings.min_section_words = 10
+    doc = post_doc(client, build_textbook(pages=4, outline=True))
+    base = f"/api/documents/{doc['id']}/locate"
+    hit = client.get(base, params={"page": 1, "quote": "Energy equals power multiplied by time"}).json()
+    assert hit["page"] == 1 and hit["method"] == "exact" and hit["bboxes_pt"]
+    assert all(0 <= v <= 1 for b in hit["bboxes"] for v in b)
+    assert hit["width"] and abs(hit["bboxes"][0][0] - hit["bboxes_pt"][0][0] / hit["width"]) < 1e-3
+    messy = client.get(base, params={"page": 1, "quote": "Energy   equals  power\nmultiplied by time"}).json()
+    assert messy["method"] in ("exact", "normalized") and messy["bboxes"]
+    fuzzy = client.get(base, params={"page": 1, "quote": "Energy equals powr multiplied by tyme, E = P x t."}).json()
+    assert fuzzy["method"] in ("windows", "fuzzy", "block") and fuzzy["bboxes"]
+    anywhere = client.get(base, params={"quote": "LEFTTWO Energy is the capacity"}).json()
+    assert anywhere["page"] == 2
+    section = next(s["id"] for s in doc["sections"] if s["page_end"] < 2)
+    assert client.get(base, params={"quote": "LEFTTWO Energy is the capacity", "section_id": section}).status_code == 404
+    assert client.get(base, params={"page": 1, "quote": "nothing like this appears anywhere in the book"}).status_code == 404
+    assert client.get(base, params={"quote": "ab"}).status_code == 422
+
+
+def test_repaired_pdf_is_accepted_with_warning(client):
+    good = build_textbook(pages=3)
+    broken = good.replace(b"startxref", b"startxrex")
+    doc = post_doc(client, broken)
+    assert doc["page_count"] == 3
+    assert any("repaired" in w for w in doc["warnings"])
+    assert upload(client, b"%PDF-1.7\nnot really a pdf at all", "x.pdf").status_code == 422
+
+
+def test_title_ligatures_and_text_quality(client):
+    from app.services.pdf_extract import LIGATURE_TABLE, text_quality
+    assert "\ufb01rst \ufb02ow e\ufb03cient o\ufb00ice".translate(LIGATURE_TABLE) == "first flow efficient office"
+    assert text_quality("Energy is the capacity to do work.") > 0.9
+    assert text_quality("") == 0.0
+    assert text_quality("\ue001\ue002\ue003 \ue004\ue005 \ufffd\ufffd") < 0.3
+    assert text_quality("Xkq vtz rrp hmn bvx qzt wrn plk") < 0.6  # vowel-less soup from a broken font encoding
+    with pymupdf.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((72, 100), "A line of ordinary body text that is long enough to be the base size.", fontsize=11)
+        page.insert_text((72, 140), "Section title with enough text to be readable here.", fontsize=20)
+        doc = post_doc(client, pdf.tobytes(), "My_Textbook.pdf")
+    page1 = client.get(f"/api/documents/{doc['id']}/pages/1").json()
+    assert page1["text_quality"] > 0.8
+    assert doc["title"] == "Section title with enough text to be readable here."
+
+
+def test_outline_wrapper_levels_become_module_and_lesson(client, settings):
+    settings.min_section_words = 10
+    from pdf_factory import LOREM, para
+    titles = ["book.pdf", "Part A", "Topic 1", "Lesson 1.1", "Lesson 1.2", "Topic 2", "Lesson 2.1", "Lesson 2.2"]
+    levels = [1, 2, 3, 4, 4, 3, 4, 4]
+    with pymupdf.open() as pdf:
+        for i, title in enumerate(titles):
+            page = pdf.new_page()
+            para(page, 100, title, size=16, font="hebo", height=30)
+            if i >= 2:
+                para(page, 150, LOREM, height=80)
+        pdf.set_toc([[lvl, t, i + 1] for i, (lvl, t) in enumerate(zip(levels, titles))])
+        doc = post_doc(client, pdf.tobytes(), "book.pdf")
+    got = [(s["title"], s["level"], s["kind"]) for s in doc["sections"]]
+    assert got == [("Topic 1", 1, "module"), ("Lesson 1.1", 2, "lesson"), ("Lesson 1.2", 2, "lesson"), ("Topic 2", 1, "module"),
+                   ("Lesson 2.1", 2, "lesson"), ("Lesson 2.2", 2, "lesson")], got  # wrappers fold into the first module
+    assert doc["sections"][1]["parent_id"] == doc["sections"][0]["id"] and doc["sections"][1]["outline_level"] == 4
+    assert doc["title"] == "Part A" or doc["title"] == "Topic 1"
+
+
+def test_unstructured_long_text_is_split_into_balanced_sections(client, settings):
+    settings.max_section_words = 100
+    text = "\n\n".join(f"Paragraph {i}: " + " ".join(["energy transfers heat through matter"] * 4) + "." for i in range(30)).encode()
+    doc = post_doc(client, text, "long.txt")
+    words = [s["word_count"] for s in doc["sections"]]
+    assert len(words) >= 5 and max(words) <= 130 and min(words) >= 40, words
+    assert sum(words) == len(text.split())
+    assert [s["part"] for s in doc["sections"]] == list(range(1, len(words) + 1))
+
+
+def test_get_generated_section_without_preferences_returns_latest(client, settings):
+    doc = post_doc(client, b"Plants make food by photosynthesis in their green leaves using sunlight and water. Roots absorb water from the soil for the plant.", "p.txt")
+    url = f"/api/documents/{doc['id']}/sections/{doc['sections'][0]['id']}/generate"
+    assert client.get(url).status_code == 404
+    chapter = client.post(url + "?wait=true", json={}).json()
+    assert client.get(url).json()["chapter_id"] == chapter["chapter_id"]
+    assert client.get(url, params={"genre": "fantasy", "difficulty": "beginner"}).status_code == 200
+    assert client.get(url, params={"genre": "horror"}).status_code == 404
+
+
+def test_chapter_cache_is_keyed_by_output_language(settings):
+    settings.app_mode = "live"
+    agents = FakeAgents()
+    with TestClient(create_app(settings, agents=agents.functions(), renderer=agents.render)) as client:
+        doc = post_doc(client, open_lesson_bytes(), "lesson.txt")
+        url = f"/api/documents/{doc['id']}/sections/{doc['sections'][0]['id']}/generate"
+        auto = client.post(url + "?wait=true", json={}).json()
+        zh = client.post(url + "?wait=true", json={"output_language": "zh-CN"}).json()
+        assert zh["chapter_id"] != auto["chapter_id"]
+        cached = client.post(url, json={"output_language": "zh-CN"}).json()
+        assert cached["status"] == "ready" and cached["chapter"]["chapter_id"] == zh["chapter_id"]
+        assert client.post(url, json={}).json()["chapter"]["chapter_id"] == auto["chapter_id"]
+        assert client.get(url, params={"output_language": "zh-CN"}).json()["chapter_id"] == zh["chapter_id"]
+        assert client.get(url, params={"output_language": "en"}).status_code == 404
+        assert client.get(url).json()["chapter_id"] == zh["chapter_id"]  # no filter: the latest chapter
+
+
+def open_lesson_bytes():
+    from pathlib import Path
+    return (Path(__file__).parent / "fixtures/renewable_energy.txt").read_bytes()
+
+
+def test_knowledge_indexes_real_section_ids(client, settings):
+    settings.min_section_words = 10
+    doc = post_doc(client, build_textbook(pages=4, outline=True))
+    knowledge = client.app.state.knowledge
+    chunks = knowledge.chunk_source(doc["id"])
+    section_ids = {s["id"] for s in doc["sections"]}
+    assert chunks and {c.section_id for c in chunks} <= section_ids and not any(c.section_id.startswith("p") for c in chunks)
+    assert all(c.doc_id == doc["id"] and c.page >= 1 for c in chunks)
+    hits = client.get("/api/search", params={"q": "solar panel electricity", "document_id": doc["id"]}).json()
+    assert hits and hits[0]["section_id"] in section_ids
