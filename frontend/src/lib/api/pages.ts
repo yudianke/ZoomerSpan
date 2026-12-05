@@ -27,11 +27,17 @@ const MOCK_PAGE_COUNT = 240;
 
 export const isMockDoc = (id: string) => MOCK_ALL || id.startsWith("mock");
 
+export class HttpError extends Error {
+  constructor(label: string, readonly status: number) {
+    super(`${label} failed (${status})`);
+  }
+}
+
 async function getJson<T>(url: string, label: string): Promise<T> {
   const started = performance.now();
   const res = await fetch(url);
   console.info(`[zs] pages ${label} -> ${res.status} in ${Math.round(performance.now() - started)}ms`);
-  if (!res.ok) throw new Error(`${label} failed (${res.status})`);
+  if (!res.ok) throw new HttpError(label, res.status);
   return (await res.json()) as T;
 }
 
@@ -85,8 +91,10 @@ export async function locate(id: string, page: number, quote: string): Promise<B
     );
     return res.bboxes?.length ? res.bboxes : null;
   } catch (e) {
-    locateBroken = true;
-    console.warn("[zs] page-reader locate unavailable, using client-side fuzzy match", e);
+    // 4xx (e.g. 404 "quote not found") only concerns this quote; network errors and 5xx mean the endpoint is down.
+    const clientError = e instanceof HttpError && e.status >= 400 && e.status < 500;
+    if (!clientError) locateBroken = true;
+    console.warn(`[zs] page-reader locate ${clientError ? "found nothing" : "unavailable"}, using client-side fuzzy match`, e);
     return null;
   }
 }
