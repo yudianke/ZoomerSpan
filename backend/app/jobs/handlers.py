@@ -4,6 +4,7 @@ import logging
 from starlette.concurrency import run_in_threadpool
 
 from app.schemas import public_chapter
+from app.services.library import language_options
 
 log = logging.getLogger(__name__)
 
@@ -25,15 +26,17 @@ def make_generate_handler(database, pipeline, library=None):
             percent = start if not (current and total) else round(start + (end - start) * current / total)
             await ctx.progress(step, current=current, total=total, message=message, percent=percent, partial=partial)
 
+        lang = language_options(payload.get("output_language"), payload.get("keep_terms_in_source_language", True))
         if library is not None:  # section-scoped: only that section's pages reach the agents, figures are linked
             origin = "answer" if previous else "generate"
             chapter = await library.generate(document["id"], payload.get("section_id") or (previous or {}).get("section_id"),
                                              payload["genre"], payload["difficulty"], previous=previous,
-                                             feedback=payload.get("feedback"), origin=origin, progress=progress)
+                                             feedback=payload.get("feedback"), origin=origin, progress=progress,
+                                             language=lang)
             await progress("save", message="Saved chapter")
             return {"result": chapter.model_dump(mode="json"), "ref": {"type": "chapter", "id": str(chapter.chapter_id)}}
         record = await pipeline.generate(document, payload["genre"], payload["difficulty"], previous,
-                                         payload.get("feedback"), progress=progress)
+                                         payload.get("feedback"), progress=progress, language=lang)
         await progress("save", message="Saving chapter")
         chapter = public_chapter(record)
         await run_in_threadpool(database.add_chapter, record)
@@ -55,7 +58,9 @@ def make_section_handler(library):
             percent = start if not (current and total) else round(start + (end - start) * current / total)
             await ctx.progress(step, current=current, total=total, message=message, percent=percent, partial=partial)
 
-        prefs = Preferences(genre=payload["genre"], difficulty=payload["difficulty"], regenerate=bool(payload.get("regenerate")))
+        prefs = Preferences(genre=payload["genre"], difficulty=payload["difficulty"], regenerate=bool(payload.get("regenerate")),
+                           output_language=payload.get("output_language", "auto"),
+                           keep_terms_in_source_language=payload.get("keep_terms_in_source_language", True))
         chapter = await library.generate_section(payload["document_id"], payload["section_id"], prefs, progress=progress)
         await progress("save", message="Saved chapter")
         log.info("jobs generate_section job=%s document=%s section=%s chapter=%s", ctx.job_id, payload["document_id"],
