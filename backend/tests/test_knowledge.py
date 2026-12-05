@@ -7,7 +7,7 @@ from app.config import Settings
 from app.knowledge import Chunk, Knowledge
 from app.knowledge.chunking import chunks_from_pages
 from app.knowledge.embeddings import HashEmbedder
-from app.knowledge.extract import heuristic_extract, llm_extract
+from app.knowledge.extract import heuristic_extract, is_clean_word, llm_extract
 from app.main import create_app
 
 TEXT = """Photosynthesis
@@ -55,9 +55,9 @@ def test_llm_extraction_validates_evidence():
     chunks = chunks_from_pages("d", [{"page": 2, "text": "Force causes acceleration. Mass resists acceleration. Newton described both."}])
 
     async def fake_llm(step, instructions, payload, schema):
-        return {"concepts": [{"name": "Force", "aliases": ["F"], "definition": "A push.", "page": 2},
-                             {"name": "Acceleration", "aliases": [], "definition": "Change of speed.", "page": 2},
-                             {"name": "Ghost", "aliases": [], "definition": "n/a", "page": 2}],
+        return {"concepts": [{"name": "Force", "aliases": ["F"], "definition": "A push.", "evidence": "Force causes acceleration.", "page": 2},
+                             {"name": "Acceleration", "aliases": [], "definition": "Change of speed.", "evidence": "Invented sentence here.", "page": 2},
+                             {"name": "Ghost", "aliases": [], "definition": "n/a", "evidence": "", "page": 2}],
                 "relations": [{"source": "Force", "target": "Acceleration", "type": "prerequisite_of",
                                "evidence": "Force causes acceleration.", "page": 2},
                               {"source": "Force", "target": "Acceleration", "type": "related_to",
@@ -65,6 +65,9 @@ def test_llm_extraction_validates_evidence():
     import asyncio
     out = asyncio.run(llm_extract(chunks, fake_llm))
     assert [c["name"] for c in out["concepts"]] == ["Force", "Acceleration"]  # Ghost not in text
+    force, accel = out["concepts"]
+    assert force["definition"] == "A push." and force["evidence"] == "Force causes acceleration." and force["page"] == 2
+    assert accel["definition"] == "" and accel["evidence"] == ""  # evidence was not verbatim: no definition
     assert len(out["relations"]) == 1 and out["relations"][0]["type"] == "prerequisite_of"
 
 
@@ -178,3 +181,111 @@ def test_section_filter_and_embedder_config(app_kg, monkeypatch):
     monkeypatch.setenv("EMBEDDING_MODEL", "nomic-embed-text")
     e = get_embedder()
     assert isinstance(e, OpenAIEmbedder) and e.name == "nomic-embed-text@localhost:11434" and e.base_url.endswith("/v1")
+
+
+def test_large_document_indexing_does_not_block_requests(tmp_path):
+    """Regression: a huge upload froze the whole server because indexing ran on the event loop."""
+    import asyncio
+    import time
+
+    import httpx
+
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'big.db'}", media_dir=tmp_path / "media",
+                        agent_cache_dir=tmp_path / "cache", agent_cache_enabled=False)
+    app = create_app(settings)
+    app.state.database.initialize()
+    sentence = "Photosynthesis is the process by which plants make food from light. Chlorophyll is a pigment in leaves. "
+    doc = add_doc(app, pages=[{"page": 1, "text": sentence * 20000}])  # ~2 MB, far over the index limits
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+            indexing = asyncio.create_task(client.post(f"/api/knowledge/index/{doc}", params={"force": "true"}))
+            worst, polls = 0.0, 0
+            while not indexing.done():
+                t = time.perf_counter()
+                assert (await client.get("/api/health")).status_code == 200
+                worst = max(worst, time.perf_counter() - t)
+                polls += 1
+                await asyncio.sleep(0.02)
+            result = (await indexing).json()
+            return worst, polls, result
+
+    worst, polls, result = asyncio.run(scenario())
+    assert result["status"] == "indexed" and result["chunks"] <= 1500  # truncated, not unbounded
+    assert polls >= 1 and worst < 1.0, f"health took {worst:.2f}s while indexing"
+
+
+def test_heuristic_definitions_only_from_definition_sentences():
+    text = """Ecosystem
+
+New Words
+
+• herbivores • carnivores • omnivores • scavengers • decomposers • depend • ecosystem • pollinator
+
+Some tourists like to go on tours where they enter into a cage which is lowered into the water. The water is cold.
+
+1n ecosystem is a community of living things that depend on, and interact with, each other and the environment.
+Water plants make oxygen. Water is needed by all water plants.
+
+Sharks āĀ 9ellyﬁsh āā 8nterdependence in the 5orest habitat. 8nterdependence matters. 8nterdependence is key."""
+    out = heuristic_extract(chunks_from_pages("d", [{"page": 1, "text": text}]))
+    by = {c["name"].lower(): c for c in out["concepts"]}
+    eco = by["ecosystem"]
+    assert eco["definition"].startswith("Ecosystem is a community of living things")
+    assert "•" not in eco["definition"] and eco["evidence"] == eco["definition"]
+    assert by["water"]["definition"].startswith("Water is needed by all water plants")  # not the cage-diving sentence
+    assert all(is_clean_word(w) for c in out["concepts"] for w in c["name"].split())  # no 8nterdependence / 5orest
+    assert all("•" not in c["definition"] and "tourists" not in c["definition"] for c in out["concepts"])
+
+
+def test_ligatures_folded_and_low_quality_pages_skipped():
+    pages = [{"page": 1, "text": "The ﬁsh diﬀers from a snake because ﬁsh breathe water. A ﬁsh is a vertebrate animal with gills."},
+             {"page": 2, "text": "unreadable text here", "text_quality": 0.2}]
+    chunks = chunks_from_pages("d", pages, [{"id": "s7", "page_start": 1, "page_end": 2, "level": 1}])
+    assert len(chunks) == 1 and "fish" in chunks[0].text and chunks[0].section_id == "s7"
+
+
+def test_llm_two_phase_background_enrichment(app_kg):
+    import asyncio
+    app, _ = app_kg
+    calls = []
+
+    async def fake_llm(step, instructions, payload, schema):
+        calls.append(payload["section"])
+        text = " ".join(c["text"] for c in payload["chunks"])
+        if "Newton" in text:
+            return {"concepts": [{"name": "Inertia", "aliases": [], "definition": "Resistance to a change in motion.",
+                                  "evidence": "Inertia is the tendency of an object to resist changes in its motion.", "page": 1}],
+                    "relations": []}
+        return {"concepts": [{"name": "Entropy", "aliases": [], "definition": "Measure of disorder.",
+                              "evidence": "Entropy measures disorder in a system.", "page": 2}], "relations": []}
+
+    kg = Knowledge(app.state.database, app.state.settings, embedder=None, llm=fake_llm)
+    chunks = [Chunk("doc", "s1", 1, "Newton wrote about motion. Inertia is the tendency of an object to resist changes in its motion."),
+              Chunk("doc", "s2", 2, "Entropy measures disorder in a system. Entropy always increases.")]
+
+    async def scenario():
+        first = await kg.index_document("doc", chunks=chunks)  # phase 1 returns without waiting for the LLM
+        names_before = {c["name"] for c in kg.list_concepts("doc")}
+        await kg.wait_enrichment("doc")
+        return first, names_before, {c["name"]: c for c in kg.list_concepts("doc")}
+
+    first, before, after = asyncio.run(scenario())
+    assert first["extractor"] == "heuristic" and sorted(calls) == ["s1", "s2"]  # one batch per section
+    assert set(after) == {"Inertia", "Entropy"} and after["Entropy"]["definition"] == "Measure of disorder."
+    assert kg.concept(after["Entropy"]["id"])["evidence"] == "Entropy measures disorder in a system."
+    assert before != set(after)
+
+
+def test_llm_failure_keeps_heuristic_index(app_kg):
+    import asyncio
+    app, _ = app_kg
+
+    async def broken(*a, **k):
+        raise RuntimeError("gateway down")
+
+    kg = Knowledge(app.state.database, app.state.settings, embedder=None, llm=broken)
+    chunks = chunks_from_pages("doc", [{"page": 1, "text": TEXT}])
+    asyncio.run(kg.index_document("doc", chunks=chunks, wait=True))
+    assert {c["name"].lower() for c in kg.list_concepts("doc")} >= {"photosynthesis", "chlorophyll"}

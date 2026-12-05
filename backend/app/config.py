@@ -1,4 +1,5 @@
 """Paths are anchored to backend/, never the process working directory."""
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +25,7 @@ class Settings:
     visual_timeout_seconds: float = 120
     agent_cache_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/agent_cache")
     agent_cache_enabled: bool = True
-    agent_cache_namespace: str = "v3-story-lang"
+    agent_cache_namespace: str = "v5-story-en"
     # Document ingestion. A whole textbook (hundreds of pages) must be extractable; generation is per section.
     max_upload_bytes: int = 50 * 1024 * 1024
     max_pdf_pages: int = 600
@@ -34,7 +35,6 @@ class Settings:
     min_section_words: int = 80
     max_section_words: int = 1500  # longer sections are split into balanced parts of roughly this size
     assets_dir: Path = field(default_factory=lambda: BACKEND_ROOT / "data/assets")
-<<<<<<< HEAD
     # OCR for scanned or garbled-font pages (services/ocr.py). Off by default. llm = vision model through the OpenAI-compatible
     # gateway (LLM_BASE_URL, LLM_API_KEY, OCR_MODEL); tesseract = local binary if installed.
     ocr_provider: str = "off"
@@ -45,7 +45,6 @@ class Settings:
     ocr_workers: int = 3
     ocr_lang: str = "eng"
     ocr_min_text_quality: float = 0.9  # text layer below this (0-1) is treated as garbled and re-read by OCR
-=======
     # Optional accounts (backend/app/auth). Off by default: the anonymous X-Learner-Id flow is unchanged.
     auth_enabled: bool = False
     auth_session_days: int = 30
@@ -55,13 +54,16 @@ class Settings:
     auth_login_max_attempts: int = 5  # failed logins per IP+email per window; the per-IP cap is 6x
     auth_register_max_per_window: int = 10
     auth_rate_window_seconds: float = 900
->>>>>>> origin/main
 
     def __post_init__(self):
         if self.app_mode not in {"demo", "live"}:
             raise ValueError("APP_MODE must be demo or live")
         if min(self.generation_timeout_seconds, self.visual_timeout_seconds) <= 0:
             raise ValueError("Generation timeouts must be positive")
+        if "*" in self.cors_origins:
+            if self.app_mode == "live" or self.auth_enabled:  # credentials=True + '*' would reflect any origin
+                raise ValueError("CORS_ORIGINS must list explicit origins, not '*', when APP_MODE=live or AUTH_ENABLED=true")
+            logging.getLogger(__name__).warning("CORS_ORIGINS contains '*': any website can call this API from a browser")
         self.ocr_provider = (self.ocr_provider or "off").strip().lower()
         if min(self.ocr_max_pages, self.ocr_dpi, self.ocr_timeout_seconds, self.ocr_workers) <= 0 or not 0 <= self.ocr_min_text_quality <= 1:
             raise ValueError("OCR limits must be positive and OCR_MIN_TEXT_QUALITY within 0-1")
@@ -101,7 +103,7 @@ class Settings:
             visual_timeout_seconds=float(os.getenv("VISUAL_TIMEOUT_SECONDS", "120")),
             agent_cache_dir=Path(os.getenv("AGENT_CACHE_DIR", "data/agent_cache")),
             agent_cache_enabled=os.getenv("AGENT_CACHE_ENABLED", "true").lower() == "true",
-            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v3-story-lang"),
+            agent_cache_namespace=os.getenv("AGENT_CACHE_NAMESPACE", "v5-story-en"),
             max_upload_bytes=int(float(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024),
             max_pdf_pages=int(os.getenv("MAX_PDF_PAGES", "600")),
             extract_timeout_seconds=float(os.getenv("EXTRACT_TIMEOUT_SECONDS", "90")),
@@ -110,7 +112,6 @@ class Settings:
             min_section_words=int(os.getenv("MIN_SECTION_WORDS", "80")),
             max_section_words=int(os.getenv("MAX_SECTION_WORDS", "1500")),
             assets_dir=Path(os.getenv("ASSETS_DIR", "data/assets")),
-<<<<<<< HEAD
             ocr_provider=os.getenv("OCR_PROVIDER", "off"),
             ocr_model=os.getenv("OCR_MODEL", ""),
             ocr_max_pages=int(os.getenv("OCR_MAX_PAGES", "20")),
@@ -119,13 +120,11 @@ class Settings:
             ocr_workers=int(os.getenv("OCR_WORKERS", "3")),
             ocr_lang=os.getenv("OCR_LANG", "eng"),
             ocr_min_text_quality=float(os.getenv("OCR_MIN_TEXT_QUALITY", "0.9")),
-=======
             auth_enabled=os.getenv("AUTH_ENABLED", "false").lower() == "true",
             auth_session_days=int(os.getenv("AUTH_SESSION_DAYS", "30")),
             auth_cookie_secure=os.getenv("AUTH_COOKIE_SECURE", "false").lower() == "true",
             auth_login_max_attempts=int(os.getenv("AUTH_LOGIN_MAX_ATTEMPTS", "5")),
             auth_rate_window_seconds=float(os.getenv("AUTH_RATE_WINDOW_SECONDS", "900")),
->>>>>>> origin/main
         )
 
 

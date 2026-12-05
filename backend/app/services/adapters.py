@@ -18,6 +18,7 @@ MODULES = {
     "extract_knowledge": "app.agents.knowledge",
     "generate_chapter": "app.agents.story",
     "validate_chapter": "app.agents.validation",
+    "make_bible": "app.agents.bible",
 }
 
 

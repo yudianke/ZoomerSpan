@@ -20,15 +20,18 @@ from . import jobs
 from .knowledge import install as install_knowledge
 from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, DocumentOut, DocumentSummary, ErrorResponse,
                       GenerateRequest, HealthResponse, LocateResponse, PageOut, Preferences, ReferenceOut, SectionGenerateResponse, SectionOut, UploadResponse,
-                      figure_out, public_chapter)
+                      LANG_PATTERN, SLUG_PATTERN, StoryOut, figure_out, public_chapter)
 from .services import assets, hooks
 from .services.documents import parse_document
 from .services import locate as locate_service
 from .services.knowledge_source import sections_chunk_source
 from .services.library import Library, language_key, language_options
 from .progress import router as progress_router
+from .security import SecurityMiddleware
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
+from .services.story_bible import StoryService
+from .agents.bible import public_bible
 from .quiz import create_router as create_quiz_router
 from .quiz.bank import pick_panel
 from .visuals.cast_router import install as install_cast
@@ -59,9 +62,13 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app.include_router(quiz_router)
     app.state.library = library
     jobs.setup(app, database=database, pipeline=pipeline, library=library)
+    pipeline.story_service = StoryService(database, pipeline)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
+    # Added before CORS so CORS stays outermost and 413/429 responses stay readable by the browser.
+    app.add_middleware(SecurityMiddleware, max_upload_bytes=settings.max_upload_bytes)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_credentials=True, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
+                       allow_credentials=True, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"],
+                       expose_headers=["X-Search-Mode", "Retry-After"])
     app.include_router(progress_router)
     auth.install(app)  # /api/auth/*; a no-op for everything else unless AUTH_ENABLED=true
     try:  # spaced repetition needs the `fsrs` package (see requirements.txt); the rest of the API works without it
@@ -183,6 +190,13 @@ def create_app(settings=None, *, agents=None, renderer=None):
         path = await run_in_threadpool(assets.page_image, settings, document["asset_key"], number, scale)
         return file_response(path, "image/png")
 
+    @app.get("/api/documents/{document_id}/story", response_model=StoryOut)
+    async def get_story(document_id: UUID):
+        """Public part of the series story bible: synopsis, module arc titles, character arcs. No spoilers."""
+        await run_in_threadpool(database.document, str(document_id))
+        bible = await run_in_threadpool(database.story_bible, str(document_id))
+        return public_bible(bible)
+
     @app.get("/api/documents/{document_id}/locate", response_model=LocateResponse)
     async def locate(document_id: UUID, quote: str = Query(..., min_length=3, max_length=2000), page: int | None = Query(None, ge=1),
                      section_id: str | None = None):
@@ -232,8 +246,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return SectionGenerateResponse(status=job["status"], job_id=job_id)
 
     @app.get("/api/documents/{document_id}/sections/{section_id}/generate", response_model=Chapter)
-    async def get_generated_section(document_id: UUID, section_id: str, genre: str | None = None, difficulty: str | None = None,
-                                    output_language: str | None = None, keep_terms_in_source_language: bool = True):
+    async def get_generated_section(document_id: UUID, section_id: str, genre: str | None = Query(None, pattern=SLUG_PATTERN), difficulty: str | None = Query(None, pattern=SLUG_PATTERN),
+                                    output_language: str | None = Query(None, pattern=LANG_PATTERN), keep_terms_in_source_language: bool = True):
         document = await run_in_threadpool(database.document, str(document_id))
         lang = language_key(language_options(output_language, keep_terms_in_source_language)) if output_language else None
         cached = await run_in_threadpool(library.cached, str(document_id), section_id, genre, difficulty, lang)

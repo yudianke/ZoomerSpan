@@ -1,7 +1,7 @@
 # ZoomerSpan HTTP API v1
 
 Backend: `http://localhost:8000`. Interactive OpenAPI: `/docs`. Frontend development origin: `http://localhost:3000`.
-JSON is used except for upload. No authentication: this MVP has one local demonstration learner. Run on localhost.
+JSON is used except for upload. Authentication is optional (`AUTH_ENABLED=false` by default): without it this MVP has one local demonstration learner and anonymous `X-Learner-Id` progress. With `AUTH_ENABLED=true`, `POST /api/auth/register|login|logout` and `GET /api/auth/me` (always 200: `{auth_enabled, user, learner_id}`) manage an httpOnly `zs_session` cookie; per-learner routes use the account when a session exists, else `X-Learner-Id`. Run on localhost.
 
 ## Endpoints
 
@@ -19,7 +19,7 @@ JSON is used except for upload. No authentication: this MVP has one local demons
 {"document_id":"11111111-1111-4111-8111-111111111111","title":"Renewable Energy","page_count":2,"truncated":false}
 ```
 
-- Maximum **5 MiB (5,242,880 bytes)** per file. Only `.pdf` and `.txt` are accepted, case-insensitively.
+- Maximum **50 MiB** per file by default (`MAX_UPLOAD_MB`; a 232-page textbook is 32 MB); larger files get `413 {"detail":"File exceeds the 50 MiB limit."}`. Only `.pdf` and `.txt` are accepted, case-insensitively.
 - Content is parsed and validated: PDF signature and PyMuPDF parsing; strict UTF-8 TXT decoding (BOM allowed), with binary/control characters rejected. MIME headers are not trusted.
 - Damaged, encrypted, empty, unsupported or textless documents are rejected. No OCR.
 - PDF `page_count` is the **total original page count**, even when only the first five pages are processed. TXT `page_count` is 1.
@@ -133,6 +133,15 @@ Stateless-ish: the server keeps the question bank per chapter (`quiz_questions`)
 - `POST /api/quiz/inline` `{chapter_id, concept_id?, limit=2}` returns easy single/true-false items for embedded checks; grade them with `practice=true` (not scored).
 - `POST /api/answer` is unchanged for old clients; its response additionally has optional `concept_id, explanation, source_page, section_id, source_excerpt, panel_id`, and the request accepts optional `user_id`. Attempts from all paths are logged in `quiz_attempts` via `record_attempt(user_id, concept, correct, question_id)`.
 
+## Spaced review (`backend/app/review/`)
+
+Learner = `X-Learner-Id` header (same as progress); `X-Timezone` sets the "today" boundary. Scheduling is FSRS-6 (`fsrs` package, MIT), daily intervals, target retention 0.9. Cards are created lazily from what the learner has learned: concept definitions (knowledge layer or chapter concepts), a variant of a quiz question from `quiz_attempts` (picked with the quiz service's own selector), and the best comic panel per concept.
+
+- `GET /api/review/queue?document_id=&limit=50` returns `{due_count, new_count, tomorrow_count, cards[]}`; card = `{id, kind: concept|quiz|panel, document_id, concept, is_new, reps, lapses, due, retrievability, front: {text, options?, image_url?}, back: {text, explanation?, source?}}`. Overdue cards first, then at most 15 new cards per day.
+- `POST /api/review/{card_id}/answer` `{grade: again|hard|good|easy | 1-4}` returns `{correct, next_due, interval_days, remaining, tomorrow_count, xp_gained, xp, level, level_up, streak_days, badges, concept: {name, level, previous_level}}`. 409 when the card is not due. XP (hard 2, good 4, easy 5, again 0), concept mastery and the study streak are written through the progress service.
+- `GET /api/review/stats?document_id=` returns `{due_count, tomorrow_count, forecast_7d[], total_cards, by_kind, reviewed_today, retention_7d, xp, level, streak_days, algorithm}`.
+- Quiz identity: the quiz API defaults `user_id` to `demo`; the review service reads `quiz_attempts` for the learner id and falls back to `demo` rows. Clients should send `user_id` = X-Learner-Id to `/api/quiz/*`.
+
 ## Document library (`/api/documents`)
 
 Extraction results are available as soon as the upload returns. bbox values are fractions (0..1) of the page, origin top-left, `[x0, y0, x1, y1]`; `width`/`height` are page size in PDF points. Image URLs are relative to the API origin.
@@ -146,7 +155,7 @@ Extraction results are available as soon as the upload returns. bbox values are 
 | GET | `/api/documents/{id}/pages/{n}/image?scale=1.5` | PNG of the page (scale 0.5-3, cached) |
 | GET | `/api/figures/{figure_id}` | figure image (WebP for photos, PNG for vector figures/tables), rendered lazily and cached |
 | GET | `/api/documents/{id}/locate?quote=&page=&section_id=` | `{page, method: exact|normalized|windows|block|fuzzy, width, height, bboxes, bboxes_pt}`; 404 if the quote is not found. Without `page`, searches the section's pages (or the whole document) |
-| POST | `/api/documents/{id}/sections/{sid}/generate` | body `{genre?, difficulty?, regenerate?, output_language?, keep_terms_in_source_language?}`. Cached -> `{status:"ready", chapter}`; else queues a `generate_section` job -> `{status, job_id}` (poll `/api/jobs/{job_id}`; `result` is the Chapter). `?wait=true` returns the Chapter inline |
+| POST | `/api/documents/{id}/sections/{sid}/generate` | body `{genre?, difficulty?, regenerate?, output_language?, keep_terms_in_source_language?}` (`output_language` defaults to and only supports `"en"`; other values are treated as `en` and logged). Cached -> `{status:"ready", chapter}`; else queues a `generate_section` job -> `{status, job_id}` (poll `/api/jobs/{job_id}`; `result` is the Chapter). `?wait=true` returns the Chapter inline |
 | GET | `/api/documents/{id}/sections/{sid}/generate` | latest cached Chapter (optionally filtered by `genre`, `difficulty`, `output_language`), else 404 |
 
 ```json

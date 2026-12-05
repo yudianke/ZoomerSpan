@@ -7,6 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$")]
 Text = Annotated[str, Field(min_length=1)]
+# genre/difficulty reach the LLM prompt and cache keys: a short slug, never free text (prompt-injection and cache-flood guard).
+SLUG_PATTERN = r"^[A-Za-z][A-Za-z0-9_-]{0,31}$"
+Slug = Annotated[str, Field(pattern=SLUG_PATTERN)]
+# output_language also reaches the prompt: "auto" or a BCP-47-like tag (zh-CN, en, pt-BR), never free text.
+LANG_PATTERN = r"^(auto|[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3})$"
+Lang = Annotated[str, Field(pattern=LANG_PATTERN)]
 
 
 class RequestModel(BaseModel):
@@ -14,19 +20,19 @@ class RequestModel(BaseModel):
 
 
 class Preferences(RequestModel):
-    genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
-    difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
+    genre: Slug = "fantasy"
+    difficulty: Slug = "beginner"
     regenerate: bool = False  # section generation only: ignore the cached chapter
-    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "auto"  # "auto" = language of the source; else e.g. "zh-CN", "en"
+    output_language: Lang = "en"  # "auto" = language of the source; else e.g. "zh-CN", "en"
     keep_terms_in_source_language: bool = True  # keep key terms in the source wording (for exams) inside translated text
 
 
 class GenerateRequest(RequestModel):
     document_id: UUID
-    genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
-    difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
+    genre: Slug = "fantasy"
+    difficulty: Slug = "beginner"
     section_id: Identifier | None = None
-    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "auto"
+    output_language: Lang = "en"
     keep_terms_in_source_language: bool = True
 
 
@@ -171,6 +177,40 @@ class Segment(BaseModel):
     panel_ids: list[str] = []
 
 
+class Arc(BaseModel):
+    """Where this lesson sits in the series story (module arc, what happened, the hook to the next lesson)."""
+    module_arc_title: str = ""
+    beat_summary: str = ""
+    hook: str = ""
+    planted_foreshadowing: list[str] = []
+    resolved_foreshadowing: list[str] = []
+    character_growth: list[str] = []
+
+
+class StoryModule(BaseModel):
+    module_id: str
+    arc_title: str = ""
+    summary: str = ""
+    started: bool = False
+
+
+class StoryCharacter(BaseModel):
+    name: str
+    role: str = ""
+    start: str = ""
+    latest_growth: str = ""
+
+
+class StoryOut(BaseModel):
+    """GET /api/documents/{id}/story: public part of the story bible (no climax or foreshadowing)."""
+    status: Literal["none", "ready"]
+    logline: str = ""
+    protagonist_goal: str = ""
+    central_conflict: str = ""
+    modules: list[StoryModule] = []
+    characters: list[StoryCharacter] = []
+
+
 class Panel(BaseModel):
     id: Identifier
     scene: Text
@@ -183,6 +223,7 @@ class Panel(BaseModel):
     sources: list[Source] = []
     emphasis: list[str] = []
     role: Literal["pretraining", "teach", "summary"] | None = None
+    arc_beat: Literal["ki", "sho", "ten", "ketsu"] | None = None
 
 
 class Quiz(BaseModel):
@@ -207,6 +248,7 @@ class Chapter(BaseModel):
     quiz: Quiz
     segments: list[Segment] = []
     story_summary: str | None = None
+    arc: Arc | None = None
     validation: ValidationResult
     generation_mode: Literal["live", "demo"]
     visual_mode: Literal["live", "cached", "placeholder"]
@@ -252,6 +294,7 @@ class Draft(BaseModel):
     visual_style: str = "manhwa"
     segments: list[Segment] = []
     story_summary: str | None = None
+    arc: Arc | None = None
 
     @model_validator(mode="after")
     def unique_ids(self):
@@ -289,9 +332,9 @@ def public_chapter(record: dict, figures: dict | None = None) -> Chapter:
             id=p["id"], scene=p["scene"], dialogue=[Dialogue(**d) for d in p["dialogue"]],
             image_url=p.get("image_url"), alt_text=p["alt_text"], concept_ids=p["concept_ids"],
             source=p.get("source"), sources=p.get("sources") or [], emphasis=p.get("emphasis") or [],
-            role=p.get("role"),
+            role=p.get("role"), arc_beat=p.get("arc_beat"),
         ) for p in draft["panels"]],
-        segments=draft.get("segments") or [], story_summary=draft.get("story_summary"),
+        segments=draft.get("segments") or [], story_summary=draft.get("story_summary"), arc=draft.get("arc"),
         quiz=Quiz(id=draft["quiz"]["id"], concept_id=draft["quiz"]["concept_id"],
                   question=draft["quiz"]["question"], options=draft["quiz"]["options"]),
         validation=ValidationResult(**record["validation"]),

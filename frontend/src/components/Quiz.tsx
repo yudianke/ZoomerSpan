@@ -22,7 +22,7 @@ type Props = {
   reviewChapterIds?: string[];
   onComplete?: (result: QuizCompletion) => void;
   onSkip?: () => void;
-  onOpenPage?: (page: number, sectionId: string | null) => void;
+  onOpenPage?: (page: number, sectionId: string | null, quote?: string) => void;
   onOpenPanel?: (panelId: string) => void;
 };
 

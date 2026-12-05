@@ -330,21 +330,16 @@ def test_get_generated_section_without_preferences_returns_latest(client, settin
     assert client.get(url, params={"genre": "horror"}).status_code == 404
 
 
-def test_chapter_cache_is_keyed_by_output_language(settings):
+def test_output_language_is_always_english(settings):
     settings.app_mode = "live"
     agents = FakeAgents()
     with TestClient(create_app(settings, agents=agents.functions(), renderer=agents.render)) as client:
         doc = post_doc(client, open_lesson_bytes(), "lesson.txt")
         url = f"/api/documents/{doc['id']}/sections/{doc['sections'][0]['id']}/generate"
-        auto = client.post(url + "?wait=true", json={}).json()
-        zh = client.post(url + "?wait=true", json={"output_language": "zh-CN"}).json()
-        assert zh["chapter_id"] != auto["chapter_id"]
-        cached = client.post(url, json={"output_language": "zh-CN"}).json()
-        assert cached["status"] == "ready" and cached["chapter"]["chapter_id"] == zh["chapter_id"]
-        assert client.post(url, json={}).json()["chapter"]["chapter_id"] == auto["chapter_id"]
-        assert client.get(url, params={"output_language": "zh-CN"}).json()["chapter_id"] == zh["chapter_id"]
-        assert client.get(url, params={"output_language": "en"}).status_code == 404
-        assert client.get(url).json()["chapter_id"] == zh["chapter_id"]  # no filter: the latest chapter
+        default = client.post(url + "?wait=true", json={}).json()
+        cached = client.post(url, json={"output_language": "zh-CN"}).json()  # treated as "en": same cache entry
+        assert cached["status"] == "ready" and cached["chapter"]["chapter_id"] == default["chapter_id"]
+        assert client.get(url, params={"output_language": "en"}).json()["chapter_id"] == default["chapter_id"]
 
 
 def open_lesson_bytes():
@@ -362,3 +357,19 @@ def test_knowledge_indexes_real_section_ids(client, settings):
     assert all(c.doc_id == doc["id"] and c.page >= 1 for c in chunks)
     hits = client.get("/api/search", params={"q": "solar panel electricity", "document_id": doc["id"]}).json()
     assert hits and hits[0]["section_id"] in section_ids
+
+
+def test_cancelled_job_shows_none_and_failed_job_shows_error(client, settings):
+    import asyncio
+    settings.min_section_words = 10
+    doc = post_doc(client, build_textbook(pages=4, outline=True))
+    manager = client.app.state.jobs
+    first, second = doc["sections"][1]["id"], doc["sections"][2]["id"]
+
+    store = manager.store
+    for sid, final in ((first, "cancelled"), (second, "failed")):  # rows written straight to a terminal state
+        payload = {"document_id": doc["id"], "section_id": sid, "genre": "fantasy", "difficulty": "beginner"}
+        job_id, _ = store.enqueue("generate_section", payload, f"{doc['id']}:{sid}:x", 1)
+        store.finish(job_id, final, error="boom" if final == "failed" else None)
+    status = {s["id"]: s["generation"] for s in client.get(f"/api/documents/{doc['id']}").json()["sections"]}
+    assert status[first] == "none" and status[second] == "error", status

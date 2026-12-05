@@ -1,5 +1,6 @@
 // Quiz API client. Mirrors backend/app/quiz/models.py. Only appends to the shared API surface.
 import { API_URL } from "../api";
+import { getLearnerId } from "./progress";
 
 export type QType = "single" | "truefalse" | "ordering" | "matching" | "short";
 
@@ -85,7 +86,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   const started = performance.now();
   let res: Response;
   try {
-    res = await fetch(API_URL + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    res = await fetch(API_URL + path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch (error) {
     console.error("[quiz-api] network error", path, error);
     throw new Error(`Cannot reach the backend at ${API_URL}. Is it running?`);
@@ -109,7 +110,7 @@ export const nextQuestion = (chapterId: string, o: NextOptions = {}) =>
   post<NextResponse>("/api/quiz/next", {
     chapter_id: chapterId,
     ...(o.sessionId && { session_id: o.sessionId }),
-    ...(o.userId && { user_id: o.userId }),
+    user_id: o.userId ?? getLearnerId(), // same id as the progress API's X-Learner-Id
     ...(o.maxQuestions && { max_questions: o.maxQuestions }),
     ...(o.passThreshold !== undefined && { pass_threshold: o.passThreshold }),
     retry: o.retry ?? false,
@@ -121,7 +122,7 @@ export const gradeAnswer = (chapterId: string, questionId: string, answer: QuizA
     chapter_id: chapterId,
     question_id: questionId,
     ...(o.sessionId && { session_id: o.sessionId }),
-    ...(o.userId && { user_id: o.userId }),
+    user_id: o.userId ?? getLearnerId(), // same id as the progress API's X-Learner-Id
     practice: o.practice ?? false,
     ...answer,
   });
