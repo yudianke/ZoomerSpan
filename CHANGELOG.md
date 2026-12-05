@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Accessibility: text version of every comic (scene, dialogue, source page per panel) with a Comic/Text switch, reading settings (text size, line spacing, Atkinson Hyperlegible / OpenDyslexic fonts, high contrast, reduced motion; saved locally, applied app-wide), read-aloud with the browser speech engine (per-panel highlight, speed and voice), skip link, landmarks, live-region announcements, and axe fixes on the main pages.
 - Optional accounts (`AUTH_ENABLED=true`): email + password sign-up/login (`/api/auth/*`, Argon2, httpOnly SameSite=Lax session cookie, login rate limit); shelf, progress and XP follow the account and anonymous `X-Learner-Id` data is merged at login. Default off, behavior unchanged.
 - Knowledge layer indexes real document sections; README, AGENTS.md and API contract describe the document library API.
 - Advisory CI (`.github/workflows/ci.yml`): repo sanity, backend tests, frontend lint/build, Playwright smoke test of the main path (`e2e/`) and a Docker build once Dockerfiles exist; never blocks merges.
