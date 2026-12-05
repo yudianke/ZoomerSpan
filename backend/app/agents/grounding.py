@@ -6,8 +6,12 @@ import logging
 import re
 
 log = logging.getLogger(__name__)
-MAX_PANEL_LINES = 4          # coherence: a panel is a single idea, not a scene dump
-MAX_PANEL_WORDS = 80
+MAX_PANEL_LINES = 2          # yonkoma: at most two speech bubbles per panel
+MAX_LINE_WORDS = 18          # prompt asks for about 15; a little slack avoids needless retries
+MAX_PANEL_WORDS = 36
+BEATS = ('ki', 'sho', 'ten', 'ketsu')
+STRIP_PANELS = 4
+MIN_STRIPS, MAX_STRIPS = 2, 4
 MAX_CONCEPTS_PER_PANEL = 2   # segmenting: one or two key concepts per panel
 MAX_EMPHASIS = 4
 _PUNCT = re.compile(r'[^\w%.=+\-/ ]+', re.UNICODE)
@@ -170,6 +174,30 @@ def build_segments(panels, concepts):
         seg['id'] = f's{n}'
         del seg['_key']
     return segments
+
+
+def strip_count(concepts):
+    """Strips per lesson: one per concept (or concept aspect), 2 to 4."""
+    return max(MIN_STRIPS, min(MAX_STRIPS, len(concepts)))
+
+
+def build_strips(panels, concepts, titles=None):
+    """Group panels into 4-panel strips and force ki/sho/ten/ketsu by position (yonkoma).
+
+    Mutates each panel (strip_id, beat, arc_beat) and returns the strips list. A strip's concepts
+    are the union of its panels' concepts; its title is the model's if it gave one for that strip.
+    """
+    names = {c['id']: c.get('name', c['id']) for c in concepts}
+    titles = titles or {}
+    strips = []
+    for n, start in enumerate(range(0, len(panels), STRIP_PANELS), 1):
+        chunk = panels[start:start + STRIP_PANELS]
+        ids = list(dict.fromkeys(c for p in chunk for c in p.get('concept_ids', [])))
+        for panel, beat in zip(chunk, BEATS):
+            panel['strip_id'], panel['beat'], panel['arc_beat'] = f's{n}', beat, beat
+        strips.append({'id': f's{n}', 'title': titles.get(f's{n}') or ' + '.join(names.get(c, c) for c in ids[:2]),
+                       'concept_ids': ids, 'panel_ids': [p['id'] for p in chunk]})
+    return strips
 
 
 def segments_valid(chapter):
