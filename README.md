@@ -14,7 +14,7 @@ An AI-powered platform that transforms textbook chapters and lecture material in
 
 Start the backend (below), then `cd frontend && pnpm install && pnpm dev` and open <http://localhost:3000>.
 
-Frontend pages: `/` bookshelf + upload, `/doc/[id]` series page (modules, lessons, mode, progress), `/doc/[id]/read?page=N` original text reader, `/doc/[id]/section/[sid]` immersive comic reader with end-of-lesson quiz. Document endpoints (`/api/documents...`) can run on an in-browser mock (badge "Demo data"); choose with `NEXT_PUBLIC_MOCK_BACKEND=on|off` (default `off`, the real API).
+Frontend pages: `/` bookshelf + upload, `/doc/[id]` series page (modules, lessons, mode, progress), `/doc/[id]/read?page=N` original text reader, `/doc/[id]/section/[sid]` immersive comic reader with end-of-lesson quiz. `/review` spaced-review cards (FSRS, due count badge in the header). Document endpoints (`/api/documents...`) can run on an in-browser mock (badge "Demo data"); choose with `NEXT_PUBLIC_MOCK_BACKEND=on|off` (default `off`, the real API).
 
 ## Run the visual engine
 
@@ -124,7 +124,7 @@ $right | ConvertTo-Json -Depth 20
 
 Both responses contain a complete `next_chapter`; use its own ID and quiz for further answers. `mastery` is only the latest 0/1 answer result per document/concept, not a validated ability score. The demo's images are `null`, visual mode is `placeholder`, and academic validation is honestly `not_run`. Render text/dialogue/alt text without images. A public sample for frontend development is [`chapter.public.json`](backend/app/services/fixtures/chapter.public.json).
 
-Uploads accept UTF-8 TXT or a text-based PDF up to **50 MiB** (`MAX_UPLOAD_MB`) and **600 pages** (`MAX_PDF_PAGES`); a whole textbook is extracted at upload (about 2 s for 232 pages) into pages, Module/Lesson sections, figures with captions and figure references. `page_count` is the original total and `truncated` flags a page or time limit. Scanned (no text layer) and garbled-font pages are read with OCR when `OCR_PROVIDER=llm|tesseract` is set (see `backend/.env.example`; default off, otherwise scanned PDFs are rejected and garbled pages carry a low `text_quality`). Generation is per section. This local single-learner MVP does not implement authentication.
+Uploads accept UTF-8 TXT or a text-based PDF up to **50 MiB** (`MAX_UPLOAD_MB`) and **600 pages** (`MAX_PDF_PAGES`); a whole textbook is extracted at upload (about 2 s for 232 pages) into pages, Module/Lesson sections, figures with captions and figure references. `page_count` is the original total and `truncated` flags a page or time limit. Scanned PDFs (no text layer) are rejected and garbled pages carry a low `text_quality`; there is no OCR. Generation is per section. This local single-learner MVP does not implement authentication.
 
 ## Accounts (optional)
 
