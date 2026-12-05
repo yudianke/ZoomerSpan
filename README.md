@@ -145,6 +145,26 @@ Missing text modules produce a clear 503; image failures preserve validated text
 
 Only the dedicated media directory is served at `/media`. Frontend must resolve relative image URLs against `http://localhost:8000`, not its own Next.js origin. Task 3's existing food-chain fixture remains separate from the energy demo. No frontend files, AI agent files or visual engine files are owned or replaced by Task 1.
 
+## Live LLM through the gateway (DeepSeek)
+
+For local live tests, text generation goes through our own LLM gateway (`llm.lishuyu.app`, OpenAI-compatible, base `https://api.lishuyu.app/llm/v1`) with DeepSeek, not paid OpenAI. The gateway has no `/responses` for DeepSeek, so use the chat style; strict `json_schema` output works there.
+
+```sh
+# backend/.env (gitignored). Use your own key, never commit it.
+LLM_API_KEY=<your gateway key>
+LLM_BASE_URL=https://api.lishuyu.app/llm/v1
+LLM_TEXT_MODEL=deepseek/deepseek-flash
+LLM_API_STYLE=chat
+APP_MODE=live
+```
+
+- `LLM_*` override `OPENAI_*` for text agents only; images keep using `OPENAI_API_KEY`/`OPENAI_IMAGE_MODEL` (no key means placeholder images). Without `LLM_*` the default stays OpenAI Responses.
+- Models available to a key: `GET /llm/v1/models` with the key. DeepSeek: `deepseek/deepseek-flash` (cheap, used for tests), `deepseek/deepseek-v4-pro`. `LLM_RESPONSE_FORMAT=json_object` is the fallback if a provider rejects `json_schema`.
+- Embeddings (knowledge layer) work through the same key: `EMBEDDING_BASE_URL=https://api.lishuyu.app/llm/v1`, `EMBEDDING_MODEL=openai/text-embedding-3-small` (1536-d), `EMBEDDING_API_KEY=<same key>`. DeepSeek has no embeddings endpoint.
+- Cache keys include style, base URL, model and prompt, so switching provider never reuses another model's answers. Raw responses are saved under `AGENT_RAW_DIR` (`backend/app/agents/.raw/` by default) before parsing.
+- One full chapter (extract, story, validate) takes about 30 s and costs about $0.01 on `deepseek-flash`; keep `GENERATION_TIMEOUT_SECONDS` at 90 or more.
+- Get a key: ask the gateway admin, or create one at `https://llm.lishuyu.app/keys` (New). Set the model whitelist to `deepseek/*` plus `openai/text-embedding-3-small` and a small daily limit, for example $3. Check it with `curl -H "Authorization: Bearer $LLM_API_KEY" https://api.lishuyu.app/llm/api/me`.
+
 ## AI agents
 
 Setup and integration: [backend/app/agents](backend/app/agents/README.md).
