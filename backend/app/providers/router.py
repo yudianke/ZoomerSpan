@@ -2,6 +2,7 @@
 import logging
 import os
 import re
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
@@ -30,6 +31,15 @@ class SettingsUpdate(BaseModel):
 class TestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     targets: list[str] | None = None
+
+
+def _literal_ip_blocked(url: str) -> str:
+    """Reject URLs whose host is an IP literal in a blocked range (names are checked when a test connects)."""
+    host = urlsplit(url).hostname or ""
+    try:
+        return probe.blocked_reason(host)
+    except ValueError:
+        return ""
 
 
 def build_view(resolved: Resolved, file_data: dict) -> dict:
@@ -78,6 +88,8 @@ def _validate(update: SettingsUpdate) -> tuple[str | None, dict[str, dict[str, s
                 raise HTTPException(422, f"{provider}.{key} contains invalid characters or is too long.")
             if value and spec.url and not re.fullmatch(r"https?://[^\s/]+(/\S*)?", value):
                 raise HTTPException(422, f"{provider}.{key} must be an http(s) URL.")
+            if value and spec.url and (reason := _literal_ip_blocked(value)):
+                raise HTTPException(422, f"{provider}.{key}: {reason}.")
             if value and spec.number:
                 try:
                     number = (int if spec.number == "int" else float)(value)

@@ -28,6 +28,17 @@ def clean_env(monkeypatch, tmp_path):
     reset_applied()
 
 
+@pytest.fixture(autouse=True)
+def fake_dns(monkeypatch):
+    """Hostnames resolve to a public documentation address unless a test says otherwise (no real DNS in tests)."""
+    table = {"localhost": ["127.0.0.1"], "rebind.example": ["93.184.216.34", "169.254.169.254"], "meta.example": ["169.254.169.254"]}
+
+    async def resolve_host(host):
+        return table.get(host, ["93.184.216.34"])
+
+    monkeypatch.setattr(probe, "RESOLVER", resolve_host)
+
+
 @pytest.fixture
 def api(tmp_path):
     settings = Settings(database_url=f"sqlite:///{tmp_path / 'app.db'}", media_dir=tmp_path / "media",
@@ -343,3 +354,52 @@ def test_empty_variables_are_removed_so_module_defaults_apply(monkeypatch):
     apply_environment({})
     assert "OCR_MAX_PAGES" not in os.environ and "LLM_API_KEY" not in os.environ
     assert Settings.from_env().ocr_max_pages == 20
+
+
+# --- SSRF guard (SEC-13) ----------------------------------------------------------------------------
+
+def blocked_probe(api, monkeypatch, llm_url):
+    seen = []
+    monkeypatch.setattr(probe, "TRANSPORT", mock_transport(lambda r: seen.append(str(r.url)) or httpx.Response(200, json={"data": []})))
+    api.put("/api/settings", json={"preset": "gateway", "llm": {"base_url": llm_url, "api_key": SECRET}})
+    result = api.post("/api/settings/test", json={"targets": ["llm"]}).json()["results"]["llm"]
+    return result, seen
+
+
+@pytest.mark.parametrize("url", ["http://meta.example/v1", "http://rebind.example/v1"])
+def test_probe_refuses_metadata_addresses_by_resolved_ip(api, monkeypatch, url):
+    result, seen = blocked_probe(api, monkeypatch, url)
+    assert result["status"] == "error" and "refused" in result["detail"] and seen == []
+
+
+@pytest.mark.parametrize("url", ["http://169.254.169.254/v1", "http://0.0.0.0:11434/v1", "http://[fe80::1]/v1", "http://[fd00:ec2::254]/v1", "http://[::ffff:169.254.169.254]/v1"])
+def test_saving_a_blocked_ip_literal_is_rejected(api, url):
+    assert api.put("/api/settings", json={"llm": {"base_url": url}}).status_code == 422
+
+
+def test_probe_pins_the_checked_address_and_keeps_local_hosts_allowed(api, monkeypatch):
+    result, seen = blocked_probe(api, monkeypatch, "https://gw.example/v1")
+    assert result["status"] == "ok" and seen == ["https://93.184.216.34/v1/models"]  # connected to the IP that was checked
+    for local in ("http://localhost:11434/v1", "http://192.168.1.20:1234/v1", "http://host.docker.internal:11434/v1"):
+        result, _ = blocked_probe(api, monkeypatch, local)
+        assert result["status"] in ("ok", "warning"), local
+
+
+def test_probe_does_not_follow_redirects(api, monkeypatch):
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        return httpx.Response(302, headers={"Location": "http://169.254.169.254/latest/meta-data/"})
+
+    monkeypatch.setattr(probe, "TRANSPORT", mock_transport(handler))
+    api.put("/api/settings", json={"preset": "gateway", "llm": {"base_url": "https://gw.example/v1", "api_key": SECRET}})
+    result = api.post("/api/settings/test", json={"targets": ["llm"]}).json()["results"]["llm"]
+    assert result["status"] == "error" and "redirect" in result["detail"] and len(calls) == 1
+
+
+def test_blocked_reason_classification():
+    for ip in ("169.254.169.254", "0.0.0.0", "fe80::1", "fd00:ec2::254", "100.100.100.200", "224.0.0.1", "::ffff:169.254.1.1"):
+        assert probe.blocked_reason(ip), ip
+    for ip in ("127.0.0.1", "::1", "10.0.0.5", "192.168.0.9", "172.17.0.2", "93.184.216.34"):
+        assert probe.blocked_reason(ip) == "", ip
