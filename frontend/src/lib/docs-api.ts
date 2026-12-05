@@ -4,7 +4,7 @@ import { log } from "./log";
 import * as mock from "./mock/backend";
 import { getMode, modeSnapshot } from "./mode";
 import type {
-  AnswerResponse, Chapter, DocSummary, DocumentDetail, GeneratePrefs, GenerateResult, PageData, SectionChapter, SectionStatus,
+  AnswerResponse, Chapter, DocSummary, DocumentDetail, GeneratePrefs, GenerateResult, PageData, SectionChapter, SectionStatus, StoryOut,
 } from "./types";
 
 const base = (id: string) => `/api/documents/${encodeURIComponent(id)}`;
@@ -103,6 +103,18 @@ export async function getSectionChapter(id: string, sid: string): Promise<Sectio
   if (!prefs) return null;
   log("chapter: latest lookup 404, retrying with saved prefs", id, sid, JSON.stringify(prefs));
   return attempt(`?${new URLSearchParams({ genre: prefs.genre, difficulty: prefs.difficulty })}`);
+}
+
+/** Series story bible (synopsis, module arc titles). null when the backend has none yet or is the in-browser mock. */
+export async function getStory(id: string): Promise<StoryOut | null> {
+  if ((await getMode()) === "mock") return null;
+  try {
+    const story = await request<StoryOut>(`${base(id)}/story`, {});
+    return story.status === "ready" ? story : null;
+  } catch (e) {
+    log("story unavailable", id, e instanceof Error ? e.message : String(e));
+    return null;
+  }
 }
 
 export async function answerQuiz(chapterId: string, quizId: string, index: number): Promise<AnswerResponse> {
