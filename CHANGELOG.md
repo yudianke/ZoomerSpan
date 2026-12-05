@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - OCR for scanned and garbled-font PDF pages (`OCR_PROVIDER=llm|tesseract|off`, `OCR_MODEL`, `OCR_MAX_PAGES`): pages with no text layer or low `text_quality` get bbox text blocks that flow into sections, references, page highlights and citation lookup; results are cached per file hash and page, raw LLM responses are saved to disk.
+- Local image provider: `IMAGE_PROVIDER=comfyui` + `COMFYUI_URL` renders panels and cast portraits on a ComfyUI server (Qwen-Image-2.1 Turbo) instead of the paid OpenAI API, with reference-image editing and placeholder fallback; default stays OpenAI.
+- Generating lessons resume their job progress after a reload (section `job_id` from the document API).
+- Lesson pages mount the audio MiniPlayer; quiz "back to source" opens the original page beside the comic.
+- Knowledge UI now talks to the real knowledge API (sample data only with `NEXT_PUBLIC_KNOWLEDGE_MOCK=1`): relation views and prerequisite chain follow the API contract, `ConceptChips` uses the section filter, search shows keyword/hybrid mode, and the concept map fits the view.
+- Section generation runs as a `generate_section` background job (cached chapters return at once), demo mode builds templated placeholder chapters for any document, and `GET /api/documents/{id}/locate` finds a quote's bounding boxes on the page.
+- Each comic panel has a source badge (p.N) that opens the original page beside the comic (CitationPeek) with the quoted passage highlighted.
+- Section quiz: five question types (single, true/false, ordering, matching, short answer), concept and source-page bound items, adaptive difficulty with same-concept variants after a miss, configurable pass verdict (default 70%), retries with fresh variants, spaced-review mixing, inline practice checks, combo and points, wrong-answer links back to the source page and comic panel, and `quiz_attempts` logging via `record_attempt`.
+- Study audio `MiniPlayer` (Spotify, YouTube or mp3 source, collapsible capsule, remembers last source) and `useAudio()` narration channel that ducks the background music; try it at `/dev/audio`.
+- Lesson generation shows job progress (steps, panels drawn so far) with cancel and retry, polling `/api/jobs/{id}`.
 - Progress UI kit (`components/progress`: progress bars, status badges, mode selector, XP toast, level-up, unlock animation, module result, streak badge, continue card), `useProgress` hook and `/dev/progress` preview.
 - LLM gateway support for live text agents: `LLM_API_STYLE=chat` (chat completions + json_schema, for DeepSeek) with `LLM_API_KEY`/`LLM_BASE_URL`/`LLM_TEXT_MODEL`; cache keys now include provider and model.
 - Story agent grounds every panel in the textbook: verbatim `source`/`sources` quotes (page, section_id) that are verified and repaired in code, `emphasis` key terms, `role`, concept `segments`, 1-2 concepts per panel and `story_summary`; the validator re-checks quotes on the cited page. Public API fields are additive; `AGENT_CACHE_NAMESPACE` default is now `v2-story`.

@@ -12,7 +12,7 @@ An AI-powered platform that transforms textbook chapters and lecture material in
 
 Start the backend (below), then `cd frontend && pnpm install && pnpm dev` and open <http://localhost:3000>.
 
-Frontend pages: `/` bookshelf + upload, `/doc/[id]` series page (modules, lessons, mode, progress), `/doc/[id]/read?page=N` original text reader, `/doc/[id]/section/[sid]` immersive comic reader with end-of-lesson quiz. Document endpoints (`/api/documents...`) fall back to an in-browser mock (badge "Demo data") when the backend does not serve them; force with `NEXT_PUBLIC_MOCK_BACKEND=on|off` (default `auto`).
+Frontend pages: `/` bookshelf + upload, `/doc/[id]` series page (modules, lessons, mode, progress), `/doc/[id]/read?page=N` original text reader, `/doc/[id]/section/[sid]` immersive comic reader with end-of-lesson quiz. Document endpoints (`/api/documents...`) can run on an in-browser mock (badge "Demo data"); choose with `NEXT_PUBLIC_MOCK_BACKEND=on|off` (default `off`, the real API).
 
 ## Run the visual engine
 
@@ -38,6 +38,7 @@ Traditional learning material often struggles to hold attention, especially for 
 - **Genres by interest:** pick the kind of story you want to learn through
 - **Personalized storylines** that adapt to the learner
 - **Interactive questions** woven into the narrative
+- **Study audio:** a mini player for Spotify, YouTube or mp3 background music that ducks under read-aloud narration
 
 ## First milestone (proposed)
 
@@ -92,7 +93,8 @@ Default `APP_MODE=demo` requires **no API key** and never calls the AI or visual
 | `VISUAL_TIMEOUT_SECONDS` | `120` | Timeout for the whole renderer call |
 | `AGENT_CACHE_DIR` | `data/agent_cache` | Private unvalidated agent-result cache |
 | `AGENT_CACHE_ENABLED` | `true` | Enable replay for identical calls |
-| `AGENT_CACHE_NAMESPACE` | `v2-story` | Bump after any agent prompt/schema/model change (story prompt v2: source quotes, emphasis, segments) |
+| `AGENT_CACHE_NAMESPACE` | `v3-story-lang` | Bump after any agent prompt/schema/model change (story prompt v3: output_language rules; v2: source quotes, emphasis, segments; also after changing the quiz prompts in `agents/quiz.py`) |
+| `QUIZ_PASS_THRESHOLD` | `0.7` | Section quiz pass mark (0-1) |
 
 ## Complete no-key demo
 
