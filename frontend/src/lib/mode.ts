@@ -4,7 +4,7 @@ import { API_URL } from "./api";
 import { log } from "./log";
 
 export type Mode = "real" | "mock";
-const setting = (process.env.NEXT_PUBLIC_MOCK_BACKEND ?? "auto").toLowerCase();
+const setting = (process.env.NEXT_PUBLIC_MOCK_BACKEND ?? "off").toLowerCase();
 
 let current: Mode | null = null;
 let pending: Promise<Mode> | null = null;

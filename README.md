@@ -12,7 +12,7 @@ An AI-powered platform that transforms textbook chapters and lecture material in
 
 Start the backend (below), then `cd frontend && pnpm install && pnpm dev` and open <http://localhost:3000>.
 
-Frontend pages: `/` bookshelf + upload, `/doc/[id]` series page (modules, lessons, mode, progress), `/doc/[id]/read?page=N` original text reader, `/doc/[id]/section/[sid]` immersive comic reader with end-of-lesson quiz. Document endpoints (`/api/documents...`) fall back to an in-browser mock (badge "Demo data") when the backend does not serve them; force with `NEXT_PUBLIC_MOCK_BACKEND=on|off` (default `auto`).
+Frontend pages: `/` bookshelf + upload, `/doc/[id]` series page (modules, lessons, mode, progress), `/doc/[id]/read?page=N` original text reader, `/doc/[id]/section/[sid]` immersive comic reader with end-of-lesson quiz. Document endpoints (`/api/documents...`) can run on an in-browser mock (badge "Demo data"); choose with `NEXT_PUBLIC_MOCK_BACKEND=on|off` (default `auto`).
 
 ## Run the visual engine
 
