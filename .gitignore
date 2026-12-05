@@ -1,3 +1,6 @@
 .DS_Store
 .env
 .env.*
+!CLAUDE.md
+!AGENTS.md
+!.env.example
