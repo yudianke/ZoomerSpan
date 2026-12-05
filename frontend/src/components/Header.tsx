@@ -13,7 +13,8 @@ export default function Header() {
             <strong className="font-extrabold">zoomerspan</strong> <span className="font-light max-sm:hidden">for learners</span>
           </Link>
           <nav aria-label="Main" className="flex gap-5 text-muted">
-            <Link href="/library" className="font-bold hover:text-brand">Library</Link>
+            <Link href="/" className="font-bold hover:text-brand">Library</Link>
+            <Link href="/search" className="font-bold hover:text-brand">Search</Link>
           </nav>
           <div className="ml-auto flex items-center gap-3">
             <ModeBadge />
