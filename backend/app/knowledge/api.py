@@ -54,12 +54,12 @@ async def search(request: Request, response: Response, q: str = Query(..., min_l
 
 
 @router.get("/api/concepts")
-async def concepts(request: Request, document_id: str | None = None):
+async def concepts(request: Request, document_id: str | None = None, section_id: str | None = None):
     kg = get_kg(request)
     if document_id:
         await _document_exists(kg, document_id)
     await kg.ensure_indexed(document_id)
-    items = await run_in_threadpool(kg.list_concepts, document_id)
+    items = await run_in_threadpool(kg.list_concepts, document_id, section_id)
     return items
 
 

@@ -17,15 +17,26 @@ BATCH = 96
 
 
 class OpenAIEmbedder:
-    def __init__(self, model: str | None = None, raw_dir: Path | None = None, client=None):
-        self.name = model or os.getenv("OPENAI_EMBEDDING_MODEL") or DEFAULT_OPENAI_MODEL
+    """Any OpenAI-compatible /v1/embeddings endpoint: OpenAI itself, or a local Ollama / LM Studio / llama.cpp
+    server via `base_url`. `name` keys the stored vectors, so switching provider/model re-embeds."""
+    def __init__(self, model: str | None = None, raw_dir: Path | None = None, client=None,
+                 base_url: str | None = None, api_key: str | None = None):
+        self.model = model or os.getenv("EMBEDDING_MODEL") or os.getenv("OPENAI_EMBEDDING_MODEL") or DEFAULT_OPENAI_MODEL
+        self.base_url, self.api_key = base_url, api_key
+        host = re.sub(r"^https?://", "", base_url).split("/")[0] if base_url else ""
+        self.name = f"{self.model}@{host}" if host else self.model
         self.raw_dir = Path(os.getenv("KG_RAW_DIR") or raw_dir or RAW_DIR)
         self._client = client
 
     def _get_client(self):
         if self._client is None:
             from openai import OpenAI
-            self._client = OpenAI(timeout=float(os.getenv("AGENT_TIMEOUT_SECONDS", "90")), max_retries=1)
+            kwargs = {"base_url": self.base_url} if self.base_url else {}
+            if self.api_key:
+                kwargs["api_key"] = self.api_key
+            elif self.base_url:
+                kwargs["api_key"] = "not-needed"  # local servers ignore it; the SDK refuses an empty key
+            self._client = OpenAI(timeout=float(os.getenv("AGENT_TIMEOUT_SECONDS", "90")), max_retries=1, **kwargs)
         return self._client
 
     def embed(self, texts):
@@ -33,7 +44,7 @@ class OpenAIEmbedder:
         for start in range(0, len(texts), BATCH):
             batch = texts[start:start + BATCH]
             t0 = time.time()
-            response = self._get_client().embeddings.create(model=self.name, input=batch)
+            response = self._get_client().embeddings.create(model=self.model, input=batch)
             # Paid response is persisted before it is parsed.
             self.raw_dir.mkdir(parents=True, exist_ok=True)
             key = hashlib.sha256(json.dumps([self.name, batch]).encode()).hexdigest()[:16]
@@ -64,7 +75,18 @@ class HashEmbedder:
 
 
 def get_embedder(settings=None):
-    """OpenAI embeddings only in live mode with a key; otherwise None (keyword-only retrieval)."""
+    """Pick the embedding provider from the environment; None means keyword-only (BM25) retrieval.
+
+    1. EMBEDDING_BASE_URL set (+ EMBEDDING_MODEL, optional EMBEDDING_API_KEY): any OpenAI-compatible server,
+       e.g. local Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1), llama.cpp. Any APP_MODE.
+    2. EMBEDDING_API_KEY alone: OpenAI (or a gateway the SDK's default base reaches) with that key.
+    3. APP_MODE=live and OPENAI_API_KEY: OpenAI, model from EMBEDDING_MODEL / OPENAI_EMBEDDING_MODEL.
+    """
+    base, key = os.getenv("EMBEDDING_BASE_URL") or None, os.getenv("EMBEDDING_API_KEY") or None
+    if base:
+        return OpenAIEmbedder(base_url=base, api_key=key)
+    if key:
+        return OpenAIEmbedder(api_key=key)
     mode = getattr(settings, "app_mode", os.getenv("APP_MODE", "demo"))
     if mode == "live" and os.getenv("OPENAI_API_KEY"):
         return OpenAIEmbedder()

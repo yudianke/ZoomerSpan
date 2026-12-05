@@ -1,4 +1,5 @@
 import logging
+import os
 from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError
@@ -49,6 +50,7 @@ class Pipeline:
         self.settings = settings
         self.agents = AgentGateway(settings, agents)
         self.visuals = VisualGateway(settings, renderer)
+        self.cast_service = None  # set by visuals.cast_router.install
 
     async def generate(self, document, genre, difficulty, previous=None, feedback=None):
         chapter_id = str(uuid4())
@@ -64,8 +66,17 @@ class Pipeline:
         else:
             concepts = previous["concepts"] if previous else await self.agents.call("extract_knowledge", document["pages"])
             concepts = validate_concepts(concepts, document["pages"])
+            cast, cast_kwargs = None, {}
+            if self.cast_service is not None and os.getenv("CAST_ENABLED", "true").lower() in ("1", "true", "yes"):
+                # Fixed per-document cast: characters, style and genre come from the cast, not the model.
+                cast = await self.cast_service.prepare(document["id"])
+            if cast:
+                genre, cast_kwargs = cast["genre"], {"cast": cast["story"]}
+                if prior_draft:
+                    prior_draft = {**prior_draft, "characters": cast["characters"]}
+                log.info("pipeline chapter=%s cast style=%s genre=%s", chapter_id, cast["style"], cast["genre"])
             raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
-                                         previous_chapter=prior_draft, feedback=feedback)
+                                         previous_chapter=prior_draft, feedback=feedback, **cast_kwargs)
             draft = validate_draft(raw, concepts, prior_draft)
             for attempt in range(2):
                 result = await self.agents.call("validate_chapter", document["pages"], concepts, draft)
@@ -83,9 +94,11 @@ class Pipeline:
                 correction = {"kind": "validation_correction", "notes": validation["notes"],
                               "learning_feedback": feedback, "draft_to_revise": draft}
                 raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
-                                             previous_chapter=prior_draft, feedback=correction)
+                                             previous_chapter=prior_draft, feedback=correction, **cast_kwargs)
                 draft = validate_draft(raw, concepts, prior_draft)
             visual_draft = {**draft, "concepts": concepts, "genre": genre, "difficulty": difficulty}
+            if cast:
+                visual_draft["cast"] = cast["render"]
             visual = await self.visuals.render(visual_draft, chapter_id)
         for panel in draft["panels"]:
             panel["image_url"] = visual["images"].get(panel["id"])
