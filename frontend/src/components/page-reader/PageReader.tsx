@@ -11,7 +11,7 @@ const DEFAULT_ASPECT = 612 / 792;
 const PAD = 16;
 const MIN_ZOOM = 0.3; // relative to fit-width
 const MAX_ZOOM = 5;
-const SCALES = [1, 1.5, 2, 3, 4];
+const SCALES = [1, 1.5, 2, 3]; // backend accepts scale 0.5..3
 
 const DESKTOP = "(min-width: 768px)";
 const subscribeDesktop = (cb: () => void) => {
@@ -250,14 +250,14 @@ export default function PageReader({ documentId, page, onPageChange, highlight, 
   const followReference = useCallback(
     async (figId: string) => {
       console.info("[zs] page-reader follow reference", figId);
-      const hit = await findFigure(documentId, figId, page, count || 1);
+      const hit = await findFigure(documentId, figId, page, count || 1, meta?.figures);
       if (!hit) return console.warn("[zs] page-reader reference target not found", figId);
       setActive({ id: figId, page: hit.page });
       onFigureSelect?.(hit.figure, hit.page);
       if (hit.page !== page) onPageChange(hit.page);
       setTimeout(() => setActive((x) => (x?.id === figId ? null : x)), 3500);
     },
-    [documentId, page, count, onPageChange, onFigureSelect],
+    [documentId, page, count, meta, onPageChange, onFigureSelect],
   );
 
   const q = query.trim();
