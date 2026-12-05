@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Annotated
 
+from app.schemas import Lang, Slug
 from app.services.errors import ServiceError
 from . import store as S
 
@@ -20,9 +21,9 @@ router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 class GenerateJobRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     document_id: UUID
-    genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
-    difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
-    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "en"
+    genre: Slug = "fantasy"
+    difficulty: Slug = "beginner"
+    output_language: Lang = "en"
     keep_terms_in_source_language: bool = True
     section_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$")] | None = None
 

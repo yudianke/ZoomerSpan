@@ -7,6 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$")]
 Text = Annotated[str, Field(min_length=1)]
+# genre/difficulty reach the LLM prompt and cache keys: a short slug, never free text (prompt-injection and cache-flood guard).
+SLUG_PATTERN = r"^[A-Za-z][A-Za-z0-9_-]{0,31}$"
+Slug = Annotated[str, Field(pattern=SLUG_PATTERN)]
+# output_language also reaches the prompt: "auto" or a BCP-47-like tag (zh-CN, en, pt-BR), never free text.
+LANG_PATTERN = r"^(auto|[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3})$"
+Lang = Annotated[str, Field(pattern=LANG_PATTERN)]
 
 
 class RequestModel(BaseModel):
@@ -14,19 +20,19 @@ class RequestModel(BaseModel):
 
 
 class Preferences(RequestModel):
-    genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
-    difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
+    genre: Slug = "fantasy"
+    difficulty: Slug = "beginner"
     regenerate: bool = False  # section generation only: ignore the cached chapter
-    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "en"  # kept for compatibility: only "en" is supported, other values are treated as "en"
+    output_language: Lang = "en"  # "auto" = language of the source; else e.g. "zh-CN", "en"
     keep_terms_in_source_language: bool = True  # keep key terms in the source wording (for exams) inside translated text
 
 
 class GenerateRequest(RequestModel):
     document_id: UUID
-    genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
-    difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
+    genre: Slug = "fantasy"
+    difficulty: Slug = "beginner"
     section_id: Identifier | None = None
-    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "en"
+    output_language: Lang = "en"
     keep_terms_in_source_language: bool = True
 
 

@@ -89,7 +89,8 @@ class JobManager:
 
     async def enqueue_ex(self, kind, payload=None, dedupe_key=None, max_attempts=None):
         job_id, created = await run_in_threadpool(
-            self.store.enqueue, kind, payload or {}, dedupe_key, max_attempts or self.config.max_attempts)
+            self.store.enqueue, kind, payload or {}, dedupe_key, max_attempts or self.config.max_attempts,
+            self.config.max_queued)
         log.info("jobs enqueue id=%s kind=%s dedupe_key=%s created=%s", job_id, kind, dedupe_key, created)
         if created:
             self._notify()

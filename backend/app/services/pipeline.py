@@ -7,6 +7,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError
 
 from app.schemas import Concept, Draft, ValidationResult
+from app.visuals.cast import GENRES
 from . import demo
 from .adapters import AgentGateway, VisualGateway
 from .errors import ServiceError
@@ -116,7 +117,10 @@ class Pipeline:
             await notify("story", message="Writing the chapter")
             cast_kwargs = {}
             if cast:
-                genre, cast_kwargs = cast["genre"], {"cast": cast["story"]}
+                # One rule: the request's genre wins and is what the chapter stores; the cast genre is the default.
+                genre = genre or cast["genre"]
+                cast["story"]["genre"] = cast["render"]["genre"] = genre if genre in GENRES else cast["genre"]
+                cast_kwargs = {"cast": cast["story"]}
                 if prior_draft:
                     prior_draft = {**prior_draft, "characters": cast["characters"]}
                 log.info("pipeline chapter=%s cast style=%s genre=%s", chapter_id, cast["style"], cast["genre"])

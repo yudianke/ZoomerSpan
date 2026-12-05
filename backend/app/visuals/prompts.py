@@ -7,15 +7,32 @@ STYLES = {
     'comic': 'Full-color American comic book art, bold inked outlines, halftone dot shading, dynamic poses.',
 }
 
+BEATS = {
+    'ki': 'Opening beat: calm establishing view that introduces the situation.',
+    'sho': 'Development beat: the situation moves forward, a clear step in the explanation.',
+    'ten': 'Twist beat: use a more striking, dramatic angle (low or high angle, close-up or dynamic tilt) for impact.',
+    'ketsu': 'Closing beat: resolved, satisfying final image with a light punchline feel.',
+}
+
+
+def composition(panel):
+    """Yonkoma composition hint; empty when the panel has no story beat."""
+    beat = str(panel.get('beat') or panel.get('arc_beat') or '').strip().lower()
+    if beat not in BEATS:
+        return None
+    return 'Single yonkoma panel, wide landscape frame, clear simple composition, leave room for speech bubbles. ' + BEATS[beat]
+
+
 def panel_prompt(draft, panel):
     style = draft.get('visual_style', 'manhwa')
     if style not in STYLES:
         raise ValueError('visual_style must be manga, manhwa or comic')
     characters = [{k: c.get(k, '') for k in ('id', 'name', 'description')}
                   for c in draft.get('characters', [])]
-    return '\n'.join([
+    hint = composition(panel)
+    return '\n'.join(([hint] if hint else []) + [
         STYLES[style],
-        'One standalone square panel for primary-school learners. Age-appropriate, clear composition.',
+        'One standalone landscape panel for primary-school learners. Age-appropriate, clear composition.',
         'Keep every character face, hair, skin tone, clothing and accessories identical across panels.',
         'If a reference image is attached, preserve its character identities and art direction.',
         'NO writing, captions, speech bubbles, lettering, labels, watermarks or logos.',
@@ -42,10 +59,12 @@ def cast_panel_prompt(draft, panel, cast, mood=''):
         raise ValueError('visual_style must be manga, manhwa or comic')
     present = appearing(cast, panel)
     lines = [STYLES[style]]
+    if composition(panel):
+        lines.append(composition(panel))
     if mood:
         lines.append(mood)
     lines += [
-        'One standalone square panel for primary-school learners. Age-appropriate, clear composition.',
+        'One standalone landscape panel for primary-school learners. Age-appropriate, clear composition.',
         'Reference images are attached, one per character in the order listed below. Redraw each character '
         'exactly as in its reference image (face, hair, skin tone, outfit, accessories, colors) in the same art style.',
         'NO writing, captions, speech bubbles, lettering, labels, watermarks or logos.',
