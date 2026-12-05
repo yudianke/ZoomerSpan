@@ -9,8 +9,10 @@ import Quiz from "@/components/Quiz";
 import ProgressBar from "@/components/work/ProgressBar";
 import { answerQuiz, generateSection, getSectionChapter } from "@/lib/docs-api";
 import { awardModuleClear, BADGES, buildModules, deriveProgress, lessonsOf, recordQuiz, recordRead, skipQuiz, unlockHint, type Award } from "@/lib/learning";
+import { useProgressView } from "@/lib/useProgressView";
+import { sendSection } from "@/lib/progress-api";
 import { log, logError } from "@/lib/log";
-import { DEFAULT_READER, patchSection, readDocProgress, readStreak, updateProgress, useDocProgress, type ReaderSettings } from "@/lib/progress";
+import { DEFAULT_READER, patchSection, readDocProgress, updateProgress, useDocProgress, type ReaderSettings } from "@/lib/progress";
 import type { AnswerResponse, Mastery, SectionChapter } from "@/lib/types";
 import ConceptChips from "@/components/knowledge/ConceptChips";
 import { Concepts, PanelCard } from "./ChapterView";
@@ -18,11 +20,10 @@ import { Concepts, PanelCard } from "./ChapterView";
 export default function ComicSection() {
   const { id, sid } = useParams<{ id: string; sid: string }>();
   const { doc, reload, setStatus } = useDoc();
-  const p = useDocProgress(id);
   const section = doc.sections.find((s) => s.id === sid);
   const mods = useMemo(() => buildModules(doc), [doc]);
   const lessons = useMemo(() => lessonsOf(mods), [mods]);
-  const view = useMemo(() => deriveProgress(doc, p, readStreak()), [doc, p]);
+  const view = useProgressView(doc, id);
   const state = view.sections[sid]?.status;
 
   const [chapter, setChapter] = useState<SectionChapter | null>(null);
@@ -64,7 +65,7 @@ export default function ComicSection() {
     return (
       <Page>
         <h1 className="text-3xl font-bold">🔒 {section.title}</h1>
-        <p className="mt-2 text-lg">{unlockHint(doc, mods, sid)}</p>
+        <p className="mt-2 text-lg">{view.hints[sid] ?? unlockHint(doc, mods, sid)}</p>
         <p className="mt-1 text-sm text-muted">You are in Challenge mode. Switch to Free mode on the series page to skip around.</p>
       </Page>
     );
@@ -196,6 +197,7 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
   // Reaching the end page completes the reading half of the lesson.
   useEffect(() => {
     if (cur >= total && (saved?.readPct ?? 0) < 1) {
+      void sendSection(docId, sid, { read_pct: 100, time_spent_sec: Math.round((Date.now() - started.current) / 1000) });
       const a = recordRead(docId, sid, false, (saved?.spentMs ?? 0) + Date.now() - started.current);
       setAwardInfo((x) => ({ ...x, xp: x.xp + a.xp, badges: [...x.badges, ...a.badges] }));
     }
@@ -223,7 +225,7 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
 
   const prev = lessons[lessonIndex - 1];
   const next = lessons[lessonIndex + 1];
-  const view = deriveProgress(doc, p, readStreak());
+  const view = useProgressView(doc, docId);
   const nextLocked = next ? view.sections[next.id]?.status === "locked" : false;
   const passed = !!saved?.quiz?.correct;
 
@@ -234,9 +236,11 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
       const r = await answerQuiz(chapter.chapter_id, chapter.quiz.id, index);
       setResult(r);
       setMastery(r.mastery);
+      const server = await sendSection(docId, sid, { quiz_score: r.correct ? 100 : 0, quiz_passed: r.correct, has_quiz: true, concepts: chapter.concepts.map((c) => c.name) });
       const a = recordQuiz(docId, sid, r.correct, passed);
-      let cleared: string | undefined;
-      if (r.correct) {
+      if (server?.xp_gained !== undefined) a.xp = server.xp_gained;
+      let cleared: string | undefined = server?.module_result ? mods.find((m) => m.lessons.some((l) => l.id === sid))?.title : undefined;
+      if (r.correct && !server) {
         const mod = mods.find((m) => m.lessons.some((l) => l.id === sid));
         const after = deriveProgress(doc, readDocProgress(docId), 0);
         if (mod && mod.lessons.every((l) => after.sections[l.id].status === "completed") && !(readDocProgress(docId)?.badges ?? []).includes(`module-clear:${mod.id}`)) {
