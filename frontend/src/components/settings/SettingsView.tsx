@@ -25,9 +25,9 @@ export default function SettingsView() {
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
-    setError("");
     try {
       const data = await getSettings();
+      setError("");
       setView(data);
       setPreset(data.preset);
       setDraft({});

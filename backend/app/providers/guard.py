@@ -3,6 +3,7 @@ import hmac
 import ipaddress
 import logging
 import os
+import re
 from urllib.parse import urlparse
 
 from fastapi import HTTPException, Request
@@ -29,7 +30,9 @@ def _origin_ok(request: Request) -> bool:
     if not origin:
         return True  # curl and server-side callers send no Origin
     allowed = set(request.app.state.settings.cors_origins)
-    return origin in allowed or urlparse(origin).netloc == request.headers.get("host")
+    pattern = getattr(request.app.state, "cors_origin_regex", None)
+    return (origin in allowed or urlparse(origin).netloc == request.headers.get("host")
+            or bool(pattern and re.fullmatch(pattern, origin)))
 
 
 async def require_admin(request: Request) -> None:

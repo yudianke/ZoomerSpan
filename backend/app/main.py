@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from .config import Settings
+from .config import Settings, cors_origin_regex
 from .db import Database
 from . import jobs
 from .knowledge import install as install_knowledge
@@ -58,10 +58,16 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app.state.library = library
     jobs.setup(app, database=database, pipeline=pipeline, library=library)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
+    app.state.cors_origin_regex = cors_origin_regex(settings)  # dev: any localhost port; production: CORS_ORIGINS only
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_origin_regex=app.state.cors_origin_regex,
                        allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "Authorization", "X-Admin-Token", "X-Learner-Id", "X-Timezone"])
     app.include_router(progress_router)
     install_providers(app)
+    try:  # spaced repetition needs the `fsrs` package (see requirements.txt); the rest of the API works without it
+        from .review import router as review_router
+        app.include_router(review_router)
+    except ImportError as error:
+        log.warning("review disabled, missing dependency: %s", error)
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")
 
     @app.exception_handler(ServiceError)

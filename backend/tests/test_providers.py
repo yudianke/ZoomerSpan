@@ -274,3 +274,21 @@ def test_image_module_gets_the_llm_endpoint_in_hosted_presets_only():
     assert os.environ["OPENAI_API_KEY"] == SECRET
     apply_environment({"preset": "local"})
     assert "OPENAI_API_KEY" not in os.environ and os.environ["LLM_API_KEY"] == "local"
+
+
+# --- CORS -----------------------------------------------------------------------------------------
+
+def test_dev_cors_allows_any_localhost_port_but_not_other_hosts(api):
+    for origin, allowed in [("http://localhost:3001", True), ("http://127.0.0.1:5173", True),
+                            ("http://localhost.evil.example", False), ("https://evil.example", False)]:
+        header = api.get("/api/health", headers={"Origin": origin}).headers.get("access-control-allow-origin")
+        assert (header == origin) is allowed, origin
+
+
+def test_production_cors_uses_the_whitelist_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("ENV", "production")
+    settings = Settings(app_mode="live", database_url=f"sqlite:///{tmp_path / 'p.db'}", media_dir=tmp_path / "media",
+                        agent_cache_dir=tmp_path / "cache", cors_origins=("https://app.example",))
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/api/health", headers={"Origin": "http://localhost:3001"}).headers.get("access-control-allow-origin") is None
+        assert client.get("/api/health", headers={"Origin": "https://app.example"}).headers["access-control-allow-origin"] == "https://app.example"
