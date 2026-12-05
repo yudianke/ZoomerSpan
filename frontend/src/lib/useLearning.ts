@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useProgress } from "@/components/progress";
 import type { Badge, DocumentProgress, ModuleResultData, ProgressMode, ReportResult, SectionReport } from "@/lib/api/progress";
 import { deriveProgress, type ProgressView } from "./learning";
@@ -45,6 +45,9 @@ export function useLearning(doc: DocumentDetail, docId: string) {
   const { report: spReport, setMode: spSetMode } = sp;
   const [reward, setReward] = useState<ReportResult | null>(null);
   const [moduleResult, setModuleResult] = useState<ModuleResultData | null>(null);
+  // In free mode the backend completes a module when its last lesson is read, before the quiz. The result waits here
+  // and is only shown once the lesson quiz has been answered.
+  const pendingModule = useRef<Record<string, ModuleResultData>>({});
 
   const view = useMemo<LearningView>(() => {
     if (sp.progress) return fromServer(sp.progress);
@@ -62,7 +65,14 @@ export function useLearning(doc: DocumentDetail, docId: string) {
     log("progress report", sid, JSON.stringify(body), result ? `xp+${result.xp_gained} unlocked=${result.unlocked.join(",")} module=${!!result.module_result}` : "FAILED (offline fallback)");
     if (result) {
       if (worthShowing(result)) setReward(result);
-      if (result.module_result) setModuleResult(result.module_result);
+      if (result.module_result && body.quiz_kind !== "final") pendingModule.current[sid] = result.module_result;
+      if (body.quiz_kind === "final") {
+        // A result that arrives with this quiz report (challenge mode) is shown as is; one held back from the reading
+        // report (free mode) is shown only when the quiz was passed, so a failed attempt never says "Module cleared".
+        const ready = result.module_result ?? (body.quiz_passed ? pendingModule.current[sid] : undefined);
+        if (body.quiz_passed || result.module_result) delete pendingModule.current[sid];
+        if (ready) setModuleResult(ready);
+      }
     }
     return result;
   }, [backend, docId, spReport]);

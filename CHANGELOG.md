@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- The Module cleared screen appears only after the lesson quiz is passed (in free mode the backend completes a module when its last lesson is read; that result now waits for the quiz), and it can be closed with a Close button or Esc, with focus returning to the quiz.
 - Series page and reader crashed with "This page couldn't load" when `NEXT_PUBLIC_API_URL` was empty (same-origin deployment): media URLs now resolve through one helper that falls back to `window.location.origin`; series, reader and lesson pages also got a local error boundary ("This section couldn't load") so one broken block no longer takes down the page.
 - A slow panel no longer discards the whole chapter's art: timeouts are per panel, drawn panels are kept, only missing ones get SVG sketches; chapters report `visual_mode: partial` and every panel carries its own `visual_mode`.
 - Quiz calls send the learner id (shared with progress and review) instead of the default `demo` user; reopening a lesson loads the latest generated chapter instead of 404ing on a different genre; generation labels (Story/Art/Fact check) only show with `?debug=1`; the audio capsule shrinks to an icon on phones.

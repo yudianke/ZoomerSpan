@@ -217,7 +217,12 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
   const tap = (dir: 1 | -1) => (settings.invert ? -dir : dir);
   const pct = Math.round((Math.min(cur, total) / total) * 100);
   const moduleRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(moduleRef, !!moduleResult, clearModuleResult);
+  const closeModule = () => {
+    clearModuleResult();
+    // The quiz button that had focus is gone by now: hand focus back to the quiz heading.
+    requestAnimationFrame(() => { const h = document.getElementById("section-quiz-title"); if (h) { h.tabIndex = -1; h.focus(); } });
+  };
+  useFocusTrap(moduleRef, !!moduleResult, closeModule);
   const guideRef = useRef<HTMLDivElement>(null);
   const closeGuide = () => { setGuide(false); setReader({ guideSeen: true }); };
   useFocusTrap(guideRef, guide, closeGuide);
@@ -348,6 +353,9 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
 
       {moduleResult && (
         <div ref={moduleRef} role="dialog" aria-modal="true" aria-label={t("reader.moduleDone")} tabIndex={-1} className="absolute inset-0 z-[60] overflow-auto bg-white/95 p-4 pt-12 text-ink">
+          <div className="mx-auto mb-3 flex max-w-xl justify-end">
+            <button type="button" onClick={closeModule} className="btn btn-outline !py-1.5" aria-label={t("reader.closeResult")}>{t("reader.closeResult")}</button>
+          </div>
           <ModuleResult
             result={moduleResult}
             continueLabel={nextModule ? t("reader.nextModule") : t("common.backSeries")}
