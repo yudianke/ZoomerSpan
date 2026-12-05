@@ -86,7 +86,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   const started = performance.now();
   let res: Response;
   try {
-    res = await fetch(API_URL + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    res = await fetch(API_URL + path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch (error) {
     console.error("[quiz-api] network error", path, error);
     throw new Error(`Cannot reach the backend at ${API_URL}. Is it running?`);

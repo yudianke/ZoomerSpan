@@ -1,7 +1,7 @@
 # ZoomerSpan HTTP API v1
 
 Backend: `http://localhost:8000`. Interactive OpenAPI: `/docs`. Frontend development origin: `http://localhost:3000`.
-JSON is used except for upload. No authentication: this MVP has one local demonstration learner. Run on localhost.
+JSON is used except for upload. Authentication is optional (`AUTH_ENABLED=false` by default): without it this MVP has one local demonstration learner and anonymous `X-Learner-Id` progress. With `AUTH_ENABLED=true`, `POST /api/auth/register|login|logout` and `GET /api/auth/me` (always 200: `{auth_enabled, user, learner_id}`) manage an httpOnly `zs_session` cookie; per-learner routes use the account when a session exists, else `X-Learner-Id`. Run on localhost.
 
 ## Endpoints
 
@@ -155,7 +155,7 @@ Extraction results are available as soon as the upload returns. bbox values are 
 | GET | `/api/documents/{id}/pages/{n}/image?scale=1.5` | PNG of the page (scale 0.5-3, cached) |
 | GET | `/api/figures/{figure_id}` | figure image (WebP for photos, PNG for vector figures/tables), rendered lazily and cached |
 | GET | `/api/documents/{id}/locate?quote=&page=&section_id=` | `{page, method: exact|normalized|windows|block|fuzzy, width, height, bboxes, bboxes_pt}`; 404 if the quote is not found. Without `page`, searches the section's pages (or the whole document) |
-| POST | `/api/documents/{id}/sections/{sid}/generate` | body `{genre?, difficulty?, regenerate?, output_language?, keep_terms_in_source_language?}`. Cached -> `{status:"ready", chapter}`; else queues a `generate_section` job -> `{status, job_id}` (poll `/api/jobs/{job_id}`; `result` is the Chapter). `?wait=true` returns the Chapter inline |
+| POST | `/api/documents/{id}/sections/{sid}/generate` | body `{genre?, difficulty?, regenerate?, output_language?, keep_terms_in_source_language?}` (`output_language` defaults to and only supports `"en"`; other values are treated as `en` and logged). Cached -> `{status:"ready", chapter}`; else queues a `generate_section` job -> `{status, job_id}` (poll `/api/jobs/{job_id}`; `result` is the Chapter). `?wait=true` returns the Chapter inline |
 | GET | `/api/documents/{id}/sections/{sid}/generate` | latest cached Chapter (optionally filtered by `genre`, `difficulty`, `output_language`), else 404 |
 
 ```json
