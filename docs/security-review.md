@@ -11,7 +11,7 @@ Severity: **High** = exploitable by any visitor with real damage (cost, data, ou
 | SEC-10 | High | No authorization: every document, job and config is public | Fixed (accounts on) |
 | SEC-03 | Medium | `genre`/`difficulty` are free text (prompt injection, cache flood) | Fixed |
 | SEC-04 | Medium | Page-image render allows a pixel bomb | Fixed |
-| SEC-11 | Medium | PDF extraction timeout is cooperative; one hostile page can pin a thread | Open (mitigated) |
+| SEC-11 | Medium | PDF extraction timeout is cooperative; one hostile page can pin a thread | Fixed |
 | SEC-13 | Medium | Provider base URLs (SSRF) on the settings page | Guarded on zs-local; two hardening items open |
 | SEC-07 | Low | CORS: exposed headers, wildcard guard | Fixed |
 | SEC-08 | Low | Missing hardening headers | Fixed |
@@ -58,9 +58,10 @@ Severity: **High** = exploitable by any visitor with real damage (cost, data, ou
 - Fix: scale is clamped so the pixmap stays under 24 Mpx; pages that would need scale < 0.1 return 422. Figure rendering was already bounded (`zoom` capped to 1600 px on the long side in `pdf_extract.py`).
 - Tests: `test_sec04_huge_page_render_is_clamped`.
 
-### SEC-11 Medium, Open (mitigated): extraction timeout is cooperative
-- Where: `pdf_extract.py:234` checks `EXTRACT_TIMEOUT_SECONDS` between pages only; `page.get_text`, `get_drawings` and `cluster_drawings` on one hostile page (deeply nested content streams, up to 6000 drawings x clusters in the O(n*m) loop at `:259`) cannot be interrupted and the thread cannot be killed. File size (50 MB), page count (`MAX_PDF_PAGES` 600), encrypted/repaired PDFs and non-PDF bytes are already rejected (`documents.py`).
-- Mitigation shipped: at most 3 uploads in flight (SEC-02), so a stuck extraction cannot exhaust the thread pool. Recommended: run extraction in a subprocess (`multiprocessing`, `timeout=EXTRACT_TIMEOUT_SECONDS`, `RLIMIT_AS`) before opening to untrusted users. Owner: zs-pdf-extract.
+### SEC-11 Medium, Fixed: extraction runs in a killable child process
+- Before: `pdf_extract.py` checked `EXTRACT_TIMEOUT_SECONDS` between pages only, so one hostile page could pin a server thread.
+- Fix: `services/extract_proc.py` parses and extracts in a spawned child process (`EXTRACT_SUBPROCESS=true`, default). The parent waits at most `EXTRACT_HARD_TIMEOUT_SECONDS` (default 120, plus the OCR budget when OCR is on), kills the child and answers `422` ("took too long ... stopped"); a crashed child gives `422`, all slots busy gives `503`. At most `EXTRACT_PROCESSES` (2) children run at once, and on Linux the child gets `RLIMIT_AS = EXTRACT_MEMORY_MB` (3072). Cost: about 0.5 s per upload (232-page book: 1.0 s in-process, about 1.5 s with the child).
+- Tests: `backend/tests/test_extract_proc.py` (a hung child is killed and the pid is gone, crashed/failing child, upload parity with in-process, 422 on a hanging parser).
 
 ### SEC-13 Medium, Guarded on `feature/zs-local`: SSRF through provider base URLs
 - main: `LLM_BASE_URL`, `EMBEDDING_BASE_URL`, `OPENAI_BASE_URL` are operator environment variables only; no request can set them. OK.
