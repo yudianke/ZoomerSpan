@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException
 
 from .config import Settings
 from .db import Database
+from .knowledge import install as install_knowledge
 from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, DocumentOut, DocumentSummary, ErrorResponse,
                       GenerateRequest, HealthResponse, PageOut, Preferences, ReferenceOut, SectionOut, UploadResponse,
                       figure_out, public_chapter)
@@ -67,6 +68,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     async def unexpected_error(_, error):
         log.error("request_failed error_type=%s", type(error).__name__)
         return JSONResponse(status_code=500, content={"detail": "An internal error occurred. Please retry."})
+
+    install_knowledge(app)
 
     @app.get("/api/health", response_model=HealthResponse)
     async def health():
