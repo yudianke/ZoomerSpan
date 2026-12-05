@@ -12,7 +12,7 @@ const PPC = 20; // pages per chapter in the big sample textbook
 const GENERATE_MS = 4000;
 
 type SectionState = { status: SectionStatus; readyAt?: number; prefs?: GeneratePrefs };
-type Store = { docs: DocumentDetail[]; created: Record<string, string>; sections: Record<string, Record<string, SectionState>> };
+type Store = { docs: DocumentDetail[]; created: Record<string, string>; archived?: Record<string, string>; sections: Record<string, Record<string, SectionState>> };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -54,10 +54,27 @@ function detail(store: Store, id: string): DocumentDetail {
   return { ...doc, created_at: store.created[id], sections: doc.sections.map((s) => ({ ...s, status: statusOf(store.sections[id]?.[s.id]) })) };
 }
 
-export async function listDocuments(): Promise<DocSummary[]> {
+export async function listDocuments(archived = false): Promise<DocSummary[]> {
   await sleep(120);
   const s = load();
-  return s.docs.map((d) => ({ id: d.id, title: d.title, page_count: d.page_count, created_at: s.created[d.id], section_count: d.sections.length }));
+  return s.docs
+    .filter((d) => !!s.archived?.[d.id] === archived)
+    .map((d) => ({ id: d.id, title: d.title, page_count: d.page_count, created_at: s.created[d.id], section_count: d.sections.length, archived_at: s.archived?.[d.id] ?? null }));
+}
+
+/** Mock of DELETE / restore / PATCH: edits the stored shelf, deletes nothing. */
+export async function manageDocument(id: string, change: { archived?: boolean; title?: string }): Promise<void> {
+  await sleep(60);
+  const s = load();
+  const doc = s.docs.find((d) => d.id === id);
+  if (!doc) throw Object.assign(new Error("Document not found."), { status: 404 });
+  if (change.archived !== undefined) {
+    s.archived = { ...s.archived };
+    if (change.archived) s.archived[id] ??= new Date().toISOString();
+    else delete s.archived[id];
+  }
+  if (change.title) doc.title = change.title;
+  save(s);
 }
 
 export async function getDocument(id: string): Promise<DocumentDetail> {

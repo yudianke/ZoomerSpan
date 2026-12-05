@@ -125,6 +125,11 @@ class DocumentSummary(BaseModel):
     section_count: int
     cover_url: str | None = None
     cover_color: str | None = None
+    archived_at: datetime | None = None
+
+
+class RenameBody(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
 
 
 class BlockOut(BaseModel):

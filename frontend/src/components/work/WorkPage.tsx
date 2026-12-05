@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Cover from "@/components/Cover";
 import { useDoc } from "@/components/doc/DocContext";
 import StatusDot from "@/components/doc/StatusDot";
-import { getSectionChapter, getStory } from "@/lib/docs-api";
+import { getSectionChapter, getStory, renameDocument } from "@/lib/docs-api";
+import InlineRename from "@/components/library/InlineRename";
 import { ContinueLearning, ModeSelector, ProgressBar, SectionStatusBadge } from "@/components/progress";
 import { buildModules, lessonsOf, unlockHint, type LessonState } from "@/lib/learning";
 import { useLearning } from "@/lib/useLearning";
@@ -28,7 +29,8 @@ export default function WorkPage() {
 
 function WorkPageInner() {
   const { id } = useParams<{ id: string }>();
-  const { doc } = useDoc();
+  const { doc, reload } = useDoc();
+  const [renaming, setRenaming] = useState(false);
   const p = useDocProgress(id);
   const mods = useMemo(() => buildModules(doc), [doc]);
   const lessons = useMemo(() => lessonsOf(mods), [mods]);
@@ -76,7 +78,19 @@ function WorkPageInner() {
         <SectionBoundary name="cover"><Cover title={doc.title} src={doc.cover_url} color={doc.cover_color} eager className="w-40 md:w-full" /></SectionBoundary>
         <div>
           <p className="text-sm font-bold uppercase tracking-wide text-brand">{t("work.series")}</p>
-          <h1 className="text-3xl font-bold sm:text-4xl">{doc.title}</h1>
+          {renaming ? (
+            <InlineRename
+              value={doc.title} className="text-2xl sm:text-3xl" onCancel={() => setRenaming(false)}
+              onSave={async (title) => { await renameDocument(id, title); setRenaming(false); reload(); }}
+            />
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="text-3xl font-bold sm:text-4xl">{doc.title}</h1>
+              <button type="button" onClick={() => setRenaming(true)} aria-label={t("library.rename")} title={t("library.rename")} className="rounded-full bg-white px-3 py-1 text-sm font-bold text-brand hover:bg-soft">
+                <span aria-hidden="true">✎ </span>{t("library.rename")}
+              </button>
+            </div>
+          )}
           <p className="mt-2 max-w-2xl text-muted">
             {t("work.intro", { pages: doc.page_count, modules: mods.length, lessons: lessons.length })}
           </p>

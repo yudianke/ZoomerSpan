@@ -98,7 +98,9 @@ export type Section = {
 };
 export type DocSummary = { id: string; title: string; page_count: number; created_at: string; section_count: number;
   /** Real cover from the PDF (backend GET /api/documents/{id}/cover); null/absent = use the generated cover. */
-  cover_url?: string | null; cover_color?: string | null };
+  cover_url?: string | null; cover_color?: string | null;
+  /** Set when the learner removed the document from the shelf (backend soft delete); null/absent = on the shelf. */
+  archived_at?: string | null };
 export type DocumentDetail = {
   id: string;
   title: string;
