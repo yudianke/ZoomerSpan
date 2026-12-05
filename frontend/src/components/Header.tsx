@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { ReadingSettings } from "./a11y";
-import LangSwitch from "@/i18n/LangSwitch";
 import { useT } from "@/i18n/useI18n";
 import ModeBadge from "./ModeBadge";
 import ReviewNavLink from "./review/ReviewNavLink";
@@ -26,7 +25,6 @@ export default function Header() {
             <Link href="/settings" className="font-bold hover:text-brand">{t("nav.settings")}</Link>
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            <LangSwitch />
             <ModeBadge />
             <ReadingSettings />
             <Link href="/library#upload" className="btn btn-primary max-sm:px-3">{t("nav.upload")}</Link>

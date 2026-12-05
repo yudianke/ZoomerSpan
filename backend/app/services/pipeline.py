@@ -8,6 +8,7 @@ from app.schemas import Concept, Draft, ValidationResult
 from . import demo
 from .adapters import AgentGateway, VisualGateway
 from .errors import ServiceError
+from .library import language_options
 
 log = logging.getLogger(__name__)
 
@@ -105,8 +106,7 @@ class Pipeline:
                       "earlier_story": document.get("earlier_story") or []}
             if bible_view:
                 extras["story_bible"] = bible_view
-            if language:  # only non-default language settings reach the agent (and its cache key)
-                extras.update(language)
+            extras.update(language or language_options())  # output_language is always "en"
             raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
                                          previous_chapter=prior_draft, feedback=feedback, optional=extras, **cast_kwargs)
             draft = validate_draft(raw, concepts, prior_draft)
