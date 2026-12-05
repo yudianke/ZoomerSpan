@@ -108,6 +108,38 @@ style (`manga` B&W Japanese, `manhwa` color webtoon, `comic` American) and a gen
   no paid call is made. The pipeline uses a document's cast once it exists (opening or editing it creates
   it); set `CAST_ENABLED=false` to ignore casts. Per-image time and token usage are logged.
 
+## Hand-drawn SVG placeholders (`sketch.py`)
+
+Whenever real art is unavailable (`APP_MODE=demo`, no image provider, a failed or timed-out provider call, a cast
+portrait that cannot be drawn live) the app draws a **sketchy SVG** instead of a flat block. It is generated in
+pure Python (no new dependency) from the panel itself:
+
+- `render_panel_svg(panel, cast, style, seed=None, index=None)`: an 800x600 cell (4:3, one cell of a four-cell strip) with
+  wobbly double-line strokes plus an `feTurbulence`/`feDisplacementMap` filter, stick-figure characters (hair, hair colour,
+  skin, outfit, glasses, goggles, scarf, backpack, hair clip, robot/fox/dragon shapes read from the cast's `appearance`
+  and `palette`), speech bubbles with the real dialogue (word wrap, `emphasis` terms in bold red, at most 2 bubbles per
+  cell, tail to the speaker), props from scene keywords (sun, moon, cloud, rain, tree, plant, water, fish, frog, bird,
+  insect, animal, flask, microscope, book, mountain, tower, bridge, lightbulb, clock, house, planet, board, apple, heart),
+  speed lines and a key-term ribbon. The strip beat (`panel['beat']` or `arc_beat`, else `index % 4`, else the number in a
+  `p<N>` id; `ki/sho/ten/ketsu`) shapes the picture: `ten` gets focus lines, an impact burst and a "!" mark, `ketsu`
+  a face close-up of the last speaker.
+- `render_character_svg(character, seed=None, style=None)`: a square full-body reference sketch (cast portrait placeholder).
+- Style follows the cast: `manga` is black and white with screentone fills, `manhwa` and `comic` use flat colour
+  (`comic` adds halftone dots and bolder lines). Unknown styles fall back to `manhwa`.
+- Deterministic: the same panel id (plus optional `seed`) always gives the same bytes; a character's look depends only on
+  its own id/name/appearance/palette, so it is identical in every panel and in its portrait.
+- Safe and accessible: all text is XML-escaped and stripped of control characters; the output never contains script,
+  links, images or `foreignObject`. The root has `role="img"`, a `<title>` (the panel `alt_text`) and a `<desc>` with scene
+  and the full dialogue. Missing or malformed panel/cast fields fall back to defaults instead of raising.
+
+Placeholder paths: `render_panels` (provider failure, demo mode without a bundled asset, no provider; writes
+`/media/<chapter>/<panel>.svg` and removes a stale `.webp`), `VisualGateway` in `services/adapters.py` (renderer crash or
+unusable image; the pipeline's demo mode also calls `VisualGateway.sketch`), and `cast_refs.placeholder_portrait`
+(`/media/cast/<doc>/<id>-<hash>.svg`; sketch portraits are never attached as reference images). StaticFiles serves them as
+`image/svg+xml`; the frontend shows them in a plain `<img>`. `visual_mode` stays `placeholder`: sketches are never
+presented as live art. Preview: `python -m backend.app.visuals.sketch_samples [dir]` writes sample panels, portraits and an
+`index.html` (default `/tmp/zs-svg-samples`).
+
 ## References
 
 [OpenAI Images API](https://developers.openai.com/api/docs/guides/image-generation)

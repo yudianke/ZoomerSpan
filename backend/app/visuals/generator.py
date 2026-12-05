@@ -9,7 +9,8 @@ import time
 from pathlib import Path
 from .prompts import cast_panel_prompt, panel_prompt
 from .providers import image_model, make_client, panel_size, provider_configured
-from .storage import DEFAULT_MEDIA_ROOT, DEMO_ROOT, atomic_write, identifier, optimize, placeholder
+from .sketch import render_panel_svg
+from .storage import DEFAULT_MEDIA_ROOT, DEMO_ROOT, atomic_write, identifier, optimize
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +39,8 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
         for i, (_, present) in enumerate(built):
             for c in present:
                 try:
+                    if Path(c['ref_path']).suffix.lower() == '.svg':  # sketch portraits are not photographic references
+                        continue
                     refs[i].append((c['id'], Path(c['ref_path']).read_bytes()))
                 except (KeyError, TypeError, OSError):
                     log.info('Cast reference missing for %s/%s', chapter_id, c.get('id'))
@@ -62,14 +65,14 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
     images, statuses, errors = {}, {}, {}
     reference = None
     try:
-        async def one(panel, prompt, panel_refs):
+        async def one(index, panel, prompt, panel_refs):
             nonlocal reference
             pid = panel['id']
             ref_key = ','.join(hashlib.sha256(b).hexdigest() for _, b in panel_refs)
             # Cache key = model + prompt + hashes of the reference images (unchanged when no cast).
             digest = hashlib.sha256((model + '\n' + size + '\n' + prompt + ('\n' + ref_key if ref_key else '')).encode()).hexdigest()
             cache = root / '_cache' / (digest + '.webp')
-            target = folder / (pid + '.webp')
+            ext = '.webp'
             data = None
             status = 'placeholder'
             if cache.exists():
@@ -112,11 +115,18 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
                     data = optimize(asset.read_bytes())
                     status = 'cached'
             if data is None:
-                data = placeholder(pid)
+                # No real art: a deterministic hand-drawn SVG sketch of this very panel (text stays in the SVG).
+                sketch_style = (cast or {}).get('style') or draft.get('visual_style', 'manhwa')
+                data = render_panel_svg(panel, cast or draft, sketch_style, index=index).encode('utf-8')
+                ext = '.svg'
+                log.info('Panel %s/%s placeholder sketch bytes=%d', chapter_id, pid, len(data))
             elif status in ('live', 'cached') and reference is None:
                 reference = data
-            atomic_write(target, data)
-            images[pid] = '/media/' + chapter_id + '/' + pid + '.webp'
+            atomic_write(folder / (pid + ext), data)
+            for other in ('.webp', '.svg'):  # a stale file of the other kind would shadow this one
+                if other != ext:
+                    (folder / (pid + other)).unlink(missing_ok=True)
+            images[pid] = '/media/' + chapter_id + '/' + pid + ext
             statuses[pid] = status
 
         # Panels are drawn in order (strip 1 first). With a cast every panel stands alone, so PANEL_CONCURRENCY
@@ -129,7 +139,7 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
                 await one(*args)
 
         started_all = time.monotonic()
-        await asyncio.gather(*(gated(p, q, r) for p, q, r in zip(panels, prompts, refs)))
+        await asyncio.gather(*(gated(i, p, q, r) for i, (p, q, r) in enumerate(zip(panels, prompts, refs))))
         log.info('Chapter %s rendered panels=%d concurrency=%d ms=%d modes=%s', chapter_id, len(panels), limit,
                  (time.monotonic() - started_all) * 1000, sorted(set(statuses.values())))
     finally:
