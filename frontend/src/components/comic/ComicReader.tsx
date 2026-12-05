@@ -11,7 +11,8 @@ import { ModuleResult, RewardLayer } from "@/components/progress";
 import Quiz from "@/components/Quiz";
 import ProgressBar from "@/components/work/ProgressBar";
 import { useT } from "@/i18n/useI18n";
-import type { QuizCompletion } from "@/lib/api/quiz";
+import InlineCheck from "@/components/quiz/InlineCheck";
+import { inlineQuestions, type QuizCompletion, type QuizItem } from "@/lib/api/quiz";
 import { buildModules, lessonsOf, skipQuiz } from "@/lib/learning";
 import { log, logError } from "@/lib/log";
 import { DEFAULT_READER, patchSection, updateProgress, useDocProgress, type ReaderSettings } from "@/lib/progress";
@@ -19,6 +20,7 @@ import type { Learning } from "@/lib/useLearning";
 import type { Mastery, SectionChapter } from "@/lib/types";
 import { Concepts, PanelCard } from "./ChapterView";
 
+const GUIDE_KEY = "zs.reader.guideSeen";
 const READ_REPORT_STEP = 20; // report reading progress every 20 percentage points...
 const READ_REPORT_GAP_MS = 4000; // ...but never more often than this
 
@@ -42,7 +44,8 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
   const [cur, setCur] = useState(() => Math.min(total, Math.max(0, saved?.panel ?? 0)));
   const [menu, setMenu] = useState(false);
   const [peek, setPeek] = useState<Citation | null>(null);
-  const [guide, setGuide] = useState(() => !settings.guideSeen && settings.view === "paged" && settings.taps);
+  // The tap guide shows once ever (any series): it is marked as seen the moment it appears.
+  const [guide, setGuide] = useState(() => typeof localStorage !== "undefined" && !settings.guideSeen && localStorage.getItem(GUIDE_KEY) !== "1" && settings.view === "paged" && settings.taps);
   const [quizDone, setQuizDone] = useState(false);
   const [mastery, setMastery] = useState<Mastery>({});
   const [error, setError] = useState("");
@@ -50,6 +53,8 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
   const scrolled = useRef(false);
   const sent = useRef({ pct: 0, at: 0, end: false });
   const reduce = useReducedMotion();
+
+  useEffect(() => { if (guide) localStorage.setItem(GUIDE_KEY, "1"); }, [guide]);
 
   const remember = useCallback((n: number) => {
     setCur(n);
@@ -127,6 +132,41 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
     return () => { document.body.style.overflow = ""; };
   }, []);
 
+  // Earlier generated lessons feed the spaced-review questions of this quiz.
+  const reviewIds = useMemo(() => {
+    const idx = doc.sections.findIndex((x) => x.id === sid);
+    return doc.sections.slice(0, Math.max(0, idx)).filter((x) => x.status === "ready" && x.chapter_id && x.chapter_id !== chapter.chapter_id).slice(-3).map((x) => x.chapter_id!);
+  }, [doc.sections, sid, chapter.chapter_id]);
+
+  // Practice checks between panels: ungraded retrieval questions, placed after the last panel that teaches their concept.
+  const [practice, setPractice] = useState<Record<number, QuizItem>>({});
+  useEffect(() => {
+    if (total < 3) return;
+    let live = true;
+    const want = Math.min(3, Math.max(1, Math.floor(total / 3)));
+    inlineQuestions(chapter.chapter_id, undefined, want)
+      .then(({ items }) => {
+        if (!live) return;
+        const slots: Record<number, QuizItem> = {};
+        items.slice(0, want).forEach((item, n) => {
+          let at = -1;
+          chapter.panels.forEach((pn, i) => { if (pn.concept_ids.includes(item.concept_id)) at = i; });
+          if (at < 0) at = Math.round(((n + 1) * total) / (items.length + 1)) - 1;
+          while (slots[at] && at < total - 1) at++;
+          if (!slots[at]) slots[at] = item;
+        });
+        log("practice checks placed", chapter.chapter_id, Object.keys(slots).join(","));
+        setPractice(slots);
+      })
+      .catch((e) => logError("practice questions failed", e));
+    return () => { live = false; };
+  }, [chapter.chapter_id, chapter.panels, total]);
+
+  function onPractice(item: QuizItem, graded: { correct: boolean } | null) {
+    if (!graded) return;
+    void report(sid, { quiz_kind: "practice", quiz_passed: graded.correct, concepts: [{ id: item.concept_name, correct: graded.correct }] });
+  }
+
   const prev = lessons[lessonIndex - 1];
   const next = lessons[lessonIndex + 1];
   const nextLocked = next ? view.sections[next.id]?.status === "locked" : false;
@@ -170,7 +210,7 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
         <p className="text-sm font-bold uppercase text-brand">{t("reader.endLabel")}</p>
         <h2 className="text-3xl font-bold">{section.title}</h2>
       </div>
-      <Concepts chapter={chapter} mastery={mastery} docId={docId} />
+      <Concepts chapter={chapter} mastery={mastery} docId={docId} onSource={(c) => setPeek({ ...c, sectionId: sid })} />
       <div className="rounded-xl bg-white p-3 text-ink empty:hidden"><ConceptChips documentId={docId} sectionId={sid} /></div>
       <div className="text-ink">
         <Quiz
@@ -180,7 +220,8 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
           onComplete={onQuizComplete}
           onSkip={skipQuizNow}
           onOpenPanel={openPanel}
-          onOpenPage={(page) => setPeek({ page, label: `p.${page}` })}
+          reviewChapterIds={reviewIds}
+          onOpenPage={(page, sectionId, quote) => setPeek({ page, quote, sectionId: sectionId ?? sid, label: `p.${page}` })}
         />
       </div>
       {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 font-bold text-red-800">{error}</p>}
@@ -240,13 +281,13 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
         ) : settings.view === "scroll" ? (
           <div className="space-y-6">
             {chapter.panels.map((panel, i) => (
-              <div key={panel.id} data-page={i}><PanelCard panel={panel} index={i} chapter={chapter} docId={docId} eager={i < 2} onSource={(c) => setPeek({ ...c })} /></div>
+              <div key={panel.id} data-page={i}><PanelCard panel={panel} index={i} chapter={chapter} docId={docId} eager={i < 2} onSource={(c) => setPeek({ ...c })} />{practice[i] && <div className="mx-auto mt-4 max-w-2xl text-ink"><InlineCheck chapterId={chapter.chapter_id} question={practice[i]} reveal={cur > i} onAnswer={(a, g) => onPractice(practice[i], g)} /></div>}</div>
             ))}
             {endPage}
           </div>
         ) : cur < total ? (
           <div className="flex min-h-full items-center">
-            <div className="w-full" aria-live="polite"><PanelCard key={chapter.panels[cur].id} panel={chapter.panels[cur]} index={cur} chapter={chapter} docId={docId} eager onSource={(c) => setPeek({ ...c })} /></div>
+            <div className="w-full" aria-live="polite"><PanelCard key={chapter.panels[cur].id} panel={chapter.panels[cur]} index={cur} chapter={chapter} docId={docId} eager onSource={(c) => setPeek({ ...c })} />{practice[cur] && <div className="mx-auto mt-4 max-w-2xl text-ink"><InlineCheck key={practice[cur].id} chapterId={chapter.chapter_id} question={practice[cur]} onAnswer={(a, g) => onPractice(practice[cur], g)} /></div>}</div>
           </div>
         ) : (
           endPage

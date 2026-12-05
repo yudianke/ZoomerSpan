@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { locateQuote, type Located } from "@/lib/api/locate";
 import PageReader from "./PageReader";
 import type { Citation, PageHighlight } from "./types";
 
@@ -25,10 +26,29 @@ export default function CitationPeek({ documentId, citation, onOpenFull, onClose
     setPage(citation.page);
   }
 
-  const highlight = useMemo<PageHighlight>(
-    () => ({ page: citation.page, quote: citation.quote, bbox: citation.bbox, bboxes: citation.bboxes }),
-    [citation],
-  );
+  // The backend's /locate answer wins; if it finds nothing (or is unreachable) PageView fuzzy-matches the quote on the text layer.
+  const quote = citation.quote?.trim() ?? "";
+  const hasBoxes = !!(citation.bbox || citation.bboxes?.length);
+  const askKey = `${documentId}:${citation.page}:${citation.sectionId ?? ""}:${quote}`;
+  const [located, setLocated] = useState<{ key: string; hit: Located | null } | null>(null);
+  useEffect(() => {
+    if (!quote || hasBoxes) return;
+    let alive = true;
+    locateQuote(documentId, quote, { page: citation.page, sectionId: citation.sectionId }).then((hit) => {
+      if (!alive) return;
+      console.info(`[zs] citation-peek locate ${hit ? `${hit.method} p${hit.page} x${hit.bboxes.length}` : "none, fuzzy fallback"}`);
+      setLocated({ key: askKey, hit });
+      if (hit) setPage(hit.page);
+    });
+    return () => { alive = false; };
+  }, [askKey, documentId, quote, hasBoxes, citation.page, citation.sectionId]);
+
+  const highlight = useMemo<PageHighlight>(() => {
+    if (hasBoxes) return { page: citation.page, bbox: citation.bbox, bboxes: citation.bboxes };
+    if (!quote) return { page: citation.page };
+    if (located?.key !== askKey) return { page: citation.page }; // /locate still pending: no guess yet
+    return located.hit ? { page: located.hit.page, bboxes: located.hit.bboxes } : { page: citation.page, quote };
+  }, [citation.page, citation.bbox, citation.bboxes, quote, hasBoxes, located, askKey]);
 
   useEffect(() => {
     console.info(`[zs] citation-peek open doc=${documentId} page=${citation.page}`);
