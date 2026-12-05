@@ -61,6 +61,11 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
                        allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
     app.include_router(progress_router)
+    try:  # spaced repetition needs the `fsrs` package (see requirements.txt); the rest of the API works without it
+        from .review import router as review_router
+        app.include_router(review_router)
+    except ImportError as error:
+        log.warning("review disabled, missing dependency: %s", error)
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")
 
     @app.exception_handler(ServiceError)
