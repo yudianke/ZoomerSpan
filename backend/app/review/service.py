@@ -61,8 +61,7 @@ class ReviewService:
 
     def quiz_attempts(self, learner_id: str, chapters: list[dict]) -> list[dict]:
         """quiz_attempts of this learner on this document's chapters (table belongs to the quiz feature).
-        The quiz API defaults user_id to "demo" when the client does not send the learner id; use those rows
-        when the learner has none of their own."""
+        The quiz API stores the caller's learner id (account id or X-Learner-Id) as user_id; rows of other learners are never read."""
         if not inspect(self.db.engine).has_table("quiz_attempts") or not chapters:
             return []
         ids = [c["id"] for c in chapters]
@@ -70,7 +69,7 @@ class ReviewService:
         query = text(f"SELECT chapter_id, concept, question_id, correct FROM quiz_attempts WHERE user_id=:u AND chapter_id IN ({marks}) ORDER BY id")
         params = {f"c{i}": cid for i, cid in enumerate(ids)}
         with self.db.sessions() as s:
-            for user in (learner_id, "demo"):
+            for user in (learner_id,):
                 rows = s.execute(query, {**params, "u": user}).mappings().all()
                 if rows:
                     return [{"chapter_id": r["chapter_id"], "concept": r["concept"], "question_id": r["question_id"], "correct": bool(r["correct"])} for r in rows]
