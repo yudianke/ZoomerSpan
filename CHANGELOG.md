@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- `/review` page: flip cards, four self-grades (Again, Hard, Good, Easy; keys 1-4), end-of-session settlement with "N more tomorrow", and a Header "Review" link with a red due-count dot.
 - OCR for scanned and garbled-font PDF pages (`OCR_PROVIDER=llm|tesseract|off`, `OCR_MODEL`, `OCR_MAX_PAGES`): pages with no text layer or low `text_quality` get bbox text blocks that flow into sections, references, page highlights and citation lookup; results are cached per file hash and page, raw LLM responses are saved to disk.
 - Quiz retries always serve fresh questions (reshuffled options, new numbers, moved cloze blanks, rephrased short answers) and log when they fall back to repeats; quiz and progress now share one pass mark, `QUIZ_PASS_THRESHOLD` (default 70%).
 - Accessibility: text version of every comic (scene, dialogue, source page per panel) with a Comic/Text switch, reading settings (text size, line spacing, Atkinson Hyperlegible / OpenDyslexic fonts, high contrast, reduced motion; saved locally, applied app-wide), read-aloud with the browser speech engine (per-panel highlight, speed and voice), skip link, landmarks, live-region announcements, and axe fixes on the main pages.
