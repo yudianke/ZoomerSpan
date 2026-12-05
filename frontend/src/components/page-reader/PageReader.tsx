@@ -290,7 +290,7 @@ export default function PageReader({ documentId, page, onPageChange, highlight, 
   const btn = "rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm font-semibold text-brand hover:bg-sky disabled:opacity-40 disabled:hover:bg-white";
 
   return (
-    <div className={`flex h-full min-h-96 w-full flex-col overflow-hidden rounded-2xl border border-line bg-white ${className}`} data-testid="page-reader">
+    <div className={`flex h-[calc(100dvh-7rem)] min-h-96 w-full flex-col overflow-hidden rounded-2xl border border-line bg-white ${className}`} data-testid="page-reader">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-white px-3 py-2">
         <button type="button" className={`${btn} md:hidden ${compact ? "hidden" : ""}`} onClick={() => setThumbsOpen(!thumbsOpen)} aria-pressed={thumbsOpen} aria-label="Toggle thumbnails">
@@ -376,7 +376,7 @@ export default function PageReader({ documentId, page, onPageChange, highlight, 
       <div className="relative flex min-h-0 flex-1">
         {/* Thumbnail strip: sidebar on desktop, overlay drawer on mobile */}
         {thumbsOpen && count > 0 && (
-          <aside className="absolute inset-y-0 left-0 z-10 w-28 border-r border-line bg-white shadow-lg md:static md:shadow-none">
+          <aside className="absolute inset-y-0 left-0 z-10 w-28 border-r border-line bg-white shadow-lg md:relative md:inset-auto md:shrink-0 md:shadow-none">
             <Thumbnails
               documentId={documentId}
               count={count}
