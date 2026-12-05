@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Faster ComfyUI panels (about 17 s per four-panel strip, was about 25 s): references only for characters in the panel, 512 px reference resolution, 6 steps; panels without characters skip references.
 - Panels render as landscape yonkoma frames (`PANEL_WIDTH`/`PANEL_HEIGHT`, size in the cache key) with a per-beat composition hint.
 - A chapter's genre is the request's genre (the cast genre is only the default), and it is stored as used.
 - Cast art-style and genre labels are English (Manga (B&W), Manhwa / Webtoon (color), Western comic; Adventure, Mystery, School, Sci-fi, Fantasy).

@@ -26,9 +26,9 @@ DEFAULTS = {
     'COMFYUI_UNET': 'qwen_image_2.1_turbo_int8_convrot.safetensors',
     'COMFYUI_CLIP': 'qwen3vl_8b_int8_convrot.safetensors',
     'COMFYUI_VAE': 'qwen_image_2.1_vae_bf16.safetensors',
-    'COMFYUI_STEPS': '8',
+    'COMFYUI_STEPS': '6',
     'COMFYUI_CFG': '1',
-    'COMFYUI_REF_RESOLUTION': '768',
+    'COMFYUI_REF_RESOLUTION': '512',
     'COMFYUI_STYLE_PREFIX': 'One single full-frame illustration (no collage, no panel borders), polished comic art, clean line art, vivid colors, clear readable composition. ',
     'COMFYUI_NEGATIVE': 'text, letters, words, captions, speech bubbles, watermark, logo, signature, blurry, low quality, deformed hands',
 }
@@ -40,7 +40,8 @@ def setting(name):
 
 def model_name():
     """Used in cache keys so switching provider/model never serves stale art."""
-    return 'comfyui:' + setting('COMFYUI_UNET').removesuffix('.safetensors')
+    return ('comfyui:' + setting('COMFYUI_UNET').removesuffix('.safetensors')
+            + f":s{setting('COMFYUI_STEPS')}:r{setting('COMFYUI_REF_RESOLUTION')}")
 
 
 def build_workflow(prompt, *, width, height, seed, ref_names=()):
