@@ -10,13 +10,14 @@ from unittest.mock import patch
 from . import (AgentError, extract_knowledge, generate_chapter, personalize, public_chapter,
                validate_chapter)
 from . import grounding
-from .schemas import Chapter, Knowledge, Review
+from . import bible as bible_mod
+from .schemas import Bible, Chapter, Knowledge, Review
 
 SAMPLES = Path(__file__).resolve().parent / 'samples'
 SAMPLE = json.loads((SAMPLES / 'pipeline.json').read_text())
 PAGES = [(SAMPLES / 'source.txt').read_text()]
 CHAPTER = copy.deepcopy({k: SAMPLE['chapter'][k] for k in
-                         ('title', 'characters', 'panels', 'segments', 'story_summary', 'quiz')})
+                         ('title', 'characters', 'panels', 'segments', 'story_summary', 'arc', 'quiz')})
 for _panel in CHAPTER['panels']:  # "verified" is added by the story agent, never by the model
     for _src in [_panel['source'], *_panel['sources']]:
         _src.pop('verified', None)
@@ -48,7 +49,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.tmp.cleanup()
 
     def test_schemas_are_strict(self):
-        for model in (Knowledge, Chapter, Review):
+        for model in (Knowledge, Chapter, Review, Bible):
             schema = model.model_json_schema()
             for node in [schema, *schema.get('$defs', {}).values()]:
                 self.assertFalse(node['additionalProperties'])
@@ -150,14 +151,12 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_story_and_quiz_carry_output_language(self):
         api = Fake(CHAPTER)
         await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api, pages=PAGES,
-                               output_language='zh-CN', keep_terms_in_source_language=True)
+                               keep_terms_in_source_language=True)
         payload = json.loads(api.calls[0]['input'])
-        self.assertEqual(payload['output_language'], 'zh-CN')
+        self.assertEqual(payload['output_language'], 'en')
         self.assertTrue(payload['keep_terms_in_source_language'])
         self.assertIn('source.quote', json.dumps(api.calls[0]))
-        plain = Fake(CHAPTER)
-        await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=plain, pages=PAGES)
-        self.assertNotIn('output_language', json.loads(plain.calls[0]['input']))
+        self.assertIn('All learner-facing text', json.dumps(api.calls[0]))
 
     async def test_validation_flags_quote_not_on_page(self):
         draft = copy.deepcopy(SAMPLE['chapter'])
@@ -237,6 +236,63 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         quote = grounding.snippet(long, 'Sentence number 12')
         self.assertIn(quote, long)
         self.assertTrue(15 <= len(quote.split()) <= 40)
+
+    async def test_story_rejects_broken_arc(self):
+        bad = copy.deepcopy(CHAPTER)
+        for panel, beat in zip(bad['panels'], ['ki', 'ten', 'sho', 'ketsu']):
+            panel['arc_beat'] = beat
+        bad['arc']['hook'] = ' '
+        api = Fake(bad, CHAPTER)
+        chapter = await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api)
+        self.assertIn('arc_beat must run ki, sho, ten, ketsu', api.calls[1]['input'])
+        self.assertIn('arc.hook is required', api.calls[1]['input'])
+        self.assertEqual([p['arc_beat'] for p in chapter['panels']], ['ki', 'sho', 'ten', 'ketsu'])
+
+    async def test_story_takes_arc_title_from_bible(self):
+        view = {'logline': 'x', 'current_module': {'module_id': 'm1', 'arc_title': 'The Bridge Arc'}}
+        api = Fake(CHAPTER)
+        chapter = await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api, story_bible=view)
+        self.assertEqual(chapter['arc']['module_arc_title'], 'The Bridge Arc')
+        self.assertEqual(json.loads(api.calls[0]['input'])['story_bible']['logline'], 'x')
+
+    async def test_bible_make_view_update_public(self):
+        sections = [{'id': 'a', 'title': 'Intro', 'module_id': 'm1'}, {'id': 'b', 'title': 'Food', 'module_id': 'm1'},
+                    {'id': 'c', 'title': 'Energy', 'module_id': 'm2'}]
+        plan = {'logline': 'Two kids restore a meadow.', 'protagonist_goal': 'Save the meadow',
+                'central_conflict': 'The food chain is breaking', 'climax': 'They rebuild it',
+                'modules': [{'module_id': 'm9', 'arc_title': 'Ghost', 'summary': '', 'conflict': '', 'resolution': ''},
+                            {'module_id': 'm1', 'arc_title': 'Who eats whom', 'summary': 's', 'conflict': 'c', 'resolution': 'r'}],
+                'character_arcs': [{'name': 'Nova', 'role': 'protagonist', 'start': 'guesses', 'growth': 'tests', 'end': 'reasons'}],
+                'foreshadowing': [{'id': 'f1', 'text': 'a silent frog pond', 'pays_off_in_module': 'm2'}]}
+        bible = await bible_mod.make_bible('Meadow', sections, [{'id': 'nova', 'name': 'Nova', 'description': 'd'}],
+                                           client=Fake(plan))
+        self.assertEqual([m['module_id'] for m in bible['modules']], ['m1', 'm2'])  # unknown dropped, missing added
+        self.assertEqual(bible['progress']['sections'], [])
+        view = bible_mod.bible_view(bible, 'm1', 'Energy')
+        self.assertEqual(view['current_module']['arc_title'], 'Who eats whom')
+        self.assertEqual(view['unplanted_foreshadowing'][0]['id'], 'f1')
+        draft = copy.deepcopy(SAMPLE['chapter'])
+        draft['arc']['planted_foreshadowing'] = ['A silent frog pond']
+        draft['arc']['character_growth'] = ['Nova: stops guessing, now tests']
+        bible_mod.update_bible(bible, draft, 'a', 'm1')
+        bible_mod.update_bible(bible, draft, 'a', 'm1')  # regenerating a section is idempotent
+        self.assertEqual(len(bible['progress']['sections']), 1)
+        self.assertEqual([p['id'] for p in bible['progress']['planted']], ['f1'])
+        view = bible_mod.bible_view(bible, 'm1', 'Energy')
+        self.assertEqual([f['id'] for f in view['open_foreshadowing']], ['f1'])
+        self.assertEqual(view['unplanted_foreshadowing'], [])
+        draft['arc'].update(planted_foreshadowing=[], resolved_foreshadowing=['f1'])
+        bible_mod.update_bible(bible, draft, 'c', 'm2')
+        self.assertEqual(bible_mod.bible_view(bible, 'm2')['open_foreshadowing'], [])
+        public = bible_mod.public_bible(bible)
+        self.assertEqual(public['status'], 'ready')
+        self.assertNotIn('climax', public)
+        self.assertNotIn('foreshadowing', json.dumps(public))
+        self.assertTrue(public['modules'][0]['started'])
+        self.assertEqual(public['characters'][0]['latest_growth'], 'Nova: stops guessing, now tests')
+        self.assertEqual(bible_mod.public_bible(None)['status'], 'none')
+        with self.assertRaises(ValueError):
+            await bible_mod.make_bible('x', [])
 
     def test_public_chapter_hides_answer(self):
         quiz = public_chapter(SAMPLE['chapter'])['quiz']

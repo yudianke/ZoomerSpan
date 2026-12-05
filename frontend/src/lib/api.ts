@@ -12,7 +12,7 @@ export async function request<T>(path: string, init: RequestInit): Promise<T> {
   const started = performance.now();
   let res: Response;
   try {
-    res = await fetch(API_URL + path, init);
+    res = await fetch(API_URL + path, { credentials: "include", ...init });
   } catch (error) {
     console.error("[zs] network error", path, error);
     throw new Error(`Cannot reach the backend at ${API_URL}. Is it running?`);

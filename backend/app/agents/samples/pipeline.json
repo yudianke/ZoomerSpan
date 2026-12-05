@@ -85,7 +85,8 @@
     "emphasis": [
      "producers"
     ],
-    "role": "teach"
+    "role": "teach",
+    "arc_beat": "ki"
    },
    {
     "id": "p2",
@@ -120,7 +121,8 @@
     "emphasis": [
      "consumer"
     ],
-    "role": "teach"
+    "role": "teach",
+    "arc_beat": "sho"
    },
    {
     "id": "p3",
@@ -155,7 +157,8 @@
     "emphasis": [
      "energy passes"
     ],
-    "role": "teach"
+    "role": "teach",
+    "arc_beat": "ten"
    },
    {
     "id": "p4",
@@ -190,7 +193,8 @@
     "emphasis": [
      "food chain"
     ],
-    "role": "summary"
+    "role": "summary",
+    "arc_beat": "ketsu"
    }
   ],
   "quiz": {
@@ -220,7 +224,17 @@
     ]
    }
   ],
-  "story_summary": "Nova and Pip follow grass, a grasshopper and a frog through the meadow and draw the food chain."
+  "story_summary": "Nova and Pip follow grass, a grasshopper and a frog through the meadow and draw the food chain.",
+  "arc": {
+   "module_arc_title": "The Meadow Mystery",
+   "beat_summary": "Following who eats whom reveals the food chain.",
+   "hook": "Who eats the frog? Next: how energy shrinks along a food web.",
+   "planted_foreshadowing": [],
+   "resolved_foreshadowing": [],
+   "character_growth": [
+    "Pip: from naming animals to tracing energy."
+   ]
+  }
  },
  "validation": {
   "status": "passed",

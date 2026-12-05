@@ -58,7 +58,7 @@ class AuthService:
         return email, password
 
     # ---------------- accounts ----------------
-    def register(self, email, password, ip: str, anon_id: str | None) -> tuple[AuthUser, str, dict]:
+    def register(self, email, password, ip: str, anon_ids: list[str]) -> tuple[AuthUser, str, dict]:
         self._check(f"register:{ip}", self.settings.auth_register_max_per_window)
         email, password = self._credentials(email, password)
         self.limiter.hit(f"register:{ip}", self.settings.auth_rate_window_seconds)
@@ -72,9 +72,9 @@ class AuthService:
             raise ServiceError(409, "An account with this email already exists. Log in instead.") from None
         user = AuthUser(row.id, row.email, row.learner_id, row.created_at)
         log.info("auth_register user=%s email=%s", user.id, _tag(email))
-        return user, self._open_session(user), merge.merge_anonymous(self.db, anon_id, user.id, user.learner_id)
+        return user, self._open_session(user), self._merge(user, anon_ids)
 
-    def login(self, email, password, ip: str, anon_id: str | None) -> tuple[AuthUser, str, dict]:
+    def login(self, email, password, ip: str, anon_ids: list[str]) -> tuple[AuthUser, str, dict]:
         email, password = (email or "").strip().lower() if isinstance(email, str) else "", password
         pair, ip_key = f"login:{ip}:{email}", f"login-ip:{ip}"
         self._check(pair, self.settings.auth_login_max_attempts)
@@ -91,7 +91,14 @@ class AuthService:
         self.limiter.reset(pair)
         user = AuthUser(row.id, row.email, row.learner_id, row.created_at)
         log.info("auth_login user=%s email=%s", user.id, _tag(email))
-        return user, self._open_session(user), merge.merge_anonymous(self.db, anon_id, user.id, user.learner_id)
+        return user, self._open_session(user), self._merge(user, anon_ids)
+
+    def _merge(self, user: AuthUser, anon_ids: list[str]) -> dict:
+        total: dict = {}
+        for anon in anon_ids:
+            for key, value in merge.merge_anonymous(self.db, anon, user.id, user.learner_id).items():
+                total[key] = total.get(key, 0) + value
+        return total
 
     # ---------------- sessions ----------------
     def _open_session(self, user: AuthUser) -> str:
