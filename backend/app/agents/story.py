@@ -65,7 +65,7 @@ def structure_errors(chapter, concept_ids):
 
 async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, feedback=None,
                            *, client=None, cast=None, pages=None, document_id=None, retrieve=None,
-                           earlier_story=None, output_language=None, keep_terms_in_source_language=True):
+                           earlier_story=None, output_language="en", keep_terms_in_source_language=True):
     """Return a chapter shaped like assets/demo/chapter.json (includes the private answer).
 
     pages: the source pages ([{page, text, section_id?}]); panels cite verbatim quotes from them.
@@ -88,9 +88,9 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
         payload['feedback'] = feedback
     if context:
         payload['context'] = context
-    if output_language and output_language != 'auto':  # the quiz is part of the chapter, so it follows
-        payload['output_language'] = output_language
-        payload['keep_terms_in_source_language'] = bool(keep_terms_in_source_language)
+    # Product language is fixed to English; the quiz is part of the chapter, so it follows.
+    payload['output_language'] = 'en'
+    payload['keep_terms_in_source_language'] = bool(keep_terms_in_source_language)
     log.info('story: %d concepts, %d source paragraphs, genre=%s', len(concepts), len(paragraphs), genre)
     if cast:  # fixed per-document cast: characters, style and dialogue voices
         payload['cast'] = cast
@@ -114,7 +114,7 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
         if errors:
             raise ValueError('; '.join(errors))
 
-    chapter = await ask('story', STORY + (CAST_RULES if cast else '') + (LANGUAGE_RULES if 'output_language' in payload else ''), payload, Chapter, client=client, check=check)
+    chapter = await ask('story', STORY + (CAST_RULES if cast else '') + LANGUAGE_RULES, payload, Chapter, client=client, check=check)
     chapter['visual_style'] = style
     chapter['concepts'] = concepts
     return chapter

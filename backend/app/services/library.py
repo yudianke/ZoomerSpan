@@ -8,15 +8,16 @@ from .errors import ServiceError
 from .sections import concept_figures, section_pages
 
 
-def language_options(output_language="auto", keep_terms=True):
-    """Agent kwargs for a language choice; None for the default (source language) so existing caches stay valid."""
-    if not output_language or output_language == "auto":
-        return None
-    return {"output_language": output_language, "keep_terms_in_source_language": bool(keep_terms)}
+def language_options(output_language="en", keep_terms=True):
+    """Agent kwargs for the language choice. The product is English-only: any other value is treated as "en"."""
+    if output_language not in (None, "en"):
+        logging.getLogger(__name__).info("output_language=%r is not supported; using 'en'", output_language)
+    return {"output_language": "en", "keep_terms_in_source_language": bool(keep_terms)}
 
 def language_key(language):
-    """Cache key part for a language choice: "auto" or e.g. "zh-CN:1" (second part = keep source terms)."""
-    return f"{language['output_language']}:{int(language['keep_terms_in_source_language'])}" if language else "auto"
+    """Cache key part for a language choice: "en:<keep source terms 0|1>"."""
+    language = language or language_options()
+    return f"{language['output_language']}:{int(language['keep_terms_in_source_language'])}"
 
 
 log = logging.getLogger(__name__)

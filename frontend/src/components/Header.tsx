@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import LangSwitch from "@/i18n/LangSwitch";
 import { useT } from "@/i18n/useI18n";
 import ModeBadge from "./ModeBadge";
 
@@ -22,7 +21,6 @@ export default function Header() {
             <Link href="/search" className="font-bold hover:text-brand">{t("nav.search")}</Link>
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            <LangSwitch />
             <ModeBadge />
             <Link href="/library#upload" className="btn btn-primary max-sm:px-3">{t("nav.upload")}</Link>
           </div>

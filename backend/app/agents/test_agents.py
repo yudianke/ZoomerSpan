@@ -150,14 +150,12 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_story_and_quiz_carry_output_language(self):
         api = Fake(CHAPTER)
         await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api, pages=PAGES,
-                               output_language='zh-CN', keep_terms_in_source_language=True)
+                               keep_terms_in_source_language=True)
         payload = json.loads(api.calls[0]['input'])
-        self.assertEqual(payload['output_language'], 'zh-CN')
+        self.assertEqual(payload['output_language'], 'en')
         self.assertTrue(payload['keep_terms_in_source_language'])
         self.assertIn('source.quote', json.dumps(api.calls[0]))
-        plain = Fake(CHAPTER)
-        await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=plain, pages=PAGES)
-        self.assertNotIn('output_language', json.loads(plain.calls[0]['input']))
+        self.assertIn('All learner-facing text', json.dumps(api.calls[0]))
 
     async def test_validation_flags_quote_not_on_page(self):
         draft = copy.deepcopy(SAMPLE['chapter'])
