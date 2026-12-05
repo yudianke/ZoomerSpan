@@ -17,6 +17,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- A lesson is never lost to a failed check: the correction round rewrites only the failing strips, and anything still failing is published with `validation.status: "warnings"`, per-panel `issues`, and `quote_only` panels (dialogue replaced by the textbook quote) when facts failed two rounds; an unavailable reviewer publishes `not_run`.
+- Retrieval for story context skips documents that are not indexed yet and is capped at 3 seconds.
 - Four-panel (yonkoma) lessons: every lesson is 2-4 strips of exactly 4 panels in ki-sho-ten-ketsu order with at most 2 short speech bubbles per panel; panels gain `strip_id` and `beat`, chapters gain `strips` (`segments` mirrors it), and the bundled and placeholder demo chapters follow the same format.
 - Document access control when `AUTH_ENABLED=true`: documents, pages, figures, jobs, chapters, search and the quiz API answer 404 to anyone but the owner (unowned samples stay public); mastery and quiz attempts are recorded per learner (`attempts.learner_id`), and the quiz API ignores the body `user_id`.
 - Live generation is about 4x faster: DeepSeek thinking is switched off per step (`LLM_THINKING`, `LLM_THINKING_<STEP>`), concept extraction runs beside cast portraits, panels are drawn while the draft is validated, the job `partial` carries `draft_panels` text as soon as the story is written, the reviewer only fails a chapter on factual errors, and every step logs elapsed time and token usage.

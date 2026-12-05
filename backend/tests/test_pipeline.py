@@ -73,15 +73,60 @@ def test_live_corrects_once_before_render_and_reuses_context(settings, lesson):
         assert_public(result.json()["next_chapter"])
 
 
-def test_persistent_validation_failure_never_saves_chapter(settings, lesson):
+def test_persistent_validation_failure_publishes_with_warnings(settings, lesson):
     settings.app_mode = "live"
     agents = FakeAgents(failures=20)
     with TestClient(create_app(settings, agents=agents.functions(), renderer=agents.render)) as client:
         result = generate(client, upload(client, lesson).json()["document_id"])
-        assert result.status_code == 502 and "one correction" in result.json()["detail"]
+        # A reviewer that never approves must not cost the learner the lesson: one correction, then publish.
+        assert result.status_code == 200, result.text
+        assert result.json()["validation"]["status"] == "warnings" and result.json()["validation"]["notes"]
         assert [e for e in agents.events if e != "render"] == ["extract", "story", "validate", "story", "validate"]
         with client.app.state.database.sessions() as session:
-            assert session.scalar(select(func.count()).select_from(ChapterRecord)) == 0
+            assert session.scalar(select(func.count()).select_from(ChapterRecord)) == 1
+
+
+def test_failed_panels_are_rewritten_alone_then_degraded_to_the_quote(settings, lesson):
+    settings.app_mode = "live"
+    agents = FakeAgents()
+    revised = []
+
+    async def validate(pages, concepts, draft):
+        agents.events.append("validate")
+        return {"status": "failed", "notes": ["p2: say only what the source says"],
+                "issues": [{"severity": "error", "location": "p2", "message": "Claim not in the source", "correction": "fix"},
+                           {"severity": "warning", "location": "p3", "message": "Wording is loose", "correction": "tighten"}]}
+
+    async def revise_panels(concepts, draft, panel_ids, notes, **kwargs):
+        revised.append(list(panel_ids))
+        return draft  # the rewrite does not fix it: the second round fails again
+
+    functions = {**agents.functions(), "validate_chapter": validate, "revise_panels": revise_panels}
+    with TestClient(create_app(settings, agents=functions, renderer=agents.render)) as client:
+        result = generate(client, upload(client, lesson).json()["document_id"])
+        assert result.status_code == 200, result.text
+        chapter = result.json()
+        assert revised == [["p2"]] and agents.events.count("story") == 1  # only the failing strip, never the whole chapter
+        assert chapter["validation"]["status"] == "warnings"
+        p1, p2, p3 = chapter["panels"][:3]
+        assert p2["quote_only"] and p2["dialogue"] == [{"speaker": "Textbook", "text": p2["source"]["quote"]}]
+        assert p2["issues"] == ["Claim not in the source"] and p3["issues"] == ["Wording is loose"]
+        assert not p1["quote_only"] and p1["issues"] == []
+        assert any("p2" in note for note in chapter["validation"]["notes"])
+
+
+def test_unavailable_validator_publishes_unchecked_lesson(settings, lesson):
+    settings.app_mode = "live"
+    agents = FakeAgents()
+
+    async def validate(*args):
+        raise RuntimeError("reviewer down")
+
+    functions = {**agents.functions(), "validate_chapter": validate}
+    with TestClient(create_app(settings, agents=functions, renderer=agents.render)) as client:
+        result = generate(client, upload(client, lesson).json()["document_id"])
+        assert result.status_code == 200, result.text
+        assert result.json()["validation"]["status"] == "not_run"
 
 
 def test_attempt_survives_failed_continuation_and_no_open_db_write_transaction(settings, lesson):
@@ -132,7 +177,7 @@ def test_visual_failure_keeps_validated_text(settings, lesson):
         assert "private provider" not in result.text
 
 
-@pytest.mark.parametrize("failure", ["citation", "concept_reference", "answer_index", "not_run"])
+@pytest.mark.parametrize("failure", ["citation", "concept_reference", "answer_index"])
 def test_bad_agent_output_is_rejected(settings, lesson, failure):
     settings.app_mode = "live"
     agents = FakeAgents()
@@ -143,10 +188,6 @@ def test_bad_agent_output_is_rejected(settings, lesson, failure):
             concepts[0]["source_page"] = 6
             return concepts
         functions["extract_knowledge"] = extract
-    elif failure == "not_run":
-        async def validate(*args):
-            return {"status": "not_run", "notes": []}
-        functions["validate_chapter"] = validate
     else:
         async def story(*args, **kwargs):
             draft = demo.chapter_draft()

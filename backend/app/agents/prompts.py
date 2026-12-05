@@ -84,6 +84,14 @@ characters. Output the story bible:
   later; each pays off through a concept, not through coincidence.
 Keep everything short and concrete. Write everything in English."""
 
+REVISE = f"""You fix a few four-panel strips of an educational comic after fact-checking. {GUARD}
+Input: strips_to_rewrite (panels that failed), notes (what was wrong, with a correction), the rest of the
+lesson for continuity, concepts, source_paragraphs and characters. Return panels for exactly the panel ids in
+strips_to_rewrite, in the same order, with the same strip_id and arc_beat each. Rewrite only what the notes
+require: remove or reword any claim the source does not support, keep the story, speakers and beats, keep at
+most 2 speech bubbles of about 15 words, and keep every panel's source a verbatim 15-40 word quote copied
+from source_paragraphs. Panels outside strips_to_rewrite are not returned."""
+
 REVIEW = f"""You are a strict academic reviewer. {GUARD}
 The draft may be written in another language than the pages; judge meaning, not language.
 Compare every educational claim in the draft (dialogue, quiz, explanation) with the source pages.
