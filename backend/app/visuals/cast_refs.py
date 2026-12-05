@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw
 
 from .cast import ref_is_fresh, spec_hash
 from .prompts import reference_prompt
+from .providers import image_model, make_client, provider_configured
 from .storage import atomic_write, optimize
 
 log = logging.getLogger(__name__)
@@ -60,10 +61,10 @@ def placeholder_portrait(character):
 
 
 def live_available(settings, client):
-    """Paid calls need APP_MODE=live, VISUAL_MODE != demo and a client (injected or from OPENAI_API_KEY)."""
+    """Paid calls need APP_MODE=live, VISUAL_MODE != demo and a client (injected, or OPENAI_API_KEY / COMFYUI_URL per IMAGE_PROVIDER)."""
     if getattr(settings, 'app_mode', 'demo') != 'live' or os.getenv('VISUAL_MODE', 'auto') == 'demo':
         return False
-    return client is not None or bool(os.getenv('OPENAI_API_KEY'))
+    return client is not None or provider_configured()
 
 
 async def make_ref(settings, document_id, cast, character, store, *, client=None, force=False):
@@ -79,11 +80,10 @@ async def make_ref(settings, document_id, cast, character, store, *, client=None
         data, mode = None, 'placeholder'
         if live:
             timeout = float(os.getenv('VISUAL_TIMEOUT_SECONDS', '90'))
-            model = os.getenv('OPENAI_IMAGE_MODEL', 'gpt-image-2')
+            model = image_model()
             owned = client is None
             if owned:
-                from openai import AsyncOpenAI
-                client = AsyncOpenAI(timeout=timeout, max_retries=0)
+                client = make_client(timeout)
             try:
                 started = time.monotonic()
                 log.info('cast ref generating document=%s character=%s model=%s', document_id, character['id'], model)

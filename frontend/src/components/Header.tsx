@@ -1,25 +1,31 @@
+"use client";
+
 import Link from "next/link";
+import LangSwitch from "@/i18n/LangSwitch";
+import { useT } from "@/i18n/useI18n";
 import ModeBadge from "./ModeBadge";
 
 export default function Header() {
+  const t = useT();
   return (
     <>
       <div className="bg-ink text-sm text-white">
-        <p className="wrap py-2">Built for UN Sustainable Development Goal 4: Quality Education</p>
+        <p className="wrap py-2">{t("site.sdg")}</p>
       </div>
       <header className="sticky top-0 z-30 border-b border-line bg-white">
         <div className="wrap flex h-18 items-center gap-6">
           <Link href="/" className="text-2xl text-brand">
-            <strong className="font-extrabold">zoomerspan</strong> <span className="font-light max-sm:hidden">for learners</span>
+            <strong className="font-extrabold">zoomerspan</strong> <span className="font-light max-sm:hidden">{t("site.tagline")}</span>
           </Link>
-          <nav aria-label="Main" className="flex gap-5 text-muted">
-            <Link href="/" className="font-bold hover:text-brand">Library</Link>
-            <Link href="/search" className="font-bold hover:text-brand">Search</Link>
-            <Link href="/settings" className="font-bold hover:text-brand">Settings</Link>
+          <nav aria-label={t("nav.main")} className="flex gap-5 text-muted">
+            <Link href="/" className="font-bold hover:text-brand">{t("nav.library")}</Link>
+            <Link href="/search" className="font-bold hover:text-brand">{t("nav.search")}</Link>
+            <Link href="/settings" className="font-bold hover:text-brand">{t("nav.settings")}</Link>
           </nav>
           <div className="ml-auto flex items-center gap-3">
+            <LangSwitch />
             <ModeBadge />
-            <Link href="/library#upload" className="btn btn-primary max-sm:px-3">Upload</Link>
+            <Link href="/library#upload" className="btn btn-primary max-sm:px-3">{t("nav.upload")}</Link>
           </div>
         </div>
       </header>

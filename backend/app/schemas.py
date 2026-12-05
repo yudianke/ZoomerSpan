@@ -17,6 +17,8 @@ class Preferences(RequestModel):
     genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
     difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
     regenerate: bool = False  # section generation only: ignore the cached chapter
+    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "auto"  # "auto" = language of the source; else e.g. "zh-CN", "en"
+    keep_terms_in_source_language: bool = True  # keep key terms in the source wording (for exams) inside translated text
 
 
 class GenerateRequest(RequestModel):
@@ -24,6 +26,8 @@ class GenerateRequest(RequestModel):
     genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
     difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
     section_id: Identifier | None = None
+    output_language: Annotated[str, Field(min_length=1, max_length=40)] = "auto"
+    keep_terms_in_source_language: bool = True
 
 
 class AnswerRequest(RequestModel):
@@ -81,6 +85,7 @@ class SectionOut(BaseModel):
     part: int = 1
     parts: int = 1
     order: int = 0
+    outline_level: int | None = None  # level in the PDF outline / heading hierarchy before Module-Lesson normalisation
     parent_id: str | None = None  # nearest enclosing section; level-1 sections are Modules, deeper ones Lessons
     module_id: str | None = None  # id of the level-1 ancestor (itself for a Module)
     kind: Literal["module", "lesson"] = "lesson"  # module = has child lessons
@@ -132,6 +137,7 @@ class PageOut(BaseModel):
     width: float | None = None  # PDF points
     height: float | None = None
     image_url: str | None = None
+    text_quality: float | None = None  # 0..1; low values (garbled or no text layer) are OCR candidates
     blocks: list[BlockOut]
     figures: list[FigureOut]
     references: list[ReferenceOut]

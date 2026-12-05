@@ -22,7 +22,7 @@ from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, Document
 from .services import assets, hooks
 from .services.documents import parse_document
 from .services import locate as locate_service
-from .services.library import Library
+from .services.library import Library, language_key, language_options
 from .progress import router as progress_router
 from .providers import install as install_providers
 from .services.errors import ServiceError
@@ -149,7 +149,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
         w, h = page.get("width"), page.get("height")
         frac = (lambda b: [round(b[0] / w, 4), round(b[1] / h, 4), round(b[2] / w, 4), round(b[3] / h, 4)]) if w and h else (lambda b: b)
         return PageOut(
-            page=number, width=w, height=h,
+            page=number, width=w, height=h, text_quality=page.get("text_quality"),
             image_url=f"/api/documents/{document_id}/pages/{number}/image" if document["asset_key"] else None,
             blocks=[BlockOut(type=b["type"], text=b["text"], bbox=frac(b["bbox"]), level=b.get("level"), figure_id=b.get("figure_id"))
                     for b in page["blocks"]],
@@ -204,20 +204,25 @@ def create_app(settings=None, *, agents=None, renderer=None):
         if not any(s["id"] == section_id for s in document["sections"]):
             raise ServiceError(404, "Section not found.")
         if not prefs.regenerate:
-            cached = await run_in_threadpool(library.cached, str(document_id), section_id, prefs.genre, prefs.difficulty)
+            lang = language_key(language_options(prefs.output_language, prefs.keep_terms_in_source_language))
+            cached = await run_in_threadpool(library.cached, str(document_id), section_id, prefs.genre, prefs.difficulty, lang)
             if cached:
                 return SectionGenerateResponse(status="ready", chapter=public_chapter(cached, library.figure_index(document)))
-        key = f"{document_id}:{section_id}:{hashlib.sha1(f'{prefs.genre}|{prefs.difficulty}'.encode()).hexdigest()[:8]}"
+        key = f"{document_id}:{section_id}:{hashlib.sha1(f'{prefs.genre}|{prefs.difficulty}|{prefs.output_language}|{prefs.keep_terms_in_source_language}'.encode()).hexdigest()[:8]}"
         payload = {"document_id": str(document_id), "section_id": section_id, "genre": prefs.genre,
-                   "difficulty": prefs.difficulty, "regenerate": prefs.regenerate}
+                   "difficulty": prefs.difficulty, "regenerate": prefs.regenerate,
+                   "output_language": prefs.output_language,
+                   "keep_terms_in_source_language": prefs.keep_terms_in_source_language}
         job_id = await app.state.jobs.enqueue("generate_section", payload, key)
         job = await app.state.jobs.get(job_id)
         return SectionGenerateResponse(status=job["status"], job_id=job_id)
 
     @app.get("/api/documents/{document_id}/sections/{section_id}/generate", response_model=Chapter)
-    async def get_generated_section(document_id: UUID, section_id: str, genre: str = "fantasy", difficulty: str = "beginner"):
+    async def get_generated_section(document_id: UUID, section_id: str, genre: str | None = None, difficulty: str | None = None,
+                                    output_language: str | None = None, keep_terms_in_source_language: bool = True):
         document = await run_in_threadpool(database.document, str(document_id))
-        cached = await run_in_threadpool(library.cached, str(document_id), section_id, genre, difficulty)
+        lang = language_key(language_options(output_language, keep_terms_in_source_language)) if output_language else None
+        cached = await run_in_threadpool(library.cached, str(document_id), section_id, genre, difficulty, lang)
         if cached is None:
             raise ServiceError(404, "This section has not been generated for these preferences.")
         return public_chapter(cached, library.figure_index(document))
@@ -225,7 +230,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     @app.post("/api/generate", response_model=Chapter)
     async def generate(request: GenerateRequest):
         # Legacy entry point: always generates; defaults to the first section.
-        return await library.generate(str(request.document_id), request.section_id, request.genre, request.difficulty)
+        return await library.generate(str(request.document_id), request.section_id, request.genre, request.difficulty,
+                                      language=language_options(request.output_language, request.keep_terms_in_source_language))
 
     @app.post("/api/answer", response_model=AnswerResponse)
     async def answer(request: AnswerRequest):

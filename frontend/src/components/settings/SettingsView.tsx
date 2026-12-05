@@ -21,7 +21,7 @@ export default function SettingsView() {
   const [busy, setBusy] = useState<"" | "save" | "test">("");
   const [error, setError] = useState("");
   const [denied, setDenied] = useState<401 | 403 | 0>(0);
-  const [token, setTokenInput] = useState("");
+  const [token, setTokenInput] = useState(getToken);
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
@@ -40,7 +40,6 @@ export default function SettingsView() {
   }, []);
 
   useEffect(() => {
-    setTokenInput(getToken());
     void load();
   }, [load]);
 
