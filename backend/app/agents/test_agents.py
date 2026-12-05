@@ -17,10 +17,11 @@ SAMPLES = Path(__file__).resolve().parent / 'samples'
 SAMPLE = json.loads((SAMPLES / 'pipeline.json').read_text())
 PAGES = [(SAMPLES / 'source.txt').read_text()]
 CHAPTER = copy.deepcopy({k: SAMPLE['chapter'][k] for k in
-                         ('title', 'characters', 'panels', 'segments', 'story_summary', 'arc', 'quiz')})
+                         ('title', 'characters', 'panels', 'strips', 'story_summary', 'arc', 'quiz')})
 for _panel in CHAPTER['panels']:  # "verified" is added by the story agent, never by the model
     for _src in [_panel['source'], *_panel['sources']]:
         _src.pop('verified', None)
+    _panel.pop('beat', None)  # derived in code, like verified
 
 
 class Fake:
@@ -115,7 +116,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         draft['panels'][0]['source']['quote'] = 'Plants are fed by the sun, as everyone knows.'  # invented
         draft['panels'][0]['sources'] = [draft['panels'][0]['source']]
         draft['panels'][1]['emphasis'] = ['not spoken', 'Consumer']
-        draft['segments'] = []  # invalid on purpose: rebuilt in code
+        draft['strips'] = []  # missing on purpose: rebuilt in code
         chapter = await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=Fake(draft),
                                          pages=[{'page': 1, 'text': PAGES[0], 'section_id': 'sec-1'}])
         text = ' '.join(PAGES[0].split())
@@ -128,7 +129,10 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(chapter['panels'][0]['source']['verified'])
         self.assertTrue(chapter['panels'][2]['source']['verified'])
         self.assertEqual(chapter['panels'][1]['emphasis'], ['consumer'])
-        self.assertEqual(chapter['segments'][0]['panel_ids'], ['p1', 'p2', 'p3', 'p4'])
+        self.assertEqual(chapter['strips'][0]['panel_ids'], ['p1', 'p2', 'p3', 'p4'])
+        self.assertEqual(chapter['segments'], chapter['strips'])
+        self.assertEqual([p['beat'] for p in chapter['panels'][:4]], ['ki', 'sho', 'ten', 'ketsu'])
+        self.assertEqual(chapter['panels'][5]['strip_id'], 's2')
 
     async def test_story_rejects_overloaded_panels(self):
         bad = copy.deepcopy(CHAPTER)
@@ -137,7 +141,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         api = Fake(bad, CHAPTER)
         await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api)
         self.assertIn('at most 2 key concepts', api.calls[1]['input'])
-        self.assertIn('80 words', api.calls[1]['input'])
+        self.assertIn('speech bubbles', api.calls[1]['input'])
 
     async def test_story_payload_offers_citable_paragraphs(self):
         api = Fake(CHAPTER)
@@ -175,14 +179,15 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             return {'panel_id': pid, 'support': support, 'unsupported_claims': list(claims),
                     'decorative': decorative, 'correction': 'say what the source says' if claims else ''}
         checks = [check('p1', 'unsupported', claims=['frogs eat grass']), check('p2', 'partial', claims=['x']),
-                  check('p3', decorative=True), check('p4', decorative=True)]
+                  check('p3', decorative=True), check('p4', decorative=True), check('p5', decorative=True),
+                  check('p6'), check('p7'), check('p8')]
         api = Fake({'issues': [], 'covered_concept_ids': ['food_chains'], 'answer_correct': True,
                     'panel_checks': checks})
         report = await validate_chapter(PAGES, SAMPLE['knowledge'], SAMPLE['chapter'], client=api)
         self.assertEqual(report['status'], 'failed')
         notes = ' | '.join(report['correction_instructions'])
         self.assertIn('p1', notes)
-        self.assertIn('story', notes)  # two decorative panels out of four overshadow the concepts
+        self.assertIn('story', notes)  # three decorative panels out of eight overshadow the concepts
         self.assertNotIn('p2:', notes)  # partial support is only a warning
         sev = {(i['location'], i['severity']) for i in report['issues']}
         self.assertIn(('p2', 'warning'), sev)
@@ -237,16 +242,19 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(quote, long)
         self.assertTrue(15 <= len(quote.split()) <= 40)
 
-    async def test_story_rejects_broken_arc(self):
+    async def test_story_rejects_broken_strips_and_hook(self):
         bad = copy.deepcopy(CHAPTER)
-        for panel, beat in zip(bad['panels'], ['ki', 'ten', 'sho', 'ketsu']):
-            panel['arc_beat'] = beat
+        bad['panels'] = bad['panels'][:5]  # strip 2 would have a single panel
         bad['arc']['hook'] = ' '
         api = Fake(bad, CHAPTER)
         chapter = await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api)
-        self.assertIn('arc_beat must run ki, sho, ten, ketsu', api.calls[1]['input'])
+        self.assertIn('four-panel strips', api.calls[1]['input'])
         self.assertIn('arc.hook is required', api.calls[1]['input'])
-        self.assertEqual([p['arc_beat'] for p in chapter['panels']], ['ki', 'sho', 'ten', 'ketsu'])
+        self.assertEqual(len(chapter['panels']), 8)
+        scrambled = copy.deepcopy(CHAPTER)  # the model's beats are advisory: code assigns them by position
+        scrambled['panels'][0]['arc_beat'] = 'ketsu'
+        chapter = await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=Fake(scrambled))
+        self.assertEqual([p['arc_beat'] for p in chapter['panels'][:4]], ['ki', 'sho', 'ten', 'ketsu'])
 
     async def test_story_takes_arc_title_from_bible(self):
         view = {'logline': 'x', 'current_module': {'module_id': 'm1', 'arc_title': 'The Bridge Arc'}}
