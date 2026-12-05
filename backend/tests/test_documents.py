@@ -287,7 +287,7 @@ def test_title_ligatures_and_text_quality(client):
         doc = post_doc(client, pdf.tobytes(), "My_Textbook.pdf")
     page1 = client.get(f"/api/documents/{doc['id']}/pages/1").json()
     assert page1["text_quality"] > 0.8
-    assert doc["title"] == "Section title with enough text to be readable here."
+    assert doc["title"] == "My Textbook"  # no metadata, cover page or outline: the file name
 
 
 def test_outline_wrapper_levels_become_module_and_lesson(client, settings):
@@ -307,7 +307,7 @@ def test_outline_wrapper_levels_become_module_and_lesson(client, settings):
     assert got == [("Topic 1", 1, "module"), ("Lesson 1.1", 2, "lesson"), ("Lesson 1.2", 2, "lesson"), ("Topic 2", 1, "module"),
                    ("Lesson 2.1", 2, "lesson"), ("Lesson 2.2", 2, "lesson")], got  # wrappers fold into the first module
     assert doc["sections"][1]["parent_id"] == doc["sections"][0]["id"] and doc["sections"][1]["outline_level"] == 4
-    assert doc["title"] == "Part A" or doc["title"] == "Topic 1"
+    assert doc["title"] == "book"  # the outline root "book.pdf" is a file name, not a title
 
 
 def test_unstructured_long_text_is_split_into_balanced_sections(client, settings):
@@ -375,3 +375,42 @@ def test_cancelled_job_shows_none_and_failed_job_shows_error(client, settings):
                                status=final, attempts=1, max_attempts=1, error="boom" if final == "failed" else None))
     status = {s["id"]: s["generation"] for s in client.get(f"/api/documents/{doc['id']}").json()["sections"]}
     assert status[first] == "none" and status[second] == "error", status
+
+
+def test_title_order_metadata_cover_outline_root_filename():
+    from app.services.documents import _pdf_title
+    page = {"page": 1, "blocks": [{"type": "paragraph", "text": "Natural Sciences and Technology", "size": 34.0},
+                                  {"type": "paragraph", "text": "Grade 5-A (CAPS)", "size": 12.0}]}
+    page2 = {"page": 2, "blocks": [{"type": "paragraph", "text": "Published by Somebody", "size": 9.0}]}
+    toc = [[1, "Life and Living", 3], [2, "Plants", 4]]
+    assert _pdf_title({"title": "Metadata Title"}, [page], toc, "f.pdf", 1, None) == "Metadata Title"
+    assert _pdf_title({}, [page, page2], toc, "f.pdf", 1, "Life and Living") == "Natural Sciences and Technology"
+    # no cover page: the outline root only counts when it does not look like a chapter or the first section
+    assert _pdf_title({}, [page2], [[1, "Physics for Everyone Cover", 1]], "f.pdf", None, "Intro") == "Physics for Everyone"
+    assert _pdf_title({}, [page2], [[1, "Chapter 1 Energy", 1]], "my_book.pdf", None, "Intro") == "my book"
+    assert _pdf_title({}, [page2], [[1, "Life and Living", 1]], "my_book.pdf", None, "Life and Living") == "my book"
+    assert _pdf_title({}, [page2], [[1, "gr5A.pdf", 1]], "my_book.pdf", None, "x") == "my book"
+    # wrapped titles span several blocks of the biggest size; garbled text is skipped
+    wrapped = {"page": 1, "blocks": [{"type": "paragraph", "text": "Natural Sciences and", "size": 28.0},
+                                     {"type": "paragraph", "text": "Technology", "size": 28.0},
+                                     {"type": "paragraph", "text": "Grade 5-A", "size": 28.0},
+                                     {"type": "paragraph", "text": "CAPS", "size": 16.0}]}
+    assert _pdf_title({}, [wrapped], [], "f.pdf", 1, None) == "Natural Sciences and Technology Grade 5-A"
+    garbled = {"page": 1, "blocks": [{"type": "paragraph", "text": "QU4ST8ONS: āĂ", "size": 30.0}]}
+    assert _pdf_title({}, [garbled], [], "my_book.pdf", 1, None) == "my book"
+
+
+def test_cover_page_title_comes_from_the_biggest_text_on_the_cover(client, settings):
+    settings.min_section_words = 10
+    from pdf_factory import LOREM, para
+    with pymupdf.open() as pdf:
+        cover = pdf.new_page()
+        para(cover, 200, "Natural Sciences", size=40, font="hebo", height=90, x1=560)
+        para(cover, 270, "Grade 5 learner book", size=14, height=30)
+        for i in range(3):
+            page = pdf.new_page()
+            para(page, 100, f"Chapter {i + 1} Heading", size=16, font="hebo", height=30)
+            para(page, 150, LOREM, height=80)
+        pdf.set_toc([[1, "Chapter 1 Heading", 2], [1, "Chapter 2 Heading", 3], [1, "Chapter 3 Heading", 4]])
+        doc = post_doc(client, pdf.tobytes(), "book.pdf")
+    assert doc["title"] == "Natural Sciences"

@@ -16,7 +16,7 @@ import pymupdf
 from . import ocr
 
 log = logging.getLogger(__name__)
-EXTRACTOR_VERSION = 1
+EXTRACTOR_VERSION = 2
 
 KINDS = {"figure": "figure", "fig": "figure", "图": "figure", "圖": "figure", "table": "table", "tab": "table",
          "表": "table", "chart": "chart", "diagram": "diagram", "exhibit": "exhibit"}
@@ -503,7 +503,8 @@ def extract_pdf(pdf, settings, file_hash=None):
     for page in raw:
         blocks_out, refs = [], []
         for i, block in enumerate(page["blocks"]):
-            record = {"i": i, "type": block["type"], "text": block["text"], "bbox": block["box"].list()}
+            record = {"i": i, "type": block["type"], "text": block["text"], "bbox": block["box"].list(),
+                      "size": round(block["size"], 1)}
             if block["type"] == "heading":
                 record["level"] = level(block)
             if block.get("figure_id"):
