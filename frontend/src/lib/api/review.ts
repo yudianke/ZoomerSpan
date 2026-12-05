@@ -1,7 +1,7 @@
 // Client for the spaced-review backend (backend/app/review). Identity: X-Learner-Id, same as the progress API.
 import { API_URL } from "../api";
 import { log, logError } from "../log";
-import { learnerId } from "../progress-api";
+import { getLearnerId as learnerId } from "./progress";
 
 export type Grade = "again" | "hard" | "good" | "easy";
 export type ReviewCard = {
