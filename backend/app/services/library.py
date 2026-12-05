@@ -23,19 +23,25 @@ class Library:
         self.running: set[tuple] = set()
         self.errors: dict[tuple, str] = {}
 
-    def statuses(self, document_id, sections):
+    def statuses(self, document_id, sections, jobs=None):
+        """Per-section (generation, chapter_id, job_id) from cached chapters, in-process runs and the jobs table."""
         ready = self.database.section_chapters(document_id)
+        jobs = jobs or {}
+        active = {"queued", "running", "retrying"}
         out = {}
         for section in sections:
             sid = section["id"]
-            if any(k[:2] == (document_id, sid) for k in self.running):
-                out[sid] = ("generating", ready.get(sid))
+            job_status, job_id = jobs.get(sid, (None, None))
+            if job_status in active or any(k[:2] == (document_id, sid) for k in self.running):
+                out[sid] = ("generating", ready.get(sid), job_id)
+            elif job_status in ("failed", "cancelled", "interrupted") and sid not in ready:
+                out[sid] = ("error", None, job_id)
             elif sid in ready:
-                out[sid] = ("ready", ready[sid])
+                out[sid] = ("ready", ready[sid], job_id)
             elif (document_id, sid) in self.errors:
-                out[sid] = ("error", None)
+                out[sid] = ("error", None, job_id)
             else:
-                out[sid] = ("none", None)
+                out[sid] = ("none", None, job_id)
         return out
 
     @staticmethod
@@ -58,9 +64,12 @@ class Library:
         for concept in record["concepts"]:
             concept["figure_ids"] = concept_figures(concept, entry or {"figure_ids": []}, records, figures)
 
-    async def generate_section(self, document_id, section_id, prefs):
-        """Entry point for on-demand generation (HTTP today, a background job later). `prefs`: genre, difficulty, regenerate."""
+    async def generate_section(self, document_id, section_id, prefs, progress=None):
+        """On-demand generation of one section (called by the HTTP wait path and the `generate_section` job).
+
+        `prefs`: genre, difficulty, regenerate. `progress(step, ...)` reports extract/story/validate/visuals/save."""
         return await self.generate(document_id, section_id, prefs.genre, prefs.difficulty, regenerate=prefs.regenerate,
+                                   progress=progress,
                                    language=language_options(prefs.output_language, prefs.keep_terms_in_source_language))
 
     def cached(self, document_id, section_id, genre, difficulty):
@@ -87,7 +96,7 @@ class Library:
                  sum(len(p["text"]) for p in pages))
         try:
             extra = {"progress": progress} if progress else {}
-            record = await self.pipeline.generate({"id": document_id, "pages": pages}, genre, difficulty, previous, feedback, language=language, **extra)
+            record = await self.pipeline.generate({"id": document_id, "pages": pages, "title": entry["title"] if entry else document["title"]}, genre, difficulty, previous, feedback, language=language, **extra)
             self.link(record, entry, records, figures)
             record["section_id"], record["origin"] = section_id, origin
             chapter = public_chapter(record, figures)

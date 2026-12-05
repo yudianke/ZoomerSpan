@@ -1,3 +1,4 @@
+import hashlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -16,14 +17,17 @@ from .db import Database
 from . import jobs
 from .knowledge import install as install_knowledge
 from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, DocumentOut, DocumentSummary, ErrorResponse,
-                      GenerateRequest, HealthResponse, PageOut, Preferences, ReferenceOut, SectionOut, UploadResponse,
+                      GenerateRequest, HealthResponse, LocateResponse, PageOut, Preferences, ReferenceOut, SectionGenerateResponse, SectionOut, UploadResponse,
                       figure_out, public_chapter)
 from .services import assets, hooks
 from .services.documents import parse_document
+from .services import locate as locate_service
 from .services.library import Library, language_options
 from .progress import router as progress_router
 from .services.errors import ServiceError
 from .services.pipeline import Pipeline
+from .quiz import create_router as create_quiz_router
+from .quiz.bank import pick_panel
 from .visuals.cast_router import install as install_cast
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
@@ -48,6 +52,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app = FastAPI(title="ZoomerSpan API", version="1.0.0", lifespan=lifespan,
                   responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 500, 502, 503, 504)})
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
+    quiz_router, quiz_store = create_quiz_router(database, settings)
+    app.include_router(quiz_router)
     app.state.library = library
     jobs.setup(app, database=database, pipeline=pipeline, library=library)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
@@ -96,10 +102,19 @@ def create_app(settings=None, *, agents=None, renderer=None):
         finally:
             await file.close()
 
-    def document_out(document):
-        status = library.statuses(document["id"], document["sections"])
+    async def job_states(document_id):
+        """section_id -> (status, job_id) of the newest generate_section job for each section of this document."""
+        out = {}
+        for job in await app.state.jobs.list(None, "generate_section", 500):  # newest first
+            if (job.get("dedupe_key") or "").startswith(f"{document_id}:"):
+                out.setdefault(job["payload"].get("section_id"), (job["status"], job["id"]))
+        return out
+
+    async def document_out(document):
+        status = library.statuses(document["id"], document["sections"], await job_states(document["id"]))
         sections = [SectionOut(**{k: v for k, v in s.items() if k not in ("start_pos", "end_pos")},
-                               generation=status[s["id"]][0], chapter_id=status[s["id"]][1]) for s in document["sections"]]
+                               generation=status[s["id"]][0], chapter_id=status[s["id"]][1], job_id=status[s["id"]][2])
+                    for s in document["sections"]]
         return DocumentOut(id=document["id"], document_id=document["id"], title=document["title"],
                            page_count=document["page_count"], processed_page_count=document.get("processed_pages") or document["page_count"],
                            truncated=document["truncated"], warnings=document["warnings"], outline_source=document["outline_source"],
@@ -115,7 +130,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
     @app.post("/api/documents", response_model=DocumentOut)
     async def create_document(file: UploadFile = File(...)):
         document = await ingest(file)
-        return document_out(await run_in_threadpool(database.document, document["id"]))
+        return await document_out(await run_in_threadpool(database.document, document["id"]))
 
     @app.get("/api/documents", response_model=list[DocumentSummary])
     async def list_documents():
@@ -123,7 +138,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
 
     @app.get("/api/documents/{document_id}", response_model=DocumentOut)
     async def get_document(document_id: UUID):
-        return document_out(await run_in_threadpool(database.document, str(document_id)))
+        return await document_out(await run_in_threadpool(database.document, str(document_id)))
 
     @app.get("/api/documents/{document_id}/pages/{number}", response_model=PageOut)
     async def get_page(document_id: UUID, number: int):
@@ -152,6 +167,15 @@ def create_app(settings=None, *, agents=None, renderer=None):
         path = await run_in_threadpool(assets.page_image, settings, document["asset_key"], number, scale)
         return file_response(path, "image/png")
 
+    @app.get("/api/documents/{document_id}/locate", response_model=LocateResponse)
+    async def locate(document_id: UUID, quote: str = Query(..., min_length=3, max_length=2000), page: int | None = Query(None, ge=1),
+                     section_id: str | None = None):
+        document = await run_in_threadpool(database.document, str(document_id))
+        hit = await run_in_threadpool(locate_service.locate, settings, document, database, quote, page, section_id)
+        w, h = hit["width"], hit["height"]
+        return LocateResponse(page=hit["page"], method=hit["method"], width=w, height=h, bboxes_pt=hit["points"],
+                              bboxes=[[round(b[0] / w, 4), round(b[1] / h, 4), round(b[2] / w, 4), round(b[3] / h, 4)] for b in hit["points"]])
+
     @app.get("/api/figures/{figure_id}")
     async def get_figure(figure_id: str):
         # Ids are "<document uuid>-<local id>": the figure is looked up in that document's own list, never by path.
@@ -166,9 +190,29 @@ def create_app(settings=None, *, agents=None, renderer=None):
         path, media = await run_in_threadpool(assets.figure_image, settings, document["asset_key"], figure)
         return file_response(path, media)
 
-    @app.post("/api/documents/{document_id}/sections/{section_id}/generate", response_model=Chapter)
-    async def generate_section(document_id: UUID, section_id: str, prefs: Preferences | None = None):
-        return await library.generate_section(str(document_id), section_id, prefs or Preferences())
+    @app.post("/api/documents/{document_id}/sections/{section_id}/generate",
+              response_model=SectionGenerateResponse | Chapter, response_model_exclude_none=True)
+    async def generate_section(document_id: UUID, section_id: str, prefs: Preferences | None = None, wait: bool = False):
+        """Cached chapter -> `{status:"ready", chapter}`. Otherwise queue a `generate_section` job -> `{job_id, status}`.
+        `?wait=true` generates inline and returns the Chapter itself (scripts, tests)."""
+        prefs = prefs or Preferences()
+        if wait:
+            return await library.generate_section(str(document_id), section_id, prefs)
+        document = await run_in_threadpool(database.document, str(document_id))
+        if not any(s["id"] == section_id for s in document["sections"]):
+            raise ServiceError(404, "Section not found.")
+        if not prefs.regenerate and prefs.output_language == "auto":  # chapter cache has no language key
+            cached = await run_in_threadpool(library.cached, str(document_id), section_id, prefs.genre, prefs.difficulty)
+            if cached:
+                return SectionGenerateResponse(status="ready", chapter=public_chapter(cached, library.figure_index(document)))
+        key = f"{document_id}:{section_id}:{hashlib.sha1(f'{prefs.genre}|{prefs.difficulty}|{prefs.output_language}|{prefs.keep_terms_in_source_language}'.encode()).hexdigest()[:8]}"
+        payload = {"document_id": str(document_id), "section_id": section_id, "genre": prefs.genre,
+                   "difficulty": prefs.difficulty, "regenerate": prefs.regenerate,
+                   "output_language": prefs.output_language,
+                   "keep_terms_in_source_language": prefs.keep_terms_in_source_language}
+        job_id = await app.state.jobs.enqueue("generate_section", payload, key)
+        job = await app.state.jobs.get(job_id)
+        return SectionGenerateResponse(status=job["status"], job_id=job_id)
 
     @app.get("/api/documents/{document_id}/sections/{section_id}/generate", response_model=Chapter)
     async def get_generated_section(document_id: UUID, section_id: str, genre: str = "fantasy", difficulty: str = "beginner"):
@@ -189,6 +233,16 @@ def create_app(settings=None, *, agents=None, renderer=None):
         # Commit before any external generation. A failed continuation must not lose the attempt.
         result = await run_in_threadpool(database.record_answer, str(request.chapter_id), request.quiz_id, request.selected_index)
         previous = result["chapter"]
+        concept = next((c for c in previous["concepts"] if c["id"] == previous["draft"]["quiz"]["concept_id"]), None) or {}
+        try:  # quiz_attempts feeds the future review feature; never block grading on it
+            await run_in_threadpool(lambda: quiz_store.record_attempt(
+                request.user_id or "demo", previous["draft"]["quiz"]["concept_id"], result["correct"], request.quiz_id,
+                chapter_id=str(request.chapter_id), session_id="checkpoint"))
+        except Exception as exc:
+            log.warning("quiz_attempt record failed error_type=%s", type(exc).__name__)
+        source = {"concept_id": concept.get("id"), "explanation": result["feedback"], "source_page": concept.get("source_page"),
+                  "section_id": concept.get("section_id"), "source_excerpt": concept.get("source_excerpt"),
+                  "panel_id": pick_panel(previous["draft"]["panels"], {"concept_id": concept.get("id"), "prompt": previous["draft"]["quiz"]["question"], "explanation": result["feedback"]})}
         feedback = {"kind": "advancement" if result["correct"] else "remediation",
                     "concept_id": previous["draft"]["quiz"]["concept_id"], "quiz_id": request.quiz_id,
                     "selected_index": request.selected_index, "correct": result["correct"],
@@ -199,7 +253,7 @@ def create_app(settings=None, *, agents=None, renderer=None):
         except ServiceError as error:
             raise ServiceError(error.status_code, "Your answer was saved, but continuation generation failed. " + error.detail) from None
         mastery = await run_in_threadpool(database.mastery, previous["document_id"])
-        return AnswerResponse(correct=result["correct"], feedback=result["feedback"], mastery=mastery, next_chapter=chapter)
+        return AnswerResponse(correct=result["correct"], feedback=result["feedback"], mastery=mastery, next_chapter=chapter, **source)
 
     return app
 
