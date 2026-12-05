@@ -49,6 +49,8 @@ export type Section = {
   figure_ids: string[];
   status?: SectionStatus;
   error?: string | null;
+  chapter_id?: string | null;
+  job_id?: string | null;
 };
 export type DocSummary = { id: string; title: string; page_count: number; created_at: string; section_count: number };
 export type DocumentDetail = {
