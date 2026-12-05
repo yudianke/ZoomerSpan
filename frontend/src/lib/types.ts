@@ -7,6 +7,8 @@ export type Panel = {
   scene: string;
   dialogue: { speaker: string; text: string }[];
   image_url: string | null;
+  /** How this panel's art was made; "placeholder" means a hand-drawn SVG sketch. */
+  visual_mode?: "live" | "cached" | "placeholder" | null;
   alt_text: string;
   concept_ids: string[];
   /** Citation into the original document (zs-story); absent on older chapters. */
@@ -55,7 +57,8 @@ export type Chapter = {
   quiz: Quiz;
   validation: { status: "passed" | "failed" | "not_run"; notes: string[] };
   generation_mode: "live" | "demo";
-  visual_mode: "live" | "cached" | "placeholder";
+  /** "partial": some panels are real art, the rest sketches. */
+  visual_mode: "live" | "cached" | "placeholder" | "partial";
   segments?: Segment[];
   /** Four-panel strips; absent until the story agent emits them (the reader then cuts `panels` into groups of 4). */
   strips?: Strip[];
