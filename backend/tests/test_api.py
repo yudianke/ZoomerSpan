@@ -5,8 +5,10 @@ import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
+from sqlalchemy.engine import make_url
 
-from app.db import Attempt, ChapterRecord, Database
+from app.config import BACKEND_ROOT, Settings
+from app.db import Attempt, Database
 from app.main import create_app
 
 
@@ -163,3 +165,26 @@ def test_openapi_public_models_do_not_include_private_fields(client):
         assert "correct_index" not in json.dumps(schemas[name])
         assert "image_prompt" not in json.dumps(schemas[name])
     assert schemas["ErrorResponse"]["properties"]["detail"]["type"] == "string"
+
+
+def test_media_configuration_rejects_source_private_data_and_ancestors(settings):
+    for path in [BACKEND_ROOT, BACKEND_ROOT.parent, BACKEND_ROOT / "app", BACKEND_ROOT / "uploads/subfolder",
+                 BACKEND_ROOT / "data", settings.agent_cache_dir, settings.agent_cache_dir.parent]:
+        with pytest.raises(ValueError, match="MEDIA_DIR"):
+            Settings(database_url=settings.database_url, media_dir=path, agent_cache_dir=settings.agent_cache_dir)
+
+
+def test_relative_paths_are_independent_of_working_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    config = Settings()
+    assert config.media_dir == BACKEND_ROOT / "media"
+    assert make_url(config.database_url).database == str(BACKEND_ROOT / "data/zoomerspan.db")
+
+
+def test_bundled_public_fixture_matches_demo(client, lesson):
+    from pathlib import Path
+    example = json.loads((Path(__file__).parents[1] / "app/services/fixtures/chapter.public.json").read_text())
+    actual = generate(client, upload(client, lesson).json()["document_id"]).json()
+    for key in ("chapter_id", "document_id"):
+        actual[key] = example[key]
+    assert actual == example

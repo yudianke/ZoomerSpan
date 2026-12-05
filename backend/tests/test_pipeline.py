@@ -171,3 +171,80 @@ def test_agent_cache_replays_without_provider_calls(settings, lesson):
         result = generate(client, document_id)
         assert result.status_code == 200 and agents.events == ["render"]
         assert result.json()["generation_mode"] == "live"
+
+
+@pytest.mark.parametrize("panel_modes,expected", [
+    (["live", "cached", "cached", "cached"], "live"),
+    (["live", "placeholder", "cached", "cached"], "placeholder"),
+])
+def test_task3_media_root_mixed_mode_and_safe_urls(settings, lesson, panel_modes, expected):
+    settings.app_mode = "live"
+    agents = FakeAgents()
+    async def renderer(draft, chapter_id, *, media_root=None):
+        assert media_root == settings.media_dir
+        folder = media_root / chapter_id
+        folder.mkdir()
+        images, modes = {}, {}
+        for panel, mode in zip(draft["panels"], panel_modes):
+            filename = panel["id"] + ".webp"
+            (folder / filename).write_bytes(b"fake image for routing test")
+            images[panel["id"]] = f"/media/{chapter_id}/{filename}"
+            modes[panel["id"]] = mode
+        return {"images": images, "visual_mode": "mixed", "panel_modes": modes}
+    with TestClient(create_app(settings, agents=agents.functions(), renderer=renderer)) as client:
+        result = generate(client, upload(client, lesson).json()["document_id"])
+        assert result.status_code == 200, result.text
+        assert result.json()["visual_mode"] == expected
+        for panel in result.json()["panels"]:
+            assert client.get(panel["image_url"]).status_code == 200
+
+
+def test_renderer_missing_files_and_outside_urls_become_placeholders(settings, lesson):
+    settings.app_mode = "live"
+    agents = FakeAgents()
+    async def renderer(draft, chapter_id):
+        return {"images": {"p1": f"/media/{chapter_id}/missing.webp", "p2": "/media/../app.db",
+                           "p3": "https://untrusted.invalid/image.png", "p4": None}, "visual_mode": "live"}
+    with TestClient(create_app(settings, agents=agents.functions(), renderer=renderer)) as client:
+        result = generate(client, upload(client, lesson).json()["document_id"])
+        assert result.status_code == 200
+        assert result.json()["visual_mode"] == "placeholder"
+        assert all(panel["image_url"] is None for panel in result.json()["panels"])
+
+
+def test_changed_continuation_characters_are_rejected(settings, lesson):
+    settings.app_mode = "live"
+    agents = FakeAgents()
+    with TestClient(create_app(settings, agents=agents.functions(), renderer=agents.render)) as client:
+        chapter = generate(client, upload(client, lesson).json()["document_id"]).json()
+        async def story(*args, **kwargs):
+            draft = demo.chapter_draft()
+            draft["characters"][0]["id"] = "stranger"
+            return draft
+        client.app.state.pipeline.agents.implementations["generate_chapter"] = story
+        result = answer(client, chapter, 1)
+        assert result.status_code == 502 and "preserve" in result.json()["detail"]
+
+
+def test_only_first_five_pdf_pages_reach_live_agents(settings):
+    import pymupdf
+    settings.app_mode = "live"
+    agents = FakeAgents()
+    pages_seen = []
+    async def extract(pages):
+        pages_seen.extend(pages)
+        return [{"id":"concept_1", "name":"Energy", "explanation":"Energy = power times time.",
+                 "source_page":3, "source_excerpt":"Energy = power times time."}]
+    functions = agents.functions()
+    functions["extract_knowledge"] = extract
+    with pymupdf.open() as pdf:
+        for i in range(6):
+            page = pdf.new_page()
+            page.insert_text((72, 72), "Energy = power times time." if i == 2 else f"Page {i + 1}.")
+        content = pdf.tobytes()
+    with TestClient(create_app(settings, agents=functions, renderer=agents.render)) as client:
+        document_id = upload(client, content, "six.pdf").json()["document_id"]
+        result = generate(client, document_id)
+        assert result.status_code == 200, result.text
+        assert [page["page"] for page in pages_seen] == [1, 2, 3, 4, 5]
+        assert result.json()["concepts"][0]["source_page"] == 3
