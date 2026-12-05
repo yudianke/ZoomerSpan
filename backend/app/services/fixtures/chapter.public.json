@@ -8,7 +8,8 @@
       "name": "Energy and power",
       "explanation": "For constant power and no losses, energy equals power multiplied by time: E = P x t.",
       "source_page": 1,
-      "source_excerpt": "For constant power and no losses, energy equals power multiplied by time: E = P x t."
+      "source_excerpt": "For constant power and no losses, energy equals power multiplied by time: E = P x t.",
+      "figure_ids": []
     }
   ],
   "characters": [
@@ -102,5 +103,10 @@
     ]
   },
   "generation_mode": "demo",
-  "visual_mode": "placeholder"
+  "visual_mode": "placeholder",
+  "section_id": "s1",
+  "source_pages": [
+    1
+  ],
+  "figures": []
 }
