@@ -40,7 +40,7 @@ export function Concepts({ chapter, mastery, docId }: { chapter: Chapter; master
   );
 }
 
-export function PanelCard({ panel, index, chapter, docId, eager }: { panel: Panel; index: number; chapter: Chapter; docId: string; eager: boolean }) {
+export function PanelCard({ panel, index, chapter, docId, eager, onSource }: { panel: Panel; index: number; chapter: Chapter; docId: string; eager: boolean; onSource?: (c: { page: number; quote?: string; label?: string }) => void }) {
   const [broken, setBroken] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const concepts = panel.concept_ids.map((id) => chapter.concepts.find((c) => c.id === id)).filter((c) => !!c);
@@ -68,14 +68,15 @@ export function PanelCard({ panel, index, chapter, docId, eager }: { panel: Pane
         ))}
         <p className="text-xs text-muted">
           {panel.source?.page && (
-            <Link
-              href={`/doc/${docId}/read?page=${panel.source.page}${panel.source.quote ? `&highlight=${encodeURIComponent(panel.source.quote.slice(0, 200))}` : ""}`}
+            <button
+              type="button"
+              onClick={() => onSource?.({ page: panel.source!.page, quote: panel.source!.quote, label: `p.${panel.source!.page}` })}
               aria-label={`Source of panel ${index + 1}: original page ${panel.source.page}`}
               title={panel.source.quote ?? "Open the source page"}
               className="mr-2 inline-block rounded-full border border-brand px-2.5 py-0.5 font-bold text-brand hover:bg-sky"
             >
               p.{panel.source.page}
-            </Link>
+            </button>
           )}
           Panel {index + 1}
           {concepts.map((c) => (
