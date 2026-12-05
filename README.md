@@ -122,6 +122,10 @@ Both responses contain a complete `next_chapter`; use its own ID and quiz for fu
 
 Uploads accept UTF-8 TXT or a text-based PDF up to **5 MiB**. Only the first **five PDF pages** are processed, preserving real 1-based page numbers; `page_count` still reports the original total and `truncated` tells the frontend to show a notice. There is no OCR. This local single-learner MVP does not implement authentication.
 
+## Accounts (optional)
+
+Off by default: `AUTH_ENABLED=false` keeps the anonymous `X-Learner-Id` flow exactly as before, so local and personal use need nothing. Set `AUTH_ENABLED=true` in `backend/.env` to let learners sign up at `/signup` and log in at `/login` (email + password, Argon2 hashes, httpOnly `SameSite=Lax` session cookie, failed-login rate limit). Their shelf, progress and XP then follow the account across devices, and whatever the browser did anonymously is merged into the account at login (idempotent). Behind HTTPS also set `AUTH_COOKIE_SECURE=true`. Routes: `POST /api/auth/register|login|logout`, `GET /api/auth/me`.
+
 ## Backend tests
 
 ```powershell

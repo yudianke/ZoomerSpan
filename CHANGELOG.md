@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Optional accounts (`AUTH_ENABLED=true`): email + password sign-up/login (`/api/auth/*`, Argon2, httpOnly SameSite=Lax session cookie, login rate limit); shelf, progress and XP follow the account and anonymous `X-Learner-Id` data is merged at login. Default off, behavior unchanged.
 - Progress UI kit (`components/progress`: progress bars, status badges, mode selector, XP toast, level-up, unlock animation, module result, streak badge, continue card), `useProgress` hook and `/dev/progress` preview.
 - LLM gateway support for live text agents: `LLM_API_STYLE=chat` (chat completions + json_schema, for DeepSeek) with `LLM_API_KEY`/`LLM_BASE_URL`/`LLM_TEXT_MODEL`; cache keys now include provider and model.
 - Story agent grounds every panel in the textbook: verbatim `source`/`sources` quotes (page, section_id) that are verified and repaired in code, `emphasis` key terms, `role`, concept `segments`, 1-2 concepts per panel and `story_summary`; the validator re-checks quotes on the cited page. Public API fields are additive; `AGENT_CACHE_NAMESPACE` default is now `v2-story`.

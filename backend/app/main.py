@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, File, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -11,6 +11,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
+from . import auth
+from .auth import Identity, get_identity
 from .config import Settings
 from .db import Database
 from . import jobs
@@ -52,13 +54,14 @@ def create_app(settings=None, *, agents=None, renderer=None):
     jobs.setup(app, database=database, pipeline=pipeline, library=library)
     install_cast(app, database, settings, pipeline)  # /api/documents/{id}/cast*
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
+                       allow_credentials=True, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
     app.include_router(progress_router)
+    auth.install(app)  # /api/auth/*; a no-op for everything else unless AUTH_ENABLED=true
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")
 
     @app.exception_handler(ServiceError)
     async def service_error(_, error):
-        return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
+        return JSONResponse(status_code=error.status_code, content={"detail": error.detail}, headers=error.headers)
 
     @app.exception_handler(RequestValidationError)
     async def request_error(_, error):
@@ -81,12 +84,15 @@ def create_app(settings=None, *, agents=None, renderer=None):
     async def health():
         return HealthResponse()
 
-    async def ingest(file: UploadFile) -> dict:
+    async def ingest(file: UploadFile, identity: Identity) -> dict:
         try:
             content = await file.read(settings.max_upload_bytes + 1)
             log.info("upload input_bytes=%s", len(content))
             document_id = str(uuid4())
             parsed = await run_in_threadpool(parse_document, file.filename or "", content, settings, document_id)
+            if settings.auth_enabled:  # shelf ownership: account id when logged in, else the anonymous learner id
+                parsed["owner_id"] = identity.owner_id
+                parsed["learner_id"] = identity.learner_id if identity.user else identity.anon_id
             document = await run_in_threadpool(database.add_document, parsed)
             log.info("upload document=%s output_pages=%s figures=%s sections=%s truncated=%s", document["id"],
                      len(document["pages"]), len(document["figures"]), len(document["sections"]), document["truncated"])
@@ -107,19 +113,21 @@ def create_app(settings=None, *, agents=None, renderer=None):
                            figures=[figure_out(f) for f in document["figures"]])
 
     @app.post("/api/upload", response_model=UploadResponse)
-    async def upload(file: UploadFile = File(...)):
-        document = await ingest(file)
+    async def upload(file: UploadFile = File(...), identity: Identity = Depends(get_identity)):
+        document = await ingest(file, identity)
         return UploadResponse(document_id=document["id"], title=document["title"],
                               page_count=document["page_count"], truncated=document["truncated"])
 
     @app.post("/api/documents", response_model=DocumentOut)
-    async def create_document(file: UploadFile = File(...)):
-        document = await ingest(file)
+    async def create_document(file: UploadFile = File(...), identity: Identity = Depends(get_identity)):
+        document = await ingest(file, identity)
         return document_out(await run_in_threadpool(database.document, document["id"]))
 
     @app.get("/api/documents", response_model=list[DocumentSummary])
-    async def list_documents():
-        return await run_in_threadpool(database.documents)
+    async def list_documents(identity: Identity = Depends(get_identity)):
+        # With accounts on, a shelf shows the caller's own documents plus unowned ones (samples, legacy uploads).
+        visible = (identity.owner_id, identity.anon_id) if settings.auth_enabled else None
+        return await run_in_threadpool(database.documents, visible)
 
     @app.get("/api/documents/{document_id}", response_model=DocumentOut)
     async def get_document(document_id: UUID):
