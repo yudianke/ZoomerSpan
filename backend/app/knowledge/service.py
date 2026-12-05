@@ -59,7 +59,7 @@ class Knowledge:
 
     # ----- input adapter
     def _pages_source(self, document_id):
-        doc = self.database.document(document_id)
+        doc = self.database.document(document_id, with_pages=True)  # pages live in document_pages
         return chunks_from_pages(document_id, doc["pages"])
 
     def all_document_ids(self):
