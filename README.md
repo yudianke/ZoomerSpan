@@ -120,7 +120,7 @@ $right | ConvertTo-Json -Depth 20
 
 Both responses contain a complete `next_chapter`; use its own ID and quiz for further answers. `mastery` is only the latest 0/1 answer result per document/concept, not a validated ability score. The demo's images are `null`, visual mode is `placeholder`, and academic validation is honestly `not_run`. Render text/dialogue/alt text without images. A public sample for frontend development is [`chapter.public.json`](backend/app/services/fixtures/chapter.public.json).
 
-Uploads accept UTF-8 TXT or a text-based PDF up to **5 MiB**. Only the first **five PDF pages** are processed, preserving real 1-based page numbers; `page_count` still reports the original total and `truncated` tells the frontend to show a notice. There is no OCR. This local single-learner MVP does not implement authentication.
+Uploads accept UTF-8 TXT or a text-based PDF up to **5 MiB**. Only the first **five PDF pages** are processed, preserving real 1-based page numbers; `page_count` still reports the original total and `truncated` tells the frontend to show a notice. Scanned or garbled-font pages are read with OCR when `OCR_PROVIDER` is set (see `backend/.env.example`); it is off by default. This local single-learner MVP does not implement authentication.
 
 ## Backend tests
 
