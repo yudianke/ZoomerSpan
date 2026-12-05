@@ -82,7 +82,15 @@ def test_ocr_page_function_and_cache(settings, fake):
 def test_ocr_max_pages(client, fake, settings):
     settings.ocr_max_pages = 2
     doc = post_doc(client, scanned_pdf([BODY] * 4), "scan.pdf")
-    assert fake.calls == 2 and any("OCR_MAX_PAGES=2" in w for w in doc["warnings"])
+    assert fake.calls == 2 and any("OCR processed only 2 of 4 page(s)" in w and "OCR_MAX_PAGES" in w for w in doc["warnings"])
+
+
+def test_ocr_page_limit_defaults_per_engine():
+    from app.config import Settings
+    assert Settings(ocr_provider="tesseract").ocr_page_limit == 600
+    assert Settings(ocr_provider="llm").ocr_page_limit == 20 and Settings(ocr_provider="off").ocr_page_limit == 20
+    assert Settings(ocr_provider="tesseract", ocr_max_pages=50).ocr_page_limit == 50  # explicit setting wins
+    assert Settings(ocr_provider="llm", ocr_max_pages=300).ocr_page_limit == 300
 
 
 def test_failed_pages_keep_going_and_are_not_cached(client, settings):

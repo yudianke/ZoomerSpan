@@ -109,7 +109,7 @@ def refresh_ocr(settings) -> None:
     try:
         settings.ocr_provider = env("OCR_PROVIDER") or "off"
         settings.ocr_model = env("OCR_MODEL") or ""
-        settings.ocr_max_pages = int(env("OCR_MAX_PAGES") or 20)
+        settings.ocr_max_pages = int(env("OCR_MAX_PAGES") or 0) or None  # unset = engine default
         settings.ocr_dpi = int(env("OCR_DPI") or 150)
         settings.ocr_timeout_seconds = float(env("OCR_TIMEOUT_SECONDS") or 90)
         settings.ocr_workers = int(env("OCR_WORKERS") or 3)

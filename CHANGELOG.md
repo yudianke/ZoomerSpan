@@ -7,10 +7,12 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Reviewer tuning: character catchphrases are voice, not claims; only false, contradicted or invented specifics count as unsupported; uncovered concepts are warnings instead of errors.
+- `OCR_MAX_PAGES` defaults per engine (600 for tesseract, 20 for the paid llm engine; an explicit value wins), and the upload warning says "OCR processed only M of N page(s) that need it".
 - PDF covers: `GET /api/documents/{id}/cover` (WebP, picked from the first 3 pages or the largest picture on page 1), `cover_url`/`cover_color` on the document endpoints, `python -m app.backfill_covers`; the bookshelf and series page show the real cover over its main colour and fall back to the generated one.
 
 ### Fixed
 
+- The Module cleared screen appears only after the lesson quiz is passed (in free mode the backend completes a module when its last lesson is read; that result now waits for the quiz), and it can be closed with a Close button or Esc, with focus returning to the quiz.
 - Series page and reader crashed with "This page couldn't load" when `NEXT_PUBLIC_API_URL` was empty (same-origin deployment): media URLs now resolve through one helper that falls back to `window.location.origin`; series, reader and lesson pages also got a local error boundary ("This section couldn't load") so one broken block no longer takes down the page.
 - A slow panel no longer discards the whole chapter's art: timeouts are per panel, drawn panels are kept, only missing ones get SVG sketches; chapters report `visual_mode: partial` and every panel carries its own `visual_mode`.
 - Quiz calls send the learner id (shared with progress and review) instead of the default `demo` user; reopening a lesson loads the latest generated chapter instead of 404ing on a different genre; generation labels (Story/Art/Fact check) only show with `?debug=1`; the audio capsule shrinks to an icon on phones.
