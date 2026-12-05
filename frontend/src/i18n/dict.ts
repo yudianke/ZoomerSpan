@@ -164,6 +164,7 @@ export const en = {
   "job.finished": "The pictures are done.",
   "job.open": "Open the finished comic",
   "reader.closeResult": "Close",
+  "reader.simplified": "Some panels were simplified to stay true to the textbook.",
 } as const;
 
 export type Key = keyof typeof en;
@@ -332,4 +333,5 @@ export const zh: Record<Key, string> = {
   "job.finished": "图片已全部画好。",
   "job.open": "打开完成版漫画",
   "reader.closeResult": "关闭",
+  "reader.simplified": "部分格子已简化，以忠于教材原文。",
 };
