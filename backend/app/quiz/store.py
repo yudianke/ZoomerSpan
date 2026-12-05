@@ -74,6 +74,15 @@ class QuizStore:
             row = session.get(QuizQuestions, chapter_id)
             return row.payload if row else None
 
+    def update_bank(self, chapter_id, payload):
+        self.ensure()
+        with self.database.sessions.begin() as session:
+            row = session.get(QuizQuestions, chapter_id)
+            if row is None:
+                session.add(QuizQuestions(chapter_id=chapter_id, payload=payload))
+            else:
+                row.payload = payload
+
     def save_bank(self, chapter_id, payload):
         self.ensure()
         with self.database.sessions.begin() as session:
