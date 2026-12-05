@@ -1,5 +1,6 @@
 // Quiz API client. Mirrors backend/app/quiz/models.py. Only appends to the shared API surface.
 import { API_URL } from "../api";
+import { getLearnerId } from "./progress";
 
 export type QType = "single" | "truefalse" | "ordering" | "matching" | "short";
 
@@ -109,7 +110,7 @@ export const nextQuestion = (chapterId: string, o: NextOptions = {}) =>
   post<NextResponse>("/api/quiz/next", {
     chapter_id: chapterId,
     ...(o.sessionId && { session_id: o.sessionId }),
-    ...(o.userId && { user_id: o.userId }),
+    user_id: o.userId ?? getLearnerId(), // same id as the progress API's X-Learner-Id
     ...(o.maxQuestions && { max_questions: o.maxQuestions }),
     ...(o.passThreshold !== undefined && { pass_threshold: o.passThreshold }),
     retry: o.retry ?? false,
@@ -121,7 +122,7 @@ export const gradeAnswer = (chapterId: string, questionId: string, answer: QuizA
     chapter_id: chapterId,
     question_id: questionId,
     ...(o.sessionId && { session_id: o.sessionId }),
-    ...(o.userId && { user_id: o.userId }),
+    user_id: o.userId ?? getLearnerId(), // same id as the progress API's X-Learner-Id
     practice: o.practice ?? false,
     ...answer,
   });

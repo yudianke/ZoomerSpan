@@ -47,7 +47,7 @@ export function Concepts({ chapter, mastery, docId, onSource }: { chapter: Chapt
   );
 }
 
-export function PanelCard({ panel, index, chapter, docId, eager, onSource }: { panel: Panel; index: number; chapter: Chapter; docId: string; eager: boolean; onSource?: (c: Citation) => void }) {
+export function PanelCard({ panel, index, chapter, eager, onSource }: { panel: Panel; index: number; chapter: Chapter; docId?: string; eager: boolean; onSource?: (c: Citation) => void }) {
   const [broken, setBroken] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const concepts = panel.concept_ids.map((id) => chapter.concepts.find((c) => c.id === id)).filter((c) => !!c);

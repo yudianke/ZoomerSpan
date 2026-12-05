@@ -46,7 +46,6 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
   const [peek, setPeek] = useState<Citation | null>(null);
   // The tap guide shows once ever (any series): it is marked as seen the moment it appears.
   const [guide, setGuide] = useState(() => typeof localStorage !== "undefined" && !settings.guideSeen && localStorage.getItem(GUIDE_KEY) !== "1" && settings.view === "paged" && settings.taps);
-  const [quizDone, setQuizDone] = useState(false);
   const [mastery, setMastery] = useState<Mastery>({});
   const [error, setError] = useState("");
   const started = useRef(0);
@@ -177,7 +176,6 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
   async function onQuizComplete(r: QuizCompletion) {
     setError("");
     log("quiz complete", sid, r.score, r.passed, "attempt", r.attempts);
-    setQuizDone(true);
     setMastery(Object.fromEntries(r.concepts.map((c) => [c.id, c.correct ? 1 : 0] as const)));
     const res = await report(sid, {
       read_pct: 100, quiz_kind: "final", has_quiz: true, quiz_score: r.score, quiz_passed: r.passed,
@@ -225,17 +223,20 @@ export default function ComicReader({ docId, sid, chapter, lessonIndex, learning
         />
       </div>
       {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 font-bold text-red-800">{error}</p>}
-      {(quizDone || passed) && (
-        <div role="status" className="card border-2 border-brand p-5 text-ink">
-          {passed && next && (
-            <p className="font-bold text-green-800">{nextLocked ? t("reader.nextLockedHint") : mode === "mandatory" ? t("reader.nextUnlocked", { title: next.title }) : t("reader.nextReady", { title: next.title })}</p>
-          )}
-          <div className="mt-3 flex flex-wrap gap-3">
-            {next && !nextLocked && <Link href={`/doc/${docId}/section/${next.id}`} className="btn btn-primary">{t("reader.nextLesson", { title: next.title })}</Link>}
-            <Link href={`/doc/${docId}`} className="btn btn-outline">{t("common.backSeries")}</Link>
-          </div>
+      <div role="status" className="card border-2 border-brand p-5 text-ink">
+        {next ? (
+          <>
+            <p className="font-bold">{nextLocked ? t("reader.nextLocked", { title: next.title }) : passed && mode === "mandatory" ? t("reader.nextUnlocked", { title: next.title }) : t("reader.upNext", { title: next.title })}</p>
+            {!nextLocked && next.status !== "ready" && <p className="mt-1 text-sm text-muted">{t("reader.nextNotDrawn")}</p>}
+          </>
+        ) : (
+          <p className="font-bold">{t("reader.lastLesson")}</p>
+        )}
+        <div className="mt-3 flex flex-wrap gap-3">
+          {next && !nextLocked && <Link href={`/doc/${docId}/section/${next.id}`} className="btn btn-primary">{next.status === "ready" ? t("reader.nextLesson", { title: next.title }) : t("reader.generateNext", { title: next.title })}</Link>}
+          <Link href={`/doc/${docId}`} className="btn btn-outline">{t("common.backSeries")}</Link>
         </div>
-      )}
+      </div>
     </section>
   );
 
