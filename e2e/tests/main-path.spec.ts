@@ -18,8 +18,10 @@ test("a learner can upload a lesson, read its comic and answer the quiz", async 
   });
 
   await test.step("series page: pick a learning mode and start", async () => {
-    const free = page.getByRole("button", { name: /Free mode/ });
-    if (await free.isVisible().catch(() => false)) await free.click();
+    // Challenge mode: the lesson only counts as done after its quiz is passed, so reaching the end page does not
+    // open the "Module cleared" overlay over the quiz (Free mode shows it as soon as the last panel is read).
+    const challenge = page.getByRole("button", { name: /Challenge mode/ });
+    if (await challenge.isVisible().catch(() => false)) await challenge.click();
     await page.getByRole("link", { name: /^(Start|Continue) learning/ }).click();
     await page.waitForURL(/\/doc\/[^/]+\/section\/[^/]+$/);
   });
@@ -31,6 +33,10 @@ test("a learner can upload a lesson, read its comic and answer the quiz", async 
     await expect(generate.or(end)).toBeVisible({ timeout: 30_000 }).catch(() => {});
     if (await generate.isVisible()) await generate.click();
     await expect(page.getByRole("region", { name: "End of lesson" })).toBeAttached({ timeout: 90_000 });
+    // In Challenge mode the module must not be cleared before the quiz is passed. A "Module cleared" overlay here
+    // covers the quiz and its buttons only leave the page, so fail with a clear reason instead of a click timeout.
+    await page.waitForTimeout(2_000);
+    await expect(page.getByRole("region", { name: "Module complete" }), "Module cleared overlay appeared before the quiz was answered").toBeHidden();
   });
 
   await test.step("read the comic panels", async () => {
