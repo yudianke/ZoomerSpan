@@ -86,3 +86,11 @@ class Settings:
             max_section_words=int(os.getenv("MAX_SECTION_WORDS", "1500")),
             assets_dir=Path(os.getenv("ASSETS_DIR", "data/assets")),
         )
+
+
+def quiz_pass_threshold() -> float:
+    """Single source for the quiz pass mark (0-1): env QUIZ_PASS_THRESHOLD, default 0.7. Used by quiz and progress."""
+    try:
+        return min(1.0, max(0.0, float(os.getenv("QUIZ_PASS_THRESHOLD", "0.7"))))
+    except ValueError:
+        return 0.7

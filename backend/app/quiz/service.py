@@ -16,10 +16,8 @@ UP_AFTER = 2  # consecutive correct answers that raise the difficulty
 
 
 def default_threshold():
-    try:
-        return min(1.0, max(0.0, float(os.getenv("QUIZ_PASS_THRESHOLD", PASS_DEFAULT))))
-    except ValueError:
-        return PASS_DEFAULT
+    from app.config import quiz_pass_threshold
+    return quiz_pass_threshold()
 
 
 def points_for(q, combo):
