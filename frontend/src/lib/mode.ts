@@ -23,7 +23,7 @@ export function getMode(): Promise<Mode> {
     else if (setting === "off") mode = "real";
     else {
       try {
-        const res = await fetch(`${API_URL}/api/documents`, { method: "GET" });
+        const res = await fetch(`${API_URL}/api/documents`, { method: "GET", credentials: "include" });
         mode = res.ok ? "real" : "mock";
         log(`backend probe /api/documents -> ${res.status}`);
       } catch {
