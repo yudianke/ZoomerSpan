@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import tempfile
+import time
 from pathlib import Path
 
 from starlette.concurrency import run_in_threadpool
@@ -93,12 +94,13 @@ class AgentGateway:
             else:
                 kwargs = {**kwargs, **{k: v for k, v in optional.items() if k in params}}
             log.info("agent step=%s model_call", name)
+            started = time.monotonic()
             result = await asyncio.wait_for(function(*args, **kwargs), timeout=self.settings.generation_timeout_seconds)
             # Save the unvalidated module result before applying backend schema parsing.
             # Provider SDK responses must additionally be saved before parsing inside agents.
             if self.settings.agent_cache_enabled:
                 await run_in_threadpool(atomic_json, path, result)
-            log.info("agent step=%s output_received", name)
+            log.info("agent step=%s output_received elapsed=%.1fs", name, time.monotonic() - started)
             return normalize_agent_result(name, result)
         except ServiceError:
             raise
@@ -124,6 +126,7 @@ class VisualGateway:
             # Task 3 already supports this optional kwarg; keep its files and public API intact.
             kwargs = {"media_root": self.settings.media_dir} if "media_root" in inspect.signature(function).parameters else {}
             log.info("visual chapter=%s model_call", chapter_id)
+            started = time.monotonic()
             result = await asyncio.wait_for(function(draft, chapter_id, **kwargs), self.settings.visual_timeout_seconds)
             if not isinstance(result, dict) or not isinstance(result.get("images"), dict):
                 raise ValueError("Invalid visual output")
@@ -146,7 +149,7 @@ class VisualGateway:
                 images[panel["id"]] = url if valid else None
                 if not valid:
                     mode = "placeholder"
-            log.info("visual chapter=%s output=%s", chapter_id, mode)
+            log.info("visual chapter=%s output=%s elapsed=%.1fs", chapter_id, mode, time.monotonic() - started)
             return {"images": images, "visual_mode": mode}
         except Exception as exc:
             log.warning("visual chapter=%s fallback=placeholder error_type=%s", chapter_id, type(exc).__name__)

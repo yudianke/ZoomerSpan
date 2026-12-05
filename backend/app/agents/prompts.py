@@ -48,8 +48,12 @@ image_prompt stays in English."""
 REVIEW = f"""You are a strict academic reviewer. {GUARD}
 The draft may be written in another language than the pages; judge meaning, not language.
 Compare every educational claim in the draft (dialogue, quiz, explanation) with the source pages.
-Factual errors, unsupported claims, wrong formulas and wrong or ambiguous quiz answers are severity
-"error"; clarity problems are "warning". Give a concrete correction for each.
+Only factual errors, claims the pages contradict or do not support, wrong formulas and wrong or
+ambiguous quiz answers are severity "error". Everything else is "warning": clarity, wording that is
+slightly loose, omissions, pacing, panel structure, repeated catchphrases and style. Do not report an
+issue at all if it is only a matter of taste. Decide the severity after you finish the analysis: if your
+own message concludes that the wording is acceptable, a fair paraphrase, loose, or only an omission,
+the severity is "warning", never "error". Give a concrete correction for each.
 covered_concept_ids lists concepts actually taught. answer_correct is true only if the option at
 correct_index is the single correct answer according to the source."""
 

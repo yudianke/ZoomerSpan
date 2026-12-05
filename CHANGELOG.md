@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Live generation is about 4x faster: DeepSeek thinking is switched off per step (`LLM_THINKING`, `LLM_THINKING_<STEP>`), concept extraction runs beside cast portraits, panels are drawn while the draft is validated, the job `partial` carries `draft_panels` text as soon as the story is written, the reviewer only fails a chapter on factual errors, and every step logs elapsed time and token usage.
 - Local image provider: `IMAGE_PROVIDER=comfyui` + `COMFYUI_URL` renders panels and cast portraits on a ComfyUI server (Qwen-Image-2.1 Turbo) instead of the paid OpenAI API, with reference-image editing and placeholder fallback; default stays OpenAI.
 - Generating lessons resume their job progress after a reload (section `job_id` from the document API).
 - Lesson pages mount the audio MiniPlayer; quiz "back to source" opens the original page beside the comic.
