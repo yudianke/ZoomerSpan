@@ -32,3 +32,13 @@ result = await personalize(draft, selected_index)  # keep draft server-side
 - `AgentError` means no live result: serve the demo chapter. `ValueError` means bad input.
 - Settings are in `.env.example`; this module does not load dotenv.
 - Raw responses and the cache live in `.raw/` (gitignored). Identical inputs reuse the cache.
+
+## Story grounding (learning-science fields)
+
+`generate_chapter(..., pages=[{page, text, section_id?}])` cites the source. Additive panel fields:
+`source`/`sources` (`{page, section_id, paragraph_id, quote, verified}`; the quote is a verbatim
+15-40 word stretch of the cited page, repaired in code, `verified=false` means it was replaced),
+`emphasis` (terms found verbatim in the dialogue), `role` (`pretraining|teach|summary`),
+chapter `segments` and `story_summary`. At most 2 concepts, 4 lines and 80 words per panel.
+`validate_chapter` re-checks every quote against its page (error) and emphasis terms (warning).
+Helpers live in `grounding.py`. Changing the story prompt or schema: bump `AGENT_CACHE_NAMESPACE`.

@@ -38,7 +38,27 @@
       "alt_text": "Nova and Pip reach an unlit lantern bridge at sunset.",
       "concept_ids": [
         "concept_1"
-      ]
+      ],
+      "source": {
+        "page": 1,
+        "section_id": "page-1",
+        "quote": "Power describes how quickly energy is transferred. Power is measured in watts (W).",
+        "paragraph_id": "pg1-p1",
+        "verified": true
+      },
+      "sources": [
+        {
+          "page": 1,
+          "section_id": "page-1",
+          "quote": "Power describes how quickly energy is transferred. Power is measured in watts (W).",
+          "paragraph_id": "pg1-p1",
+          "verified": true
+        }
+      ],
+      "emphasis": [
+        "energy"
+      ],
+      "role": "teach"
     },
     {
       "id": "p2",
@@ -53,7 +73,28 @@
       "alt_text": "Pip reads a 200 W label on a rooftop solar crystal.",
       "concept_ids": [
         "concept_1"
-      ]
+      ],
+      "source": {
+        "page": 1,
+        "section_id": "page-1",
+        "quote": "Power describes how quickly energy is transferred. Power is measured in watts (W).",
+        "paragraph_id": "pg1-p1",
+        "verified": true
+      },
+      "sources": [
+        {
+          "page": 1,
+          "section_id": "page-1",
+          "quote": "Power describes how quickly energy is transferred. Power is measured in watts (W).",
+          "paragraph_id": "pg1-p1",
+          "verified": true
+        }
+      ],
+      "emphasis": [
+        "Power",
+        "constant power"
+      ],
+      "role": "teach"
     },
     {
       "id": "p3",
@@ -68,7 +109,27 @@
       "alt_text": "Nova draws four hour tokens on a map.",
       "concept_ids": [
         "concept_1"
-      ]
+      ],
+      "source": {
+        "page": 1,
+        "section_id": "page-1",
+        "quote": "For constant power and no losses, energy equals power multiplied by time: E = P x t.",
+        "paragraph_id": "pg1-p1",
+        "verified": true
+      },
+      "sources": [
+        {
+          "page": 1,
+          "section_id": "page-1",
+          "quote": "For constant power and no losses, energy equals power multiplied by time: E = P x t.",
+          "paragraph_id": "pg1-p1",
+          "verified": true
+        }
+      ],
+      "emphasis": [
+        "E = P x t"
+      ],
+      "role": "teach"
     },
     {
       "id": "p4",
@@ -83,7 +144,27 @@
       "alt_text": "Four glowing tokens lead toward the bridge.",
       "concept_ids": [
         "concept_1"
-      ]
+      ],
+      "source": {
+        "page": 1,
+        "section_id": "page-1",
+        "quote": "If power is measured in watts and time in hours, energy is measured in watt-hours (Wh).",
+        "paragraph_id": "pg1-p1",
+        "verified": true
+      },
+      "sources": [
+        {
+          "page": 1,
+          "section_id": "page-1",
+          "quote": "If power is measured in watts and time in hours, energy is measured in watt-hours (Wh).",
+          "paragraph_id": "pg1-p1",
+          "verified": true
+        }
+      ],
+      "emphasis": [
+        "watt-hours"
+      ],
+      "role": "summary"
     }
   ],
   "quiz": {
@@ -96,6 +177,22 @@
       "200 Wh"
     ]
   },
+  "segments": [
+    {
+      "id": "s1",
+      "title": "Energy and power",
+      "concept_ids": [
+        "concept_1"
+      ],
+      "panel_ids": [
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ]
+    }
+  ],
+  "story_summary": "The Last Light: Nova and Pip use power and time to calculate the energy that lights the bridge.",
   "validation": {
     "status": "not_run",
     "notes": [
