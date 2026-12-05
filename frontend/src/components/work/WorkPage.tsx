@@ -73,7 +73,7 @@ function WorkPageInner() {
   return (
     <div className="wrap my-8">
       <section className="grid gap-6 rounded-3xl bg-sky p-6 md:grid-cols-[12rem_1fr] md:p-8">
-        <SectionBoundary name="cover"><Cover title={doc.title} className="w-40 md:w-full" /></SectionBoundary>
+        <SectionBoundary name="cover"><Cover title={doc.title} src={doc.cover_url} color={doc.cover_color} eager className="w-40 md:w-full" /></SectionBoundary>
         <div>
           <p className="text-sm font-bold uppercase tracking-wide text-brand">{t("work.series")}</p>
           <h1 className="text-3xl font-bold sm:text-4xl">{doc.title}</h1>

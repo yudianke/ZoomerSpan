@@ -111,6 +111,8 @@ class DocumentOut(BaseModel):
     warnings: list[str] = []
     outline_source: str | None = None
     created_at: datetime | None = None
+    cover_url: str | None = None  # GET /api/documents/{id}/cover; null = no real cover, keep the generated one
+    cover_color: str | None = None  # "#rrggbb" main colour of the cover (placeholder/background); null until the cover was first rendered
     sections: list[SectionOut]
     figures: list[FigureOut]
 
@@ -121,6 +123,8 @@ class DocumentSummary(BaseModel):
     page_count: int
     created_at: datetime | None = None
     section_count: int
+    cover_url: str | None = None
+    cover_color: str | None = None
 
 
 class BlockOut(BaseModel):
@@ -224,6 +228,7 @@ class Panel(BaseModel):
     scene: Text
     dialogue: list[Dialogue]
     image_url: str | None = None
+    visual_mode: Literal["live", "cached", "placeholder"] | None = None  # how this panel's art was made
     alt_text: Text
     concept_ids: list[Identifier] = Field(min_length=1)
     # Learning-science fields: all optional so older drafts and clients keep working.
@@ -264,7 +269,7 @@ class Chapter(BaseModel):
     arc: Arc | None = None
     validation: ValidationResult
     generation_mode: Literal["live", "demo"]
-    visual_mode: Literal["live", "cached", "placeholder"]
+    visual_mode: Literal["live", "cached", "placeholder", "partial"]  # partial: some panels are sketches
     section_id: str | None = None
     source_pages: list[int] = []
     figures: list[FigureOut] = []  # figures referenced by the concepts, in concept order
@@ -344,7 +349,7 @@ def public_chapter(record: dict, figures: dict | None = None) -> Chapter:
         characters=[Character(**c) for c in draft["characters"]],
         panels=[Panel(
             id=p["id"], scene=p["scene"], dialogue=[Dialogue(**d) for d in p["dialogue"]],
-            image_url=p.get("image_url"), alt_text=p["alt_text"], concept_ids=p["concept_ids"],
+            image_url=p.get("image_url"), visual_mode=p.get("visual_mode"), alt_text=p["alt_text"], concept_ids=p["concept_ids"],
             source=p.get("source"), sources=p.get("sources") or [], emphasis=p.get("emphasis") or [],
             role=p.get("role"), arc_beat=p.get("arc_beat"), beat=p.get("beat"), strip_id=p.get("strip_id"),
             quote_only=bool(p.get("quote_only")), issues=p.get("issues") or [],

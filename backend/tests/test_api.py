@@ -202,6 +202,7 @@ def test_bundled_public_fixture_matches_demo(client, lesson):
         actual[key] = example[key]
     for panel in actual["panels"]:  # demo mode draws SVG sketches; the public fixture predates them
         assert panel.pop("image_url").endswith(".svg")
+        assert panel.pop("visual_mode") == "placeholder"
     for panel in example["panels"]:
         panel.pop("image_url")
     assert actual == example
