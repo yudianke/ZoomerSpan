@@ -46,6 +46,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const started = performance.now();
   const res = await fetch(`${API_URL}${path}`, {
     method,
+    credentials: "include",
     headers: { "Content-Type": "application/json", "X-Learner-Id": learnerId(), "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
