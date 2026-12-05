@@ -100,3 +100,11 @@ class Settings:
             auth_login_max_attempts=int(os.getenv("AUTH_LOGIN_MAX_ATTEMPTS", "5")),
             auth_rate_window_seconds=float(os.getenv("AUTH_RATE_WINDOW_SECONDS", "900")),
         )
+
+
+def quiz_pass_threshold() -> float:
+    """Single source for the quiz pass mark (0-1): env QUIZ_PASS_THRESHOLD, default 0.7. Used by quiz and progress."""
+    try:
+        return min(1.0, max(0.0, float(os.getenv("QUIZ_PASS_THRESHOLD", "0.7"))))
+    except ValueError:
+        return 0.7
