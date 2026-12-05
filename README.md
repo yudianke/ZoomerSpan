@@ -1,10 +1,12 @@
-![ZoomerSpan: a textbook page turning into manga panels](./assets/hero.svg)
+![ZoomerSpan: the comic reader with a source page open beside a panel, on desktop and phone](./docs/design/hero.jpg)
 
 # ZoomerSpan
 
 [![CI](https://github.com/yudianke/ZoomerSpan/actions/workflows/ci.yml/badge.svg)](https://github.com/yudianke/ZoomerSpan/actions/workflows/ci.yml)
 
 **Turn textbooks into adventures.**
+
+**Docs:** [Product guide](docs/product.md) · [Architecture](docs/architecture.md) · [API reference](docs/api.md) · [Design system](docs/design/design-system.md) · [Screen mockups](docs/design/index.html) (open in a browser)
 
 An AI-powered platform that transforms textbook chapters and lecture material into manga / manhwa-style stories, built for [UN SDG 4: Quality Education](https://sdgs.un.org/goals/goal4).
 

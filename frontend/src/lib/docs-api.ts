@@ -4,7 +4,7 @@ import { log } from "./log";
 import * as mock from "./mock/backend";
 import { getMode, modeSnapshot } from "./mode";
 import type {
-  AnswerResponse, Chapter, DocSummary, DocumentDetail, GeneratePrefs, GenerateResult, PageData, SectionChapter, SectionStatus,
+  AnswerResponse, Chapter, DocSummary, DocumentDetail, GeneratePrefs, GenerateResult, PageData, SectionChapter, SectionStatus, StoryOut,
 } from "./types";
 
 const base = (id: string) => `/api/documents/${encodeURIComponent(id)}`;
@@ -82,18 +82,38 @@ export async function generateSection(id: string, sid: string, prefs: GeneratePr
   return toResult(await request<unknown>(`${base(id)}/sections/${encodeURIComponent(sid)}/generate`, json(prefs)));
 }
 
-/** Cached chapter of a section, or null when it is not available yet. */
+/** Latest generated chapter of a section, or null when none exists. The backend returns the newest version when no filters are given. */
 export async function getSectionChapter(id: string, sid: string): Promise<SectionChapter | null> {
   if ((await getMode()) === "mock") return mock.getSectionChapter(id, sid);
+  const url = `${base(id)}/sections/${encodeURIComponent(sid)}/generate`;
+  const attempt = async (query = "") => {
+    try {
+      const body = await request<unknown>(url + query, {});
+      return isChapter(body) ? body : null;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  };
+  const latest = await attempt();
+  if (latest) return latest;
+  // Older backends only know exact (genre, difficulty) lookups: retry with the preferences this browser used.
+  let prefs: GeneratePrefs | null = null;
+  try { prefs = JSON.parse(localStorage.getItem(`zs.prefs.${id}.${sid}`) ?? "") as GeneratePrefs; } catch { /* none saved */ }
+  if (!prefs) return null;
+  log("chapter: latest lookup 404, retrying with saved prefs", id, sid, JSON.stringify(prefs));
+  return attempt(`?${new URLSearchParams({ genre: prefs.genre, difficulty: prefs.difficulty })}`);
+}
+
+/** Series story bible (synopsis, module arc titles). null when the backend has none yet or is the in-browser mock. */
+export async function getStory(id: string): Promise<StoryOut | null> {
+  if ((await getMode()) === "mock") return null;
   try {
-    let prefs: GeneratePrefs = { genre: "fantasy", difficulty: "beginner" };
-    try { prefs = JSON.parse(localStorage.getItem(`zs.prefs.${id}.${sid}`) ?? "") ?? prefs; } catch { /* defaults */ }
-    const q = new URLSearchParams({ genre: prefs.genre, difficulty: prefs.difficulty });
-    const body = await request<unknown>(`${base(id)}/sections/${encodeURIComponent(sid)}/generate?${q}`, {});
-    return isChapter(body) ? body : null;
+    const story = await request<StoryOut>(`${base(id)}/story`, {});
+    return story.status === "ready" ? story : null;
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return null;
-    throw e;
+    log("story unavailable", id, e instanceof Error ? e.message : String(e));
+    return null;
   }
 }
 

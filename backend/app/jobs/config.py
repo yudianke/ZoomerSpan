@@ -12,6 +12,7 @@ class JobsConfig:
     job_timeout_seconds: float = 900.0  # hard cap for one attempt
     poll_interval_seconds: float = 0.5  # dispatcher wake-up when idle
     auto_resume: bool = True          # requeue jobs a restart interrupted
+    max_queued: int = 20              # queued + running + retrying jobs; more are refused with 429 (0 = unlimited)
 
     def __post_init__(self):
         if self.max_concurrency < 1 or self.max_attempts < 1:
@@ -27,4 +28,5 @@ class JobsConfig:
             job_timeout_seconds=float(os.getenv("JOBS_TIMEOUT_SECONDS", "900")),
             poll_interval_seconds=float(os.getenv("JOBS_POLL_INTERVAL_SECONDS", "0.5")),
             auto_resume=os.getenv("JOBS_AUTO_RESUME", "true").lower() == "true",
+            max_queued=int(os.getenv("JOBS_MAX_QUEUED", "20")),
         )

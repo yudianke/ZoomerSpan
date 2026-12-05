@@ -1,10 +1,13 @@
+import asyncio
 import logging
 import os
+import time
 from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError
 
 from app.schemas import Concept, Draft, ValidationResult
+from app.visuals.cast import GENRES
 from . import demo
 from .adapters import AgentGateway, VisualGateway
 from .errors import ServiceError
@@ -46,6 +49,10 @@ def validate_draft(value, concepts, previous=None):
     return draft
 
 
+async def _none():
+    return None
+
+
 class Pipeline:
     def __init__(self, settings, agents=None, renderer=None):
         self.settings = settings
@@ -53,6 +60,10 @@ class Pipeline:
         self.visuals = VisualGateway(settings, renderer)
         self.cast_service = None  # set by visuals.cast_router.install
         self.story_service = None  # set by main.create_app: the per-document story bible
+
+    async def _render_after(self, previous, timed, visual_draft, chapter_id):
+        await asyncio.gather(previous, return_exceptions=True)
+        return await timed("visuals", self.visuals.render(visual_draft, chapter_id))
 
     async def generate(self, document, genre, difficulty, previous=None, feedback=None, progress=None, language=None):
         """`progress(step, current=, total=, message=, partial=)` is optional and never affects the result."""
@@ -86,15 +97,30 @@ class Pipeline:
             visual = {"images": {}, "visual_mode": "placeholder"}
         else:
             await notify("extract", message="Extracting concepts")
-            concepts = previous["concepts"] if previous else await self.agents.call("extract_knowledge", document["pages"])
+            cast_enabled = self.cast_service is not None and os.getenv("CAST_ENABLED", "true").lower() in ("1", "true", "yes")
+            t0 = time.monotonic()
+
+            async def timed(name, coro):
+                started = time.monotonic()
+                try:
+                    return await coro
+                finally:
+                    log.info("pipeline chapter=%s step=%s elapsed=%.1fs at=%.1fs", chapter_id, name, time.monotonic() - started, time.monotonic() - t0)
+
+            # Concept extraction and the cast portraits do not depend on each other: run them side by side.
+            async def get_concepts():
+                return previous["concepts"] if previous else await self.agents.call("extract_knowledge", document["pages"])
+            concepts, cast = await asyncio.gather(
+                timed("extract", get_concepts()),
+                timed("cast", self.cast_service.prepare(document["id"])) if cast_enabled else _none())
             concepts = validate_concepts(concepts, document["pages"])
             await notify("story", message="Writing the chapter")
-            cast, cast_kwargs = None, {}
-            if self.cast_service is not None and os.getenv("CAST_ENABLED", "true").lower() in ("1", "true", "yes"):
-                # Fixed per-document cast: characters, style and genre come from the cast, not the model.
-                cast = await self.cast_service.prepare(document["id"])
+            cast_kwargs = {}
             if cast:
-                genre, cast_kwargs = cast["genre"], {"cast": cast["story"]}
+                # One rule: the request's genre wins and is what the chapter stores; the cast genre is the default.
+                genre = genre or cast["genre"]
+                cast["story"]["genre"] = cast["render"]["genre"] = genre if genre in GENRES else cast["genre"]
+                cast_kwargs = {"cast": cast["story"]}
                 if prior_draft:
                     prior_draft = {**prior_draft, "characters": cast["characters"]}
                 log.info("pipeline chapter=%s cast style=%s genre=%s", chapter_id, cast["style"], cast["genre"])
@@ -107,41 +133,62 @@ class Pipeline:
             if bible_view:
                 extras["story_bible"] = bible_view
             extras.update(language or language_options())  # output_language is always "en"
-            raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
-                                         previous_chapter=prior_draft, feedback=feedback, optional=extras, **cast_kwargs)
+            raw = await timed("story", self.agents.call("generate_chapter", concepts, genre, difficulty,
+                                                        previous_chapter=prior_draft, feedback=feedback, optional=extras, **cast_kwargs))
             draft = validate_draft(raw, concepts, prior_draft)
-            for attempt in range(2):
-                await notify("validate", message="Checking accuracy" if attempt == 0 else "Re-checking after correction")
-                result = await self.agents.call("validate_chapter", document["pages"], concepts, draft)
-                try:
-                    validation = ValidationResult.model_validate(result).model_dump(mode="json")
-                except ValidationError:
-                    raise ServiceError(502, "Academic validation returned an invalid result.") from None
-                if validation["status"] == "passed":
-                    break
-                if validation["status"] != "failed":
-                    raise ServiceError(502, "Live academic validation must return passed or failed.")
-                if attempt == 1:
-                    raise ServiceError(502, "Academic validation failed after one correction. No live chapter was published.")
-                log.info("pipeline chapter=%s validation=failed correction=1", chapter_id)
-                correction = {"kind": "validation_correction", "notes": validation["notes"],
-                              "learning_feedback": feedback, "draft_to_revise": draft}
-                raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
-                                             previous_chapter=prior_draft, feedback=correction, optional=extras, **cast_kwargs)
-                draft = validate_draft(raw, concepts, prior_draft)
-            visual_draft = {**draft, "concepts": concepts, "genre": genre, "difficulty": difficulty}
-            if cast:
-                visual_draft["cast"] = cast["render"]
+
+            def visual_draft_of(d):
+                out = {**d, "concepts": concepts, "genre": genre, "difficulty": difficulty}
+                if cast:
+                    out["cast"] = cast["render"]
+                return out
+
             panel_ids = [panel["id"] for panel in draft["panels"]]
+            # First readable screen: the text panels are available as soon as the story is, before checks and art.
+            await notify("story", message="Story ready", partial={"draft_panels": [
+                {"id": p["id"], "scene": p["scene"], "alt_text": p["alt_text"], "dialogue": p["dialogue"]} for p in draft["panels"]]})
             await notify("visuals", current=0, total=len(panel_ids), message="Drawing panels")
-            if progress is None:
-                visual = await self.visuals.render(visual_draft, chapter_id)
-            else:
+            watcher = None
+            if progress is not None:
                 from app.jobs.panels import PanelWatcher
-                async with PanelWatcher(self.settings.media_dir, chapter_id, panel_ids, notify) as watcher:
-                    visual = await self.visuals.render(visual_draft, chapter_id)
+                watcher = PanelWatcher(self.settings.media_dir, chapter_id, panel_ids, notify)
+                await watcher.__aenter__()
+            # Panels are drawn while the draft is being validated: the images only depend on the story.
+            # If validation asks for a correction, the corrected draft is rendered afterwards (unchanged
+            # prompts hit the visual cache) and the speculative images are simply overwritten.
+            render_task = asyncio.create_task(timed("visuals", self.visuals.render(visual_draft_of(draft), chapter_id)))
+            try:
+                for attempt in range(2):
+                    await notify("validate", message="Checking accuracy" if attempt == 0 else "Re-checking after correction")
+                    result = await timed("validate", self.agents.call("validate_chapter", document["pages"], concepts, draft))
+                    try:
+                        validation = ValidationResult.model_validate(result).model_dump(mode="json")
+                    except ValidationError:
+                        raise ServiceError(502, "Academic validation returned an invalid result.") from None
+                    if validation["status"] == "passed":
+                        break
+                    if validation["status"] != "failed":
+                        raise ServiceError(502, "Live academic validation must return passed or failed.")
+                    if attempt == 1:
+                        raise ServiceError(502, "Academic validation failed after one correction. No live chapter was published.")
+                    log.info("pipeline chapter=%s validation=failed correction=1", chapter_id)
+                    correction = {"kind": "validation_correction", "notes": validation["notes"],
+                                  "learning_feedback": feedback, "draft_to_revise": draft}
+                    raw = await timed("story_correction", self.agents.call("generate_chapter", concepts, genre, difficulty,
+                                                                           previous_chapter=prior_draft, feedback=correction, optional=extras, **cast_kwargs))
+                    draft = validate_draft(raw, concepts, prior_draft)
+                    # Re-validate at once; the corrected art starts after the speculative run so its cache is filled first.
+                    render_task = asyncio.create_task(self._render_after(render_task, timed, visual_draft_of(draft), chapter_id))
+                visual = await render_task
+                if watcher is not None:
                     await watcher.scan()
                     await watcher.finish(visual["images"])
+            finally:
+                if not render_task.done():
+                    render_task.cancel()
+                    await asyncio.gather(render_task, return_exceptions=True)
+                if watcher is not None:
+                    await watcher.__aexit__(None, None, None)
             if bible_view:  # fold this lesson into the series bible (plants, payoffs, character growth)
                 await self.story_service.record(document, draft)
         for panel in draft["panels"]:

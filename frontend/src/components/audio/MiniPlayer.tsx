@@ -191,7 +191,7 @@ export default function MiniPlayer({ className = "" }: { className?: string }) {
   return (
     <aside
       aria-label="Background audio"
-      className={`fixed bottom-3 left-3 z-30 max-w-[calc(100vw-1.5rem)] ${className}`}
+      className={`fixed bottom-3 left-3 z-30 max-w-[calc(100vw-1.5rem)] max-sm:bottom-16 ${className}`}
     >
       <div
         className={`mb-2 w-80 max-w-full rounded-2xl border border-line bg-white p-3 shadow-xl motion-safe:transition-opacity ${open ? "" : "hidden"}`}
@@ -270,12 +270,12 @@ export default function MiniPlayer({ className = "" }: { className?: string }) {
           aria-expanded={open}
           aria-controls="zs-audio-panel"
           aria-label={open ? "Collapse audio panel" : "Open study audio"}
-          className="flex items-center gap-2 rounded-full border border-line bg-white/95 px-3 py-2 text-sm font-semibold text-navy shadow-lg backdrop-blur hover:bg-sky focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className="flex items-center gap-2 rounded-full border border-line bg-white/95 px-3 py-2 text-sm font-semibold text-navy opacity-90 shadow-lg backdrop-blur max-sm:size-10 max-sm:justify-center max-sm:px-0 hover:bg-sky focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           <span aria-hidden className={playing ? "motion-safe:animate-pulse" : ""}>
             {playing ? "♪" : "♫"}
           </span>
-          <span className="max-w-32 truncate">{src ? src.label : "Study audio"}</span>
+          <span className="max-w-32 truncate max-sm:sr-only">{src ? src.label : "Study audio"}</span>
         </button>
         {!open && src && ready && (
           <button

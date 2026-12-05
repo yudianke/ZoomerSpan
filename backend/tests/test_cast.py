@@ -74,6 +74,8 @@ def test_cast_defaults_put_and_validation(client, lesson):
     assert 2 <= len(cast["characters"]) <= 4 and cast["style"] == "manhwa"
     assert {s["id"] for s in cast["styles"]} == {"manga", "manhwa", "comic"}
     assert cast["characters"][0]["ref_url"] is None
+    assert [s["label"] for s in cast["styles"]] == ["Manga (B&W)", "Manhwa / Webtoon (color)", "Western comic"]
+    assert [g["label"] for g in cast["genres"]] == ["Adventure", "Mystery", "School", "Sci-fi", "Fantasy"]
     assert client.get(f"/api/documents/{did}/cast").json()["characters"] == cast["characters"]  # stable
 
     chars = [{k: c[k] for k in ("id", "name", "appearance", "palette", "personality", "catchphrase")} for c in cast["characters"]]
@@ -130,7 +132,15 @@ def test_live_refs_once_then_panels_get_reference_images(settings, lesson):
         n = len(cast["characters"])
         assert [c[0] for c in images.calls] == ["generate"] * n  # one reference per character
         assert all("manga" in c[1]["prompt"].lower() or "black and white" in c[1]["prompt"].lower() for c in images.calls)
-        assert agents.story_calls[0]["genre"] == "mystery" and agents.story_calls[0]["cast"]["style"] == "manga"
+        assert agents.story_calls[0]["genre"] == "fantasy" and agents.story_calls[0]["cast"]["style"] == "manga"
+        # request genre wins and is what the chapter stores; the cast genre only supplies the mood when it is not a preset
+        assert agents.story_calls[0]["cast"]["genre"] == "fantasy"
+        assert app.state.database.chapter(chapter.json()["chapter_id"])["genre"] == "fantasy"
+        noir = client.post("/api/generate", json={"document_id": did, "genre": "noir", "difficulty": "beginner"})
+        assert noir.status_code == 200, noir.text
+        assert agents.story_calls[-1]["genre"] == "noir" and agents.story_calls[-1]["cast"]["genre"] == "mystery"
+        assert rendered["cast"]["genre"] == "mystery"
+        assert app.state.database.chapter(noir.json()["chapter_id"])["genre"] == "noir"
         assert [c["name"] for c in chapter.json()["characters"]] == [c["name"] for c in cast["characters"]]
         refs = rendered["cast"]["characters"]
         assert len(refs) == n and all(r["ref_path"].endswith(".webp") for r in refs)

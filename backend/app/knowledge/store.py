@@ -27,7 +27,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kg_chunks_fts USING fts5(
 CREATE TABLE IF NOT EXISTS kg_concepts (
     id TEXT PRIMARY KEY, document_id TEXT NOT NULL, slug TEXT NOT NULL, name TEXT NOT NULL,
     aliases TEXT NOT NULL, definition TEXT NOT NULL, page INTEGER NOT NULL, section_id TEXT NOT NULL,
-    source TEXT NOT NULL, score REAL NOT NULL DEFAULT 0, hash TEXT NOT NULL);
+    source TEXT NOT NULL, score REAL NOT NULL DEFAULT 0, hash TEXT NOT NULL, evidence TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS kg_concepts_doc ON kg_concepts(document_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS kg_concepts_fts USING fts5(
     name, aliases, definition, concept_id UNINDEXED, document_id UNINDEXED, tokenize='porter unicode61');
@@ -70,6 +70,9 @@ def connect(engine):
 def ensure_schema(engine):
     with connect(engine) as conn:
         conn.executescript(SCHEMA)
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(kg_concepts)")}
+        if "evidence" not in cols:  # databases created before definitions carried evidence
+            conn.execute("ALTER TABLE kg_concepts ADD COLUMN evidence TEXT NOT NULL DEFAULT ''")
 
 
 def delete_document(conn, document_id):
