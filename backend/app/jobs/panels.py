@@ -1,13 +1,13 @@
 """Report panel images as the visual engine writes them, without changing the engine.
 
-The engine writes each /media/<chapter>/<panel>.webp atomically, so a file that exists is complete.
+The engine writes each /media/<chapter>/<panel>.webp (or .svg for hand-drawn placeholders) atomically, so a file that exists is complete.
 """
 import asyncio
 import logging
 from pathlib import Path
 
 log = logging.getLogger(__name__)
-EXTENSIONS = (".webp", ".png", ".jpg", ".jpeg")
+EXTENSIONS = (".webp", ".png", ".jpg", ".jpeg", ".svg")
 
 
 class PanelWatcher:

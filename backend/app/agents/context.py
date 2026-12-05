@@ -11,7 +11,7 @@ import logging
 log = logging.getLogger(__name__)
 MAX_TEXT = 600
 MAX_ITEMS = 4
-RETRIEVE_TIMEOUT = 20  # seconds; retrieval is a bonus, never a blocker
+RETRIEVE_TIMEOUT = 3  # seconds, hard limit; retrieval is a bonus, never a blocker
 
 
 def _knowledge():
@@ -20,6 +20,29 @@ def _knowledge():
     except Exception as exc:  # module missing or its deps unavailable
         log.info('context: knowledge module unavailable (%s)', type(exc).__name__)
         return None
+
+
+async def _indexed_retrieve(knowledge):
+    """Retrieve over what is already indexed. Returns None (skip) when the document is not indexed yet,
+    so generation never waits for indexing (aretrieve would)."""
+    try:
+        kg = knowledge.get_default()
+        store = importlib.import_module('..knowledge.store', package=__package__)
+    except Exception as exc:
+        log.info('context: knowledge index unavailable (%s)', type(exc).__name__)
+        return None
+
+    def ready(document_id):
+        with store.connect(kg.engine) as conn:
+            row = conn.execute('SELECT n_chunks FROM kg_docs WHERE document_id=?', (document_id,)).fetchone()
+        return bool(row and row[0])
+
+    async def retrieve(query, document_id, k):
+        if not await asyncio.to_thread(ready, document_id):
+            log.info('context: document %s is not indexed yet; skipping retrieval', document_id)
+            return []
+        return await asyncio.to_thread(kg.retrieve, query, document_id, k)
+    return retrieve
 
 
 async def _call_retrieve(retrieve, query, document_id, k):
@@ -49,7 +72,7 @@ async def build_context(concepts, pages, document_id=None, earlier_story=None, r
     knowledge = None
     if retrieve is None:
         knowledge = _knowledge()
-        retrieve = getattr(knowledge, 'aretrieve', None) if knowledge else None
+        retrieve = await _indexed_retrieve(knowledge) if knowledge else None
     if retrieve is None or not document_id:
         log.info('context: no retrieval (story=%d)', len(story))
         return context

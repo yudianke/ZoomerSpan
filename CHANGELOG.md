@@ -11,12 +11,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Faster ComfyUI panels (about 17 s per four-panel strip, was about 25 s): references only for characters in the panel, 512 px reference resolution, 6 steps; panels without characters skip references.
 - Panels render as landscape yonkoma frames (`PANEL_WIDTH`/`PANEL_HEIGHT`, size in the cache key) with a per-beat composition hint.
 - A chapter's genre is the request's genre (the cast genre is only the default), and it is stored as used.
 - Cast art-style and genre labels are English (Manga (B&W), Manhwa / Webtoon (color), Western comic; Adventure, Mystery, School, Sci-fi, Fantasy).
 
 ### Added
 
+- A lesson is never lost to a failed check: the correction round rewrites only the failing strips, and anything still failing is published with `validation.status: "warnings"`, per-panel `issues`, and `quote_only` panels (dialogue replaced by the textbook quote) when facts failed two rounds; an unavailable reviewer publishes `not_run`.
+- Retrieval for story context skips documents that are not indexed yet and is capped at 3 seconds.
+- Garbled-font pages and scanned pages now get separate extraction warnings; with OCR off, garbled pages keep their original text layer.
+- Self-hosting: provider presets (`demo`, `local`, `cloud`, `gateway`), a `/settings` page and `GET/PUT /api/settings` + `POST /api/settings/test` to choose and test LLM, embedding and image servers (Ollama, LM Studio, llama.cpp, vLLM, ComfyUI), Dockerfiles with `docker-compose.yml` (optional `ollama` profile), `scripts/dev.sh`, and a README Self-hosting guide; development CORS accepts any localhost port; the connection test refuses link-local and cloud-metadata addresses (checked on the resolved IP), pins the checked address and never follows redirects.
+- Hand-drawn SVG placeholders (`backend/app/visuals/sketch.py`): demo mode, failed or missing image providers and cast portraits draw deterministic sketchy comic cells (characters from the cast, real dialogue in bubbles, scene props, tone or halftone, ki/sho/ten/ketsu beats) instead of flat colour blocks.
+- While a lesson is being drawn, the generating page shows the text panels in 4-koma strips as soon as the story is written (pictures replace the scene text in place), an elapsed timer and a "2 to 3 minutes" note; the finished comic opens from a button instead of replacing the page mid-read. Key terms in speech bubbles are highlighted; module-clear and tap-guide dialogs trap focus and the reader moves focus to the new strip when a page turns.
 - Four-panel (yonkoma) lessons: every lesson is 2-4 strips of exactly 4 panels in ki-sho-ten-ketsu order with at most 2 short speech bubbles per panel; panels gain `strip_id` and `beat`, chapters gain `strips` (`segments` mirrors it), and the bundled and placeholder demo chapters follow the same format.
 - Document access control when `AUTH_ENABLED=true`: documents, pages, figures, jobs, chapters, search and the quiz API answer 404 to anyone but the owner (unowned samples stay public); mastery and quiz attempts are recorded per learner (`attempts.learner_id`), and the quiz API ignores the body `user_id`.
 - Live generation is about 4x faster: DeepSeek thinking is switched off per step (`LLM_THINKING`, `LLM_THINKING_<STEP>`), concept extraction runs beside cast portraits, panels are drawn while the draft is validated, the job `partial` carries `draft_panels` text as soon as the story is written, the reviewer only fails a chapter on factual errors, and every step logs elapsed time and token usage.

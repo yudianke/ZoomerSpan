@@ -10,3 +10,4 @@ export { panelToSpeech } from "./speech";
 export type { TextChapter, TextPanel } from "./speech";
 export { useReadAloud } from "./useReadAloud";
 export { useInertChrome } from "./useInertChrome";
+export { useFocusTrap } from "./useFocusTrap";

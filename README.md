@@ -18,6 +18,99 @@ Start the backend (below), then `cd frontend && pnpm install && pnpm dev` and op
 
 Frontend pages: `/` bookshelf + upload, `/doc/[id]` series page (modules, lessons, mode, progress), `/doc/[id]/read?page=N` original text reader, `/doc/[id]/section/[sid]` immersive comic reader with end-of-lesson quiz. `/review` spaced-review cards (FSRS, due count badge in the header). Document endpoints (`/api/documents...`) can run on an in-browser mock (badge "Demo data"); choose with `NEXT_PUBLIC_MOCK_BACKEND=on|off` (default `off`, the real API).
 
+## Self-hosting
+
+Run the whole product on your own machine. Every AI dependency (text, search embeddings, images) can be a local or self-hosted server, and you can pick and test them on the **Settings** page (<http://localhost:3000/settings>) without editing files.
+
+### One command
+
+| How | Command | Then open |
+|---|---|---|
+| Docker | `cp .env.example .env && docker compose up --build` | web <http://localhost:3000>, API <http://localhost:8000/docs> |
+| No Docker | `./scripts/dev.sh` (needs Python 3.12+ or `uv`, Node 20+, pnpm; installs dependencies on first run) | same |
+| Docker + local models | `docker compose --env-file deploy/ollama.env --profile ollama up --build` | same; first start downloads about 6 GB of models (`docker compose logs -f ollama-pull`) |
+
+With no configuration the stack starts in **demo mode**: no models, no keys, the fixed sample story and placeholder art. Data lives in the `zs-data` volume (SQLite, caches, `settings.json`) and `zs-media` (images); `docker compose down -v` deletes them. Ports bind to `127.0.0.1` only (`BIND_ADDRESS`). Without Docker, data is in `backend/data/` and `backend/media/`. In development the API accepts a frontend on any `localhost` port; with `ENV=production` only `CORS_ORIGINS` is allowed.
+
+### Presets
+
+Pick one on the Settings page or with `PROVIDER_PRESET`. Any single item can be overridden afterwards (base URL, model, key).
+
+| Preset | Text (LLM) | Embeddings | Images | Needs |
+|---|---|---|---|---|
+| `demo` (default) | none | BM25 keyword search | placeholders | nothing |
+| `local` | OpenAI-compatible server on your machine, `chat` style (Ollama, LM Studio, llama.cpp server, vLLM) | BM25, or a local embedding model | ComfyUI; scanned pages by tesseract | a local server, a GPU for images, `tesseract` for OCR |
+| `cloud` | OpenAI, `responses` style | OpenAI embeddings | OpenAI images | `LLM_API_KEY` |
+| `gateway` | any OpenAI-compatible gateway, `chat` style | same gateway | same gateway | `LLM_BASE_URL`, `LLM_API_KEY` |
+
+Settings are resolved per item: **environment variable > `data/settings.json` (written by the Settings page) > preset default**. An item set by an environment variable is shown as locked on the page. Hosted presets reuse the LLM endpoint and key for embeddings and OpenAI-style images unless you set them separately.
+
+### Configuration variables
+
+| Variable | Default | Provider | Purpose |
+|---|---|---|---|
+| `PROVIDER_PRESET` | `demo` (`cloud` if only `APP_MODE=live` is set) | all | `demo`, `local`, `cloud`, `gateway` |
+| `APP_MODE` | from preset: `demo` for the demo preset, `live` otherwise | all | force `demo` or `live` |
+| `LLM_BASE_URL` | cloud `https://api.openai.com/v1`; local `http://localhost:11434/v1`; gateway empty | LLM | OpenAI-compatible base URL (older name `OPENAI_BASE_URL` still works) |
+| `LLM_API_KEY` | local placeholder `local`; others empty | LLM | key; shown as configured plus last 4 characters, never returned (older name `OPENAI_API_KEY`) |
+| `LLM_TEXT_MODEL` | `gpt-6.2-sol`; local `qwen3:8b` | LLM | model name (older name `OPENAI_TEXT_MODEL`) |
+| `LLM_API_STYLE` | `responses`; gateway and local `chat` | LLM | `responses` or `chat` |
+| `LLM_RESPONSE_FORMAT` | `json_schema` | LLM | `json_object` for servers that reject `json_schema` |
+| `EMBEDDING_BASE_URL` | hosted presets: the LLM URL; local and demo: empty (BM25) | embedding | any OpenAI-compatible `/embeddings` server |
+| `EMBEDDING_API_KEY` | hosted presets: the LLM key | embedding | key |
+| `EMBEDDING_MODEL` | `text-embedding-3-small`; local `qwen3-embedding:0.6b` | embedding | model name |
+| `IMAGE_PROVIDER` | `openai`; local `comfyui` | image | `openai` or `comfyui` |
+| `COMFYUI_URL` | local `http://127.0.0.1:8188` | image | ComfyUI server; more tuning variables (`COMFYUI_UNET`, `COMFYUI_STEPS`, ...) in [visual-engine setup](backend/app/visuals/README.md) |
+| `OPENAI_IMAGE_MODEL` | `gpt-image-2` | image | model for `IMAGE_PROVIDER=openai`, which uses the LLM endpoint and key (or `OPENAI_API_KEY` / `OPENAI_BASE_URL` if you set those yourself) |
+| `OCR_PROVIDER` | `off`; local `tesseract` | OCR | `off`, `tesseract` (local binary, fast, accurate boxes; installed in the Docker image) or `llm` (vision model on the LLM endpoint: good text, vertical positions off by about 30%) |
+| `OCR_MODEL`, `OCR_LANG`, `OCR_MAX_PAGES`, `OCR_DPI`, `OCR_TIMEOUT_SECONDS`, `OCR_WORKERS`, `OCR_MIN_TEXT_QUALITY` | `-`, `eng`, `20`, `150`, `90`, `3`, `0.9` | OCR | vision model for `llm`; tesseract language codes (each needs its pack: `tesseract-ocr-<code>`); limits and the text-quality threshold below which a page is re-read |
+| `ADMIN_TOKEN` | empty | access | see below |
+| `SETTINGS_FILE` | `backend/data/settings.json` | access | where the Settings page saves |
+| `BIND_ADDRESS`, `BACKEND_PORT`, `FRONTEND_PORT`, `PUBLIC_API_URL` | `127.0.0.1`, `8000`, `3000`, `http://localhost:8000` | Docker | published ports; the URL the browser uses for the API |
+
+The complete list with comments is in [`.env.example`](.env.example) (Docker) and [`backend/.env.example`](backend/.env.example) (no Docker).
+
+### Settings API and access
+
+`GET /api/settings` returns the effective configuration with the source of each item (keys appear only as `configured` and `last4`). `PUT /api/settings` saves a preset and per-provider overrides (`null` removes an override). `POST /api/settings/test` probes each provider and reports status and latency: `GET /models` for the LLM, a real `/embeddings` call, ComfyUI `/system_stats`, and for OCR whether the `tesseract` command exists and which language packs are installed. All three accept requests only from this machine (no reverse-proxy headers, and a browser origin must be an allowed frontend). To use them remotely set `ADMIN_TOKEN` and send `Authorization: Bearer <token>`; the Settings page asks for it. Keys are stored in `settings.json` (mode 0600, git-ignored).
+
+### Local models (checked against the [Ollama library](https://ollama.com/library) at the time of writing)
+
+Quantised models take roughly 0.6 GB of memory per billion parameters plus room for the context, so these sizes are approximate.
+
+| Machine | Text model | Embedding model |
+|---|---|---|
+| 8 GB RAM or VRAM | `qwen3:4b` or `gemma4:e4b` | `qwen3-embedding:0.6b` or `nomic-embed-text` |
+| 16 GB (default) | `qwen3:8b`, `qwen3.5:9b` | `qwen3-embedding:0.6b` |
+| 24 GB or more, or Apple silicon with 32 GB+ | `gpt-oss:20b`, `qwen3.6:27b` | `qwen3-embedding:4b` |
+
+Structured output matters here: ZoomerSpan asks for strict JSON, which Ollama, LM Studio, llama.cpp and vLLM enforce with `json_schema`. Small models still produce weaker stories and quizzes than hosted ones; use the largest that fits. Images: the ComfyUI provider drives a Qwen-Image-2.1 Turbo workflow and needs a GPU (see [visual-engine setup](backend/app/visuals/README.md) for the model files); without one (or when ComfyUI is unreachable) panels fall back to clearly labelled placeholders, or set `IMAGE_PROVIDER=openai` with your own `OPENAI_API_KEY` to draw with OpenAI while the text stays local.
+
+### Preset examples
+
+Ollama on the host, ComfyUI on the host (`backend/.env`, or just use the Settings page):
+
+```sh
+PROVIDER_PRESET=local
+# ollama pull qwen3:8b && ollama pull qwen3-embedding:0.6b
+EMBEDDING_BASE_URL=http://localhost:11434/v1   # omit to use BM25 search
+```
+
+LM Studio (start its local server, load a model): `LLM_BASE_URL=http://localhost:1234/v1`, `LLM_TEXT_MODEL=<model id shown in LM Studio>`. llama.cpp server: `llama-server -m model.gguf --port 8080`, then `LLM_BASE_URL=http://localhost:8080/v1`. vLLM: `vllm serve <model> --port 8001`, then `LLM_BASE_URL=http://localhost:8001/v1` (vLLM's default port 8000 is the ZoomerSpan API).
+
+Inside Docker, `localhost` is the container. Reach a server on your machine with `host.docker.internal`, for example `LLM_BASE_URL=http://host.docker.internal:11434/v1` and `COMFYUI_URL=http://host.docker.internal:8188`; the bundled Ollama profile uses `http://ollama:11434/v1`. Bind servers on the host to an address Docker can reach (Ollama: `OLLAMA_HOST=0.0.0.0`).
+
+Gateway:
+
+```sh
+PROVIDER_PRESET=gateway
+LLM_BASE_URL=https://your-gateway.example/v1
+LLM_API_KEY=...            # set it on the Settings page instead if you prefer
+LLM_TEXT_MODEL=<model id from the gateway>
+```
+
+OpenAI: `PROVIDER_PRESET=cloud` and `LLM_API_KEY=...`.
+
 ## Run the visual engine
 
 See [visual-engine setup and integration](backend/app/visuals/README.md).

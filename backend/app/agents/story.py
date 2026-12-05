@@ -6,8 +6,8 @@ from .grounding import (MAX_CONCEPTS_PER_PANEL, MAX_LINE_WORDS, MAX_PANEL_LINES,
                         repair_sources, source_paragraphs, strip_count)
 from .context import build_context
 from .llm import ask
-from .prompts import CAST_RULES, LANGUAGE_RULES, STORY
-from .schemas import Chapter
+from .prompts import CAST_RULES, LANGUAGE_RULES, REVISE, STORY
+from .schemas import Chapter, Revision
 
 log = logging.getLogger(__name__)
 
@@ -141,3 +141,55 @@ async def generate_chapter(concepts, genre, difficulty, previous_chapter=None, f
     chapter['visual_style'] = style
     chapter['concepts'] = concepts
     return chapter
+
+
+async def revise_panels(concepts, draft, panel_ids, notes, *, client=None, pages=None, cast=None,
+                        document_id=None, **_ignored):
+    """Rewrite only the strips that contain `panel_ids`; every other panel is kept as it is.
+
+    Returns the whole draft with the replaced panels merged in (ids, strips and beats unchanged).
+    """
+    concepts = concept_list(concepts)
+    ids = {c['id'] for c in concepts}
+    wanted = set(panel_ids)
+    strips = {p['strip_id'] for p in draft['panels'] if p['id'] in wanted and p.get('strip_id')}
+    targets = [p for p in draft['panels'] if p['id'] in wanted or p.get('strip_id') in strips]
+    if not targets:
+        raise ValueError('no panels to revise')
+    target_ids = [p['id'] for p in targets]
+    paragraphs = source_paragraphs(pages, concepts)
+    keep = ('id', 'strip_id', 'arc_beat', 'scene', 'image_prompt', 'alt_text', 'dialogue', 'concept_ids',
+            'source', 'sources', 'emphasis', 'role')
+    rest = [{'id': p['id'], 'dialogue': p['dialogue']} for p in draft['panels'] if p['id'] not in target_ids]
+    payload = {'concepts': concepts, 'source_paragraphs': paragraphs, 'notes': list(notes)[:12],
+               'characters': draft.get('characters', []),
+               'strips_to_rewrite': [{k: p.get(k) for k in keep} for p in targets], 'rest_of_lesson': rest}
+    log.info('revise: panels=%s (strips %s), %d notes', target_ids, sorted(strips), len(notes))
+
+    def check(data):
+        if [p['id'] for p in data['panels']] != target_ids:
+            raise ValueError(f'return exactly these panel ids in order: {target_ids}')
+        old = {p['id']: p for p in targets}
+        for p in data['panels']:  # structure is fixed by code; only the words change
+            for k in ('strip_id', 'arc_beat'):
+                p[k] = old[p['id']].get(k)
+        repair_sources(data['panels'], concepts, paragraphs)
+        for p in data['panels']:
+            clean_emphasis(p, concepts)
+        trial = {**draft, 'panels': [data['panels'][target_ids.index(p['id'])] if p['id'] in target_ids else p
+                                     for p in draft['panels']]}
+        errors = [e for e in structure_errors(trial, ids) if e.split(':')[0] in target_ids]
+        if errors:
+            raise ValueError('; '.join(errors))
+
+    result = await ask('revise', REVISE + (CAST_RULES if cast else ''), payload, Revision, client=client, check=check)
+    new = {p['id']: p for p in result['panels']}
+    merged = dict(draft)
+    merged['panels'] = []
+    for p in draft['panels']:
+        if p['id'] in new:
+            q = {**new[p['id']], 'beat': p.get('beat'), 'image_url': p.get('image_url')}
+            merged['panels'].append(q)
+        else:
+            merged['panels'].append(p)
+    return merged

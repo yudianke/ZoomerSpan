@@ -1,4 +1,5 @@
 import asyncio
+import re
 import logging
 import os
 import time
@@ -53,6 +54,39 @@ async def _none():
     return None
 
 
+PANEL_LOCATION = re.compile(r"^\s*(p\d+)\b")
+
+
+def panel_error_ids(result):
+    """Panel ids the reviewer reported as errors ('p3' or 'p3, Nova's line' locations)."""
+    ids = set()
+    for issue in (result or {}).get("issues") or []:
+        match = PANEL_LOCATION.match(str(issue.get("location", ""))) if isinstance(issue, dict) else None
+        if match and issue.get("severity") == "error":
+            ids.add(match.group(1))
+    return ids
+
+
+def degrade_unresolved(draft, validation, result, persistent):
+    """Publish a draft whose check still fails: flag the panels, and show only the textbook quote for panels
+    whose facts failed two rounds in a row. Returns (draft, validation with status "warnings")."""
+    notes, flagged = [], {}
+    for issue in (result or {}).get("issues") or []:
+        match = PANEL_LOCATION.match(str(issue.get("location", ""))) if isinstance(issue, dict) else None
+        message = " ".join(str(issue.get("message", "")).split())[:240] if isinstance(issue, dict) else ""
+        if match and message:
+            flagged.setdefault(match.group(1), []).append(message)
+    for panel in draft["panels"]:
+        if panel["id"] in flagged:
+            panel["issues"] = flagged[panel["id"]][:3]
+        quote = (panel.get("source") or {}).get("quote")
+        if panel["id"] in persistent and quote:
+            panel.update(dialogue=[{"speaker": "Textbook", "text": quote}], emphasis=[], quote_only=True)
+            notes.append(f"{panel['id']}: shows only the textbook quote because its dialogue could not be verified.")
+    notes += [n for n in validation["notes"] if n not in notes][:8]
+    return draft, {"status": "warnings", "notes": notes}
+
+
 class Pipeline:
     def __init__(self, settings, agents=None, renderer=None):
         self.settings = settings
@@ -64,6 +98,23 @@ class Pipeline:
     async def _render_after(self, previous, timed, visual_draft, chapter_id):
         await asyncio.gather(previous, return_exceptions=True)
         return await timed("visuals", self.visuals.render(visual_draft, chapter_id))
+
+    async def correct(self, chapter_id, timed, concepts, genre, difficulty, prior_draft, feedback, validation, draft,
+                      failed_panels, extras, cast_kwargs):
+        """One correction round: rewrite only the failing strips when the reviewer named panels, else the whole chapter."""
+        if failed_panels:
+            try:
+                revised = await timed("story_revision", self.agents.call(
+                    "revise_panels", concepts, draft, sorted(failed_panels), validation["notes"],
+                    optional={k: extras[k] for k in ("pages", "document_id") if k in extras}, **cast_kwargs))
+                return validate_draft(revised, concepts, prior_draft)
+            except ServiceError as error:
+                log.warning("pipeline chapter=%s partial_revision_failed status=%s; rewriting the chapter", chapter_id, error.status_code)
+        correction = {"kind": "validation_correction", "notes": validation["notes"],
+                      "learning_feedback": feedback, "draft_to_revise": draft}
+        raw = await timed("story_correction", self.agents.call("generate_chapter", concepts, genre, difficulty,
+                                                               previous_chapter=prior_draft, feedback=correction, optional=extras, **cast_kwargs))
+        return validate_draft(raw, concepts, prior_draft)
 
     async def generate(self, document, genre, difficulty, previous=None, feedback=None, progress=None, language=None):
         """`progress(step, current=, total=, message=, partial=)` is optional and never affects the result."""
@@ -94,7 +145,7 @@ class Pipeline:
                 draft = validate_draft(demo.generic_draft(concepts, document.get("title"), document["pages"], prior_draft, feedback),
                                        concepts, prior_draft)
                 validation = {"status": "not_run", "notes": ["Demo mode: templated placeholder chapter, not AI-generated or validated."]}
-            visual = {"images": {}, "visual_mode": "placeholder"}
+            visual = await self.visuals.sketch(draft, chapter_id)  # demo mode: hand-drawn SVG placeholders, no provider call
         else:
             await notify("extract", message="Extracting concepts")
             cast_enabled = self.cast_service is not None and os.getenv("CAST_ENABLED", "true").lower() in ("1", "true", "yes")
@@ -158,25 +209,32 @@ class Pipeline:
             # prompts hit the visual cache) and the speculative images are simply overwritten.
             render_task = asyncio.create_task(timed("visuals", self.visuals.render(visual_draft_of(draft), chapter_id)))
             try:
+                validation, failed_before = None, set()
                 for attempt in range(2):
                     await notify("validate", message="Checking accuracy" if attempt == 0 else "Re-checking after correction")
-                    result = await timed("validate", self.agents.call("validate_chapter", document["pages"], concepts, draft))
                     try:
+                        result = await timed("validate", self.agents.call("validate_chapter", document["pages"], concepts, draft))
                         validation = ValidationResult.model_validate(result).model_dump(mode="json")
-                    except ValidationError:
-                        raise ServiceError(502, "Academic validation returned an invalid result.") from None
+                    except (ServiceError, ValidationError) as error:
+                        # A broken or slow reviewer must not cost the learner the lesson: publish it as unchecked.
+                        log.warning("pipeline chapter=%s validation_unavailable error=%s", chapter_id, type(error).__name__)
+                        validation = {"status": "not_run", "notes": ["Academic validation was unavailable; this lesson was not fact-checked."]}
+                        result = None
+                        break
                     if validation["status"] == "passed":
                         break
                     if validation["status"] != "failed":
-                        raise ServiceError(502, "Live academic validation must return passed or failed.")
+                        validation = {"status": "not_run", "notes": ["Academic validation returned an unusable status."]}
+                        break
+                    failed_now = panel_error_ids(result)
                     if attempt == 1:
-                        raise ServiceError(502, "Academic validation failed after one correction. No live chapter was published.")
-                    log.info("pipeline chapter=%s validation=failed correction=1", chapter_id)
-                    correction = {"kind": "validation_correction", "notes": validation["notes"],
-                                  "learning_feedback": feedback, "draft_to_revise": draft}
-                    raw = await timed("story_correction", self.agents.call("generate_chapter", concepts, genre, difficulty,
-                                                                           previous_chapter=prior_draft, feedback=correction, optional=extras, **cast_kwargs))
-                    draft = validate_draft(raw, concepts, prior_draft)
+                        draft, validation = degrade_unresolved(draft, validation, result, failed_before & failed_now)
+                        log.info("pipeline chapter=%s validation=warnings degraded=%s", chapter_id, sorted(failed_before & failed_now))
+                        break
+                    log.info("pipeline chapter=%s validation=failed panels=%s correction=1", chapter_id, sorted(failed_now))
+                    failed_before = failed_now
+                    draft = await self.correct(chapter_id, timed, concepts, genre, difficulty, prior_draft, feedback, validation,
+                                               draft, failed_now, extras, cast_kwargs)
                     # Re-validate at once; the corrected art starts after the speculative run so its cache is filled first.
                     render_task = asyncio.create_task(self._render_after(render_task, timed, visual_draft_of(draft), chapter_id))
                 visual = await render_task
