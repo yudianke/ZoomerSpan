@@ -4,7 +4,7 @@ import os
 import re
 import tempfile
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_MEDIA_ROOT = ROOT / 'backend' / 'media'
@@ -32,13 +32,3 @@ def optimize(data):
         out = io.BytesIO()
         image.save(out, 'WEBP', quality=82, method=6)
         return out.getvalue()
-
-def placeholder(panel_id):
-    image = Image.new('RGB', (768, 768), '#eef0f7')
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((90, 170, 678, 598), radius=30, outline='#6b7390', width=5)
-    draw.text((150, 330), 'Artwork unavailable', fill='#31394f', font_size=32)
-    draw.text((150, 380), 'Read the story text below.', fill='#31394f', font_size=24)
-    out = io.BytesIO()
-    image.save(out, 'WEBP', quality=82)
-    return out.getvalue()
