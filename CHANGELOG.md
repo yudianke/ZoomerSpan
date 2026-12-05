@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Titles skip garbled font text and fall back to the file name; upload limit documented as `MAX_UPLOAD_MB` (default 50 MiB).
 - Knowledge layer indexes real document sections; README, AGENTS.md and API contract describe the document library API.
 - Advisory CI (`.github/workflows/ci.yml`): repo sanity, backend tests, frontend lint/build, Playwright smoke test of the main path (`e2e/`) and a Docker build once Dockerfiles exist; never blocks merges.
 - Story generation uses retrieval context (earlier sections and prerequisite concepts from the knowledge module, plus story summaries of earlier sections) for pretraining recaps and cross-section continuity; the validator fact-checks every panel against its source and rejects unsupported claims or plots that overshadow the concepts.

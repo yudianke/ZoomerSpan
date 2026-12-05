@@ -32,8 +32,14 @@ def bind_ids(extraction, document_id):
 
 
 def _readable(text):
-    letters = sum(c.isalpha() for c in text)
-    return letters >= 3 and letters >= 0.5 * len(text.replace(" ", "")) and text_quality(text) >= 0.6
+    """Looks like real words: mostly letters, no digit/letter soup ("QU4ST8ONS"), plausible vowels."""
+    squashed = text.replace(" ", "")
+    letters = sum(c.isalpha() for c in squashed)
+    if letters < 3 or letters < 0.8 * len(squashed) or text_quality(text) < 0.6:
+        return False
+    if re.search("[\u0100-\u024f]", text):  # Latin Extended-A/B in English/Afrikaans titles means a broken font map
+        return False
+    return not any(re.search(r"[A-Za-z]", w) and re.search(r"\d", w) for w in text.split())
 
 
 def _pdf_title(pdf, pages, toc, filename):
@@ -52,7 +58,7 @@ def _pdf_title(pdf, pages, toc, filename):
         if sized:
             return sized[0]["text"][:120]
         for block in first["blocks"]:
-            if _readable(block["text"]):
+            if len(block["text"]) <= 80 and _readable(block["text"]) and not block["text"].rstrip().endswith("?"):
                 return block["text"][:120]
     return Path(filename).stem.replace("_", " ").strip()[:120] or "Untitled document"
 
