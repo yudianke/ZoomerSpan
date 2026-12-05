@@ -51,7 +51,7 @@ class Knowledge:
         self.embedder = get_embedder(settings) if embedder == "auto" else embedder
         self.llm = llm
         self.use_llm = use_llm if use_llm is not None else (
-            llm is not None or (getattr(settings, "app_mode", "demo") == "live" and bool(__import__("os").environ.get("OPENAI_API_KEY"))))
+            llm is not None or (getattr(settings, "app_mode", "demo") == "live" and bool(__import__("os").environ.get("LLM_API_KEY") or __import__("os").environ.get("OPENAI_API_KEY"))))
         self.chunk_source = chunk_source or self._pages_source
         self._lock = threading.Lock()
         self._async_locks = {}
