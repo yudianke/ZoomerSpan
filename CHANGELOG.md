@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Sections are normalised to Module (level 1) and Lesson (level 2), split by word count when unstructured; page `text_quality`, ligature fixes, better titles, repaired PDFs accepted with a warning, per-language chapter cache, and 10x faster image scanning (232-page book uploads in about 2 s).
+- Local image provider: `IMAGE_PROVIDER=comfyui` + `COMFYUI_URL` renders panels and cast portraits on a ComfyUI server (Qwen-Image-2.1 Turbo) instead of the paid OpenAI API, with reference-image editing and placeholder fallback; default stays OpenAI.
 - Generating lessons resume their job progress after a reload (section `job_id` from the document API).
 - Lesson pages mount the audio MiniPlayer; quiz "back to source" opens the original page beside the comic.
 - Knowledge UI now talks to the real knowledge API (sample data only with `NEXT_PUBLIC_KNOWLEDGE_MOCK=1`): relation views and prerequisite chain follow the API contract, `ConceptChips` uses the section filter, search shows keyword/hybrid mode, and the concept map fits the view.
