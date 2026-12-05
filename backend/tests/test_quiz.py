@@ -189,7 +189,7 @@ def test_attempts_recorded_and_legacy_answer_enriched(client, lesson):
     grade(client, ch, "concept_1-e1", "rec", selected_index=0)
     store = client.app.state.database
     from app.quiz.store import QuizStore
-    rows = QuizStore(store).attempts("demo", ch_id)
+    rows = QuizStore(store).attempts("anonymous", ch_id)
     assert [(r["question_id"], r["correct"]) for r in rows] == [("q1", False), ("concept_1-e1", True)]
 
 
