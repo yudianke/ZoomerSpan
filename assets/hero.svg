@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#171233"/><stop offset="1" stop-color="#3b1655"/></linearGradient>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb457"/><stop offset="1" stop-color="#ff4f8b"/></linearGradient>
+<pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.6" fill="#fff" opacity=".1"/></pattern></defs>
+<rect width="1200" height="400" fill="url(#bg)"/><rect width="1200" height="400" fill="url(#dots)"/>
+<text x="56" y="188" font-size="64" font-weight="900" fill="#fff">Zoomer<tspan fill="#ffd23f">Span</tspan></text>
+<text x="60" y="236" font-size="28" font-weight="600" fill="#e9d8ff">Turn textbooks into adventures.</text>
+<text x="60" y="278" font-size="18" fill="#b9a6d9">Chapter in. Manga out. Curiosity on.</text>
+<g transform="translate(506 96) rotate(-6)"><rect width="170" height="220" rx="8" fill="#f5f1e6"/><text x="18" y="36" font-size="15" font-weight="800" fill="#333">Ch. 3: Gravity</text>
+<rect x="18" y="54" width="134" height="6" rx="3" fill="#b8b2a4"/>
+<rect x="18" y="68" width="128" height="6" rx="3" fill="#b8b2a4"/>
+<rect x="18" y="82" width="136" height="6" rx="3" fill="#b8b2a4"/>
+<rect x="18" y="96" width="90" height="6" rx="3" fill="#b8b2a4"/>
+<rect x="18" y="110" width="134" height="6" rx="3" fill="#b8b2a4"/>
+<rect x="18" y="124" width="120" height="6" rx="3" fill="#b8b2a4"/>
+<rect x="18" y="138" width="132" height="6" rx="3" fill="#b8b2a4"/>
+<rect x="18" y="152" width="70" height="6" rx="3" fill="#b8b2a4"/>
+<rect x="18" y="166" width="130" height="6" rx="3" fill="#b8b2a4"/>
+<rect x="18" y="180" width="136" height="6" rx="3" fill="#b8b2a4"/>
+<rect x="18" y="194" width="100" height="6" rx="3" fill="#b8b2a4"/>
+</g>
+<path d="M694 200 H728" stroke="#ffd23f" stroke-width="8" stroke-linecap="round" stroke-dasharray="12 12"><animate attributeName="stroke-dashoffset" from="24" to="0" dur=".8s" repeatCount="indefinite"/></path><path d="M724 184 L750 200 L724 216 Z" fill="#ffd23f"/>
+<g stroke="#111" stroke-width="5">
+<path d="M766 40 H1150 L1150 190 L766 214 Z" fill="url(#sky)"/>
+<path d="M766 228 L944 217 L920 362 H766 Z" fill="#7be0d6"/>
+<path d="M958 216 L1150 204 V362 H934 Z" fill="#fff"/></g>
+<g transform="translate(830 138) scale(1.15)"><circle r="34" fill="#ffe0c2" stroke="#111" stroke-width="4"/><path d="M-38 -4 C-40 -50 38 -54 38 -4 L22 -18 L12 -4 L0 -22 L-14 -6 L-22 -20 Z" fill="#2b2d6e" stroke="#111" stroke-width="4" stroke-linejoin="round"/><ellipse cx="-12" cy="5" rx="5" ry="8" fill="#111"/><ellipse cx="13" cy="5" rx="5" ry="8" fill="#111"/><circle cx="-10" cy="2" r="2" fill="#fff"/><circle cx="15" cy="2" r="2" fill="#fff"/><ellipse cx="1" cy="22" rx="6" ry="5" fill="#a8324a"/></g>
+<g><path d="M884 66 h156 a16 16 0 0 1 16 16 v44 a16 16 0 0 1 -16 16 h-130 l-30 18 8 -22 a16 16 0 0 1 -20 -12 v-44 a16 16 0 0 1 16 -16z" fill="#fff" stroke="#111" stroke-width="4"/><text x="962" y="98" text-anchor="middle" font-size="19" font-weight="800" fill="#111">Why does the</text><text x="962" y="124" text-anchor="middle" font-size="19" font-weight="800" fill="#111">moon not fall?</text></g>
+<circle cx="1098" cy="100" r="30" fill="#fff6cf" stroke="#111" stroke-width="4"/><circle cx="1088" cy="92" r="6" fill="#e6d896"/><circle cx="1108" cy="110" r="4" fill="#e6d896"/>
+<g transform="translate(838 300) scale(1)"><circle r="34" fill="#ffe0c2" stroke="#111" stroke-width="4"/><path d="M-38 -4 C-40 -50 38 -54 38 -4 L22 -18 L12 -4 L0 -22 L-14 -6 L-22 -20 Z" fill="#c2381f" stroke="#111" stroke-width="4" stroke-linejoin="round"/><ellipse cx="-12" cy="5" rx="5" ry="8" fill="#111"/><ellipse cx="13" cy="5" rx="5" ry="8" fill="#111"/><circle cx="-10" cy="2" r="2" fill="#fff"/><circle cx="15" cy="2" r="2" fill="#fff"/><ellipse cx="1" cy="22" rx="6" ry="5" fill="#a8324a"/></g>
+<text x="835" y="251" text-anchor="middle" font-size="18" font-weight="900" fill="#111">It IS falling!</text>
+<text x="1043" y="244" text-anchor="middle" font-size="19" font-weight="900" fill="#111">QUIZ!</text>
+<g><rect x="966" y="258" width="164" height="26" rx="13" fill="#eee" stroke="#111" stroke-width="2.5"/><text x="1048" y="276" text-anchor="middle" font-size="14" font-weight="700" fill="#111">A. No gravity</text></g>
+<g><rect x="966" y="290" width="164" height="26" rx="13" fill="#a6f27c" stroke="#111" stroke-width="2.5"/><text x="1048" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#111">B. It misses Earth</text><animate attributeName="opacity" values="1;.45;1" dur="1.6s" repeatCount="indefinite"/></g>
+<g><rect x="966" y="322" width="164" height="26" rx="13" fill="#eee" stroke="#111" stroke-width="2.5"/><text x="1048" y="340" text-anchor="middle" font-size="14" font-weight="700" fill="#111">C. Too light</text></g>
+</svg>
