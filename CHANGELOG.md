@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Lesson pages mount the audio MiniPlayer; quiz "back to source" opens the original page beside the comic.
 - Each comic panel has a source badge (p.N) that opens the original page beside the comic (CitationPeek) with the quoted passage highlighted.
 - Section quiz: five question types (single, true/false, ordering, matching, short answer), concept and source-page bound items, adaptive difficulty with same-concept variants after a miss, configurable pass verdict (default 70%), retries with fresh variants, spaced-review mixing, inline practice checks, combo and points, wrong-answer links back to the source page and comic panel, and `quiz_attempts` logging via `record_attempt`.
 - Study audio `MiniPlayer` (Spotify, YouTube or mp3 source, collapsible capsule, remembers last source) and `useAudio()` narration channel that ducks the background music; try it at `/dev/audio`.
