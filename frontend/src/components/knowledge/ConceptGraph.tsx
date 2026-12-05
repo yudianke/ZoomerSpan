@@ -331,7 +331,7 @@ export default function ConceptGraph({ documentId }: { documentId: string }) {
           </svg>
         )}
       </div>
-      {data && <p className="mt-2 text-sm text-muted">{data.nodes.length} concepts · {data.edges.length} relationships. <Link href="/search" className="text-brand hover:underline">Back to search</Link></p>}
+      {data && <p className="mt-2 text-sm text-muted">{data.nodes.length} concepts · {data.edges.length} relationships. <Link href="/search" className="text-brand underline">Back to search</Link></p>}
     </div>
   );
 }
