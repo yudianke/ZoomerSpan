@@ -55,7 +55,7 @@ class Settings:
     # gateway (LLM_BASE_URL, LLM_API_KEY, OCR_MODEL); tesseract = local binary if installed.
     ocr_provider: str = "off"
     ocr_model: str = ""
-    ocr_max_pages: int = 20  # OCR pages per document (cache hits count)
+    ocr_max_pages: int | None = None  # OCR pages per document (cache hits count); None = engine default, see ocr_page_limit
     ocr_dpi: int = 150
     ocr_timeout_seconds: float = 90  # per page
     ocr_workers: int = 3
@@ -81,7 +81,7 @@ class Settings:
                 raise ValueError("CORS_ORIGINS must list explicit origins, not '*', when APP_MODE=live or AUTH_ENABLED=true")
             logging.getLogger(__name__).warning("CORS_ORIGINS contains '*': any website can call this API from a browser")
         self.ocr_provider = (self.ocr_provider or "off").strip().lower()
-        if min(self.ocr_max_pages, self.ocr_dpi, self.ocr_timeout_seconds, self.ocr_workers) <= 0 or not 0 <= self.ocr_min_text_quality <= 1:
+        if min(self.ocr_max_pages or 1, self.ocr_dpi, self.ocr_timeout_seconds, self.ocr_workers) <= 0 or not 0 <= self.ocr_min_text_quality <= 1:
             raise ValueError("OCR limits must be positive and OCR_MIN_TEXT_QUALITY within 0-1")
         self.media_dir = absolute_path(self.media_dir)
         self.agent_cache_dir = absolute_path(self.agent_cache_dir)
@@ -107,6 +107,13 @@ class Settings:
         if (any(path == self.media_dir or path.is_relative_to(self.media_dir) for path in private_paths)
                 or any(self.media_dir.is_relative_to(path) for path in private_directories)):
             raise ValueError("MEDIA_DIR must be a dedicated directory outside private data and source roots")
+
+    @property
+    def ocr_page_limit(self) -> int:
+        """OCR_MAX_PAGES when set; otherwise tesseract (local, free) covers a whole textbook and paid engines stay small."""
+        if self.ocr_max_pages:
+            return self.ocr_max_pages
+        return 600 if (self.ocr_provider or "off").lower() == "tesseract" else 20
 
     @classmethod
     def from_env(cls):
@@ -139,7 +146,7 @@ class Settings:
             assets_dir=Path(os.getenv("ASSETS_DIR", "data/assets")),
             ocr_provider=os.getenv("OCR_PROVIDER", "off"),
             ocr_model=os.getenv("OCR_MODEL", ""),
-            ocr_max_pages=int(os.getenv("OCR_MAX_PAGES", "20")),
+            ocr_max_pages=int(os.getenv("OCR_MAX_PAGES") or 0) or None,
             ocr_dpi=int(os.getenv("OCR_DPI", "150")),
             ocr_timeout_seconds=float(os.getenv("OCR_TIMEOUT_SECONDS", "90")),
             ocr_workers=int(os.getenv("OCR_WORKERS", "3")),

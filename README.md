@@ -67,7 +67,7 @@ Settings are resolved per item: **environment variable > `data/settings.json` (w
 | `COMFYUI_URL` | local `http://127.0.0.1:8188` | image | ComfyUI server; more tuning variables (`COMFYUI_UNET`, `COMFYUI_STEPS`, ...) in [visual-engine setup](backend/app/visuals/README.md) |
 | `OPENAI_IMAGE_MODEL` | `gpt-image-2` | image | model for `IMAGE_PROVIDER=openai`, which uses the LLM endpoint and key (or `OPENAI_API_KEY` / `OPENAI_BASE_URL` if you set those yourself) |
 | `OCR_PROVIDER` | `off`; local `tesseract` | OCR | `off`, `tesseract` (local binary, fast, accurate boxes; installed in the Docker image) or `llm` (vision model on the LLM endpoint: good text, vertical positions off by about 30%) |
-| `OCR_MODEL`, `OCR_LANG`, `OCR_MAX_PAGES`, `OCR_DPI`, `OCR_TIMEOUT_SECONDS`, `OCR_WORKERS`, `OCR_MIN_TEXT_QUALITY` | `-`, `eng`, `20`, `150`, `90`, `3`, `0.9` | OCR | vision model for `llm`; tesseract language codes (each needs its pack: `tesseract-ocr-<code>`); limits and the text-quality threshold below which a page is re-read |
+| `OCR_MODEL`, `OCR_LANG`, `OCR_MAX_PAGES`, `OCR_DPI`, `OCR_TIMEOUT_SECONDS`, `OCR_WORKERS`, `OCR_MIN_TEXT_QUALITY` | `-`, `eng`, per engine (600 tesseract, 20 llm), `150`, `90`, `3`, `0.9` | OCR | vision model for `llm`; tesseract language codes (each needs its pack: `tesseract-ocr-<code>`); limits and the text-quality threshold below which a page is re-read |
 | `ADMIN_TOKEN` | empty | access | see below |
 | `SETTINGS_FILE` | `backend/data/settings.json` | access | where the Settings page saves |
 | `BIND_ADDRESS`, `BACKEND_PORT`, `FRONTEND_PORT`, `PUBLIC_API_URL` | `127.0.0.1`, `8000`, `3000`, `http://localhost:8000` | Docker | published ports; the URL the browser uses for the API |

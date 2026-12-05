@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- `OCR_MAX_PAGES` defaults per engine (600 for tesseract, 20 for the paid llm engine; an explicit value wins), and the upload warning says "OCR processed only M of N page(s) that need it".
 - PDF covers: `GET /api/documents/{id}/cover` (WebP, picked from the first 3 pages or the largest picture on page 1), `cover_url`/`cover_color` on the document endpoints, `python -m app.backfill_covers`; the bookshelf and series page show the real cover over its main colour and fall back to the generated one.
 
 ### Fixed
