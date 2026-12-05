@@ -40,6 +40,9 @@ Learning-science rules:
   next lesson AND points at its concept or next_lesson_title, not at pure plot suspense),
   planted_foreshadowing / resolved_foreshadowing (texts of story_bible foreshadows you plant or pay off
   here, usually 0-1 each), character_growth (e.g. "Mei: stops assuming X, now sees Y"; 0-2 notes).
+  The plot may raise questions beyond the source (in the hook, or as a character asking "why?"), but
+  characters never ASSERT a fact, number, cause or conclusion the source does not state, even to move the
+  plot. Story-bible conflicts and foreshadowing stay as questions or events until the source supports the answer.
   With a story_bible, follow it: keep the logline's conflict, the characters' arcs and open foreshadowing.
 story_summary is 1-2 sentences about what happened to the characters, for continuing the story later.
 image_prompt describes only the picture, names the characters in it, and asks for no lettering.
