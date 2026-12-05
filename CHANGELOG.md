@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Frontend now mounts the PageReader for original text, the ConceptChips on lesson end pages, and syncs lesson progress, quiz results and mode with the progress API (X-Learner-Id) when the document API is real, falling back to local progress.
 - Bookshelf home with generated covers, series page (Module > Lesson list with lock/status, free vs challenge mode, XP, streak, continue card), immersive comic reader (vertical scroll or paged, tap zones with guide, per-panel source links, resume at the exact panel, end page with quiz, results and next lesson) and original-text reader with virtualized contents/page list, zoom, keyboard paging and clickable figure references.
 - Document API client with an in-browser mock (`NEXT_PUBLIC_MOCK_BACKEND=auto|on|off`) for `/api/documents...` until the backend lands.
 - Knowledge layer (`backend/app/knowledge/`): concept wiki + relation graph with evidence sentences, hybrid BM25 + embedding retrieval (RRF), and `/api/search`, `/api/concepts`, `/api/concepts/{id}`, `/api/documents/{id}/graph`; works offline in demo mode.
