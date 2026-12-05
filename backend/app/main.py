@@ -21,7 +21,7 @@ from .db import Database
 from . import jobs
 from .knowledge import install as install_knowledge
 from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, DocumentOut, DocumentSummary, ErrorResponse,
-                      GenerateRequest, HealthResponse, LocateResponse, PageOut, Preferences, ReferenceOut, SectionGenerateResponse, SectionOut, UploadResponse,
+                      GenerateRequest, HealthResponse, RenameBody, LocateResponse, PageOut, Preferences, ReferenceOut, SectionGenerateResponse, SectionOut, UploadResponse,
                       LANG_PATTERN, SLUG_PATTERN, StoryOut, figure_out, public_chapter)
 from .services import assets, cover as covers, hooks
 from .services.documents import parse_document
@@ -180,11 +180,41 @@ def create_app(settings=None, *, agents=None, renderer=None):
         return await document_out(await run_in_threadpool(database.document, document["id"]))
 
     @app.get("/api/documents", response_model=list[DocumentSummary])
-    async def list_documents(identity: Identity = Depends(get_identity)):
+    async def list_documents(archived: bool = False, identity: Identity = Depends(get_identity)):
         # With accounts on, a shelf shows the caller's own documents plus unowned ones (samples, legacy uploads).
+        # ?archived=1 lists the removed (archived) documents instead.
         visible = (identity.owner_id, identity.anon_id) if settings.auth_enabled else None
-        rows = await run_in_threadpool(database.documents, visible)
+        rows = await run_in_threadpool(database.documents, visible, archived)
         return [{**row, **cover_fields(row)} for row in rows]
+
+    async def manage(document_id: UUID, action: str, fn):
+        """Shared rule for archive/restore/rename. The app-level guard already answers 404 to a caller who cannot see the
+        document; on top of that, unowned documents (samples, legacy uploads) are read-only when accounts are on."""
+        did = str(document_id)
+        row = await run_in_threadpool(database.access_row, did)
+        if row is None:
+            raise ServiceError(404, "Document not found.")
+        if settings.auth_enabled and row[0] is None and row[1] is None:
+            log.warning("library %s refused document=%s reason=unowned", action, did)
+            raise ServiceError(403, "Sample documents cannot be changed.")
+        out = await run_in_threadpool(fn, did)
+        log.info("library %s document=%s", action, did)
+        return {**out, **cover_fields(out)}
+
+    @app.delete("/api/documents/{document_id}", response_model=DocumentSummary)
+    async def archive_document(document_id: UUID):
+        return await manage(document_id, "archive", lambda d: database.set_archived(d, True))
+
+    @app.post("/api/documents/{document_id}/restore", response_model=DocumentSummary)
+    async def restore_document(document_id: UUID):
+        return await manage(document_id, "restore", lambda d: database.set_archived(d, False))
+
+    @app.patch("/api/documents/{document_id}", response_model=DocumentSummary)
+    async def rename_document(document_id: UUID, body: RenameBody):
+        title = " ".join(body.title.split())
+        if not title:
+            raise ServiceError(422, "Title must not be empty.")
+        return await manage(document_id, "rename", lambda d: database.rename_document(d, title))
 
     @app.get("/api/documents/{document_id}", response_model=DocumentOut)
     async def get_document(document_id: UUID):

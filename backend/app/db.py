@@ -31,6 +31,7 @@ class Document(Base):
     owner_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)  # reserved for accounts
     learner_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)  # reserved for per-learner progress
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=lambda: datetime.now(timezone.utc))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # soft delete: set = off the shelf, nothing else touched
 
 
 class DocumentPage(Base):
@@ -148,9 +149,31 @@ class Database:
         with self.sessions() as session:
             return session.execute(select(Document.owner_id, Document.learner_id).where(Document.id == document_id)).first()
 
-    def documents(self, visible_to: tuple[str | None, str | None] | None = None) -> list[dict]:
-        """`visible_to=(owner_id, learner_id)` limits the shelf to that caller plus unowned documents."""
+    def set_archived(self, document_id: str, archived: bool) -> dict:
+        """Soft delete / restore. Idempotent: archiving an archived document keeps its first archived_at."""
+        with self.sessions.begin() as session:
+            row = session.get(Document, document_id)
+            if row is None:
+                raise ServiceError(404, "Document not found.")
+            if archived and row.archived_at is None:
+                row.archived_at = datetime.now(timezone.utc)
+            elif not archived:
+                row.archived_at = None
+            return {**{k: v for k, v in snapshot(row).items() if k not in ("pages", "figures")}, "section_count": len(row.sections or [])}
+
+    def rename_document(self, document_id: str, title: str) -> dict:
+        with self.sessions.begin() as session:
+            row = session.get(Document, document_id)
+            if row is None:
+                raise ServiceError(404, "Document not found.")
+            row.title = title
+            return {**{k: v for k, v in snapshot(row).items() if k not in ("pages", "figures")}, "section_count": len(row.sections or [])}
+
+    def documents(self, visible_to: tuple[str | None, str | None] | None = None, archived: bool = False) -> list[dict]:
+        """`visible_to=(owner_id, learner_id)` limits the shelf to that caller plus unowned documents.
+        `archived=False` lists the shelf, `True` lists only archived documents."""
         query = select(Document).order_by(Document.created_at.desc())
+        query = query.where(Document.archived_at.is_not(None) if archived else Document.archived_at.is_(None))
         if visible_to is not None:
             owner, learner = visible_to
             allowed = [Document.owner_id.is_(None) & Document.learner_id.is_(None)]
