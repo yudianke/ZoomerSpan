@@ -5,6 +5,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError
 
 from app.schemas import Concept, Draft, ValidationResult
+from app.visuals.cast import GENRES
 from . import demo
 from .adapters import AgentGateway, VisualGateway
 from .errors import ServiceError
@@ -94,7 +95,10 @@ class Pipeline:
                 # Fixed per-document cast: characters, style and genre come from the cast, not the model.
                 cast = await self.cast_service.prepare(document["id"])
             if cast:
-                genre, cast_kwargs = cast["genre"], {"cast": cast["story"]}
+                # One rule: the request's genre wins and is what the chapter stores; the cast genre is the default.
+                genre = genre or cast["genre"]
+                cast["story"]["genre"] = cast["render"]["genre"] = genre if genre in GENRES else cast["genre"]
+                cast_kwargs = {"cast": cast["story"]}
                 if prior_draft:
                     prior_draft = {**prior_draft, "characters": cast["characters"]}
                 log.info("pipeline chapter=%s cast style=%s genre=%s", chapter_id, cast["style"], cast["genre"])

@@ -6,6 +6,7 @@ import ReadAloudBar from "./ReadAloudBar";
 import { panelPages, panelToSpeech, ROLE_LABEL, type TextChapter, type TextPanel } from "./speech";
 import { useReducedMotion } from "./settings";
 import { useReadAloud } from "./useReadAloud";
+import { stripsOf } from "@/lib/strips";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -27,11 +28,12 @@ export default function TextModeChapter({ chapter, docId }: { chapter: TextChapt
   const headingId = useId();
   const total = chapter.panels.length;
   const speech = useMemo(() => chapter.panels.map((p, i) => panelToSpeech(p, i, total, chapter.concepts)), [chapter.panels, chapter.concepts, total]);
+  // Panels are grouped by 4-koma strip: the heading of a strip sits above its first panel.
   const segmentStart = useMemo(() => {
     const m = new Map<string, string>();
-    for (const s of chapter.segments ?? []) if (s.title && s.panel_ids[0]) m.set(s.panel_ids[0], s.title);
+    stripsOf(chapter).forEach((st, n) => m.set(st.panels[0].panel.id, `Strip ${n + 1}${st.title ? `: ${st.title}` : ""}`));
     return m;
-  }, [chapter.segments]);
+  }, [chapter]);
 
   // Keep the panel being read in view.
   const refs = useRef<(HTMLElement | null)[]>([]);

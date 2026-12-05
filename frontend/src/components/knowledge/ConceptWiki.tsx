@@ -74,10 +74,20 @@ export default function ConceptWiki({ conceptId }: { conceptId: string }) {
         </section>
       )}
 
-      <section className="card mt-6 p-5">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-muted">Definition</h2>
-        <p className="mt-2 text-lg leading-relaxed">{concept.definition}</p>
-      </section>
+      {concept.definition?.trim() && (
+        <section className="card mt-6 p-5">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-muted">Definition</h2>
+          <p className="mt-2 text-lg leading-relaxed">{concept.definition}</p>
+          {concept.evidence?.trim() && (
+            <p className="mt-2 text-sm text-muted">
+              &ldquo;{concept.evidence}&rdquo;
+              {concept.page != null && (concept.document_id ?? firstDoc) && (
+                <Link href={pageHref((concept.document_id ?? firstDoc)!, concept.page, concept.name)} className="ml-2 font-semibold text-brand hover:underline">p.{concept.page}</Link>
+              )}
+            </p>
+          )}
+        </section>
+      )}
 
       {grouped.length > 0 && (
         <section className="mt-8">

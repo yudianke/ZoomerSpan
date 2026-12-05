@@ -11,6 +11,38 @@ export type Panel = {
   concept_ids: string[];
   /** Citation into the original document (zs-story); absent on older chapters. */
   source?: { page: number; section_id?: string; quote?: string } | null;
+  /** Further passages the panel draws on. */
+  sources?: { page: number; section_id?: string; quote?: string }[];
+  /** Key terms shown in bold in the text version. */
+  emphasis?: string[];
+  role?: "pretraining" | "teach" | "summary" | null;
+  /** Position in the 4-koma strip: ki (setup), sho (develop), ten (twist), ketsu (conclusion). */
+  arc_beat?: "ki" | "sho" | "ten" | "ketsu" | null;
+  /** Four-panel strip this panel belongs to (when the backend groups panels into strips). */
+  strip_id?: string | null;
+  beat?: string | null;
+};
+/** A named group of panels (a teaching segment). */
+export type Segment = { id: string; title?: string; concept_ids?: string[]; panel_ids: string[] };
+/** A four-panel (yonkoma) strip: one vertical column of up to 4 panels. */
+export type Strip = { id: string; title?: string; concept_ids?: string[]; panel_ids: string[] };
+/** Where a lesson sits in the series story (GET chapter `arc`). */
+export type Arc = {
+  module_arc_title: string;
+  beat_summary: string;
+  hook: string;
+  planted_foreshadowing?: string[];
+  resolved_foreshadowing?: string[];
+  character_growth?: string[];
+};
+/** GET /api/documents/{id}/story: the public series story bible. */
+export type StoryOut = {
+  status: "none" | "ready";
+  logline: string;
+  protagonist_goal: string;
+  central_conflict: string;
+  modules: { module_id: string; arc_title: string; summary: string; started: boolean }[];
+  characters: { name: string; role: string; start: string; latest_growth: string }[];
 };
 export type Quiz = { id: string; concept_id: string; question: string; options: string[] };
 export type Chapter = {
@@ -24,6 +56,11 @@ export type Chapter = {
   validation: { status: "passed" | "failed" | "not_run"; notes: string[] };
   generation_mode: "live" | "demo";
   visual_mode: "live" | "cached" | "placeholder";
+  segments?: Segment[];
+  /** Four-panel strips; absent until the story agent emits them (the reader then cuts `panels` into groups of 4). */
+  strips?: Strip[];
+  story_summary?: string | null;
+  arc?: Arc | null;
 };
 export type Mastery = Record<string, 0 | 1>;
 export type AnswerResponse = { correct: boolean; feedback: string; mastery: Mastery; next_chapter: Chapter };

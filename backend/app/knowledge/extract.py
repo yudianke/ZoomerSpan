@@ -6,6 +6,7 @@ Output (both extractors): {"concepts": [{name, aliases, definition, page, sectio
 disk + cache); demo mode / no key uses the heuristic extractor (headings, bold terms, definition
 patterns, TF-IDF over chunks).
 """
+import asyncio
 import logging
 import math
 import re
@@ -43,8 +44,9 @@ class _Strict(BaseModel):
 class LLMConcept(_Strict):
     name: str
     aliases: List[str]
-    definition: str
-    page: int
+    definition: str  # one or two sentences grounded in the text; "" when the text never explains the concept
+    evidence: str  # ONE sentence copied verbatim from the text that supports the definition ("" with no definition)
+    page: int  # page of the evidence sentence (or of the first mention when there is no definition)
 
 
 class LLMRelation(_Strict):
@@ -60,15 +62,20 @@ class LLMKnowledge(_Strict):
     relations: List[LLMRelation]
 
 
-INSTRUCTIONS = """You build a concept wiki from textbook excerpts. Input: chunks, each {page, section_id, text}.
-Return the 8-30 most important teachable concepts: name (short noun phrase, singular), aliases (abbreviations,
-synonyms, plural/alternate names, may be empty), definition (one or two sentences, grounded in the text), page
-(page where it is best defined).
-Also return relations between the concepts you listed (use the exact concept names), type one of:
-prerequisite_of (source must be understood before target), part_of (source is part/component of target),
-example_of (source is an example/instance of target), contrasts_with (source is contrasted with target),
-related_to (anything else). evidence must be ONE sentence copied verbatim from the text that supports the
-relation; page is the page it appears on. Never invent facts that are not in the text."""
+INSTRUCTIONS = """You build a concept wiki from textbook excerpts. Input: {section, chunks:[{page, section_id, text}]}.
+Return the teachable concepts of this excerpt (at most 20; skip headings, exercise words, page furniture, names of
+people or places unless they are themselves the topic, and anything that looks like garbled text such as
+"8nterdependence"). For each concept:
+- name: short noun phrase, singular, spelled as in the text.
+- aliases: abbreviations, synonyms, plural/alternate names (may be empty).
+- definition: one or two sentences that explain the concept, grounded ONLY in the text. If the text never explains it, use "".
+- evidence: ONE sentence copied verbatim, character for character, from the text that supports the definition ("" if no definition).
+- page: the page the evidence sentence is on (the page of the first mention when there is no definition).
+Also return relations between the concepts you listed (use the exact concept names). type is one of:
+prerequisite_of (source must be understood before target), part_of (source is a component of target),
+example_of (source is an example of target), contrasts_with (source is contrasted with target), related_to (anything else).
+evidence is ONE sentence copied verbatim from the text that supports the relation; page is the page it is on.
+Never invent facts that are not in the text."""
 
 
 def squash(text):
@@ -368,48 +375,114 @@ async def default_llm(step, instructions, payload, schema):
     return await ask(step, instructions, payload, schema)
 
 
-def _batches(chunks, limit=40_000):
-    cur, size = [], 0
-    for chunk in chunks:
-        if cur and size + len(chunk.text) > limit:
-            yield cur
-            cur, size = [], 0
-        cur.append(chunk)
-        size += len(chunk.text)
-    if cur:
-        yield cur
+BATCH_CHARS = 12_000
+LLM_CONCURRENCY = 4
+MAX_LLM_CONCEPTS = 300
 
 
-async def llm_extract(chunks: list[Chunk], llm=None) -> dict:
+def section_batches(chunks, limit=BATCH_CHARS):
+    """One batch per section (document order); a section over `limit` chars is split into several batches."""
+    groups, order = {}, []
+    for c in chunks:
+        if c.section_id not in groups:
+            groups[c.section_id] = []
+            order.append(c.section_id)
+        groups[c.section_id].append(c)
+    batches = []
+    for sid in order:
+        part, size = [], 0
+        for c in groups[sid]:
+            if part and size + len(c.text) > limit:
+                batches.append(part)
+                part, size = [], 0
+            part.append(c)
+            size += len(c.text)
+        if part:
+            batches.append(part)
+    return batches
+
+
+def _verified(evidence, page, batch):
+    """First chunk (preferring `page`) whose text contains the evidence sentence verbatim (whitespace-insensitive)."""
+    ev = squash(evidence)
+    if len(ev) < 10:
+        return None
+    pool = [c for c in batch if c.page == page] + [c for c in batch if c.page != page]
+    return next((c for c in pool if ev in squash(c.text)), None)
+
+
+async def llm_extract(chunks: list[Chunk], llm=None, on_batch=None) -> dict:
+    """Section-batched LLM extraction. Every concept must be found in the text, every definition must be backed
+    by a verbatim evidence sentence (else the definition is dropped), every relation needs a verbatim evidence
+    sentence. Batches run concurrently; a failed batch is logged and skipped, all-failed raises."""
     llm = llm or default_llm
+    batches = section_batches(chunks)
+    sem = asyncio.Semaphore(LLM_CONCURRENCY)
+    failures = []
+
+    async def run(n, batch):
+        async with sem:
+            payload = {"section": batch[0].section_id,
+                       "chunks": [{"page": c.page, "section_id": c.section_id, "text": c.text} for c in batch]}
+            log.info("llm_extract batch=%d/%d section=%s chunks=%d chars=%d", n, len(batches), batch[0].section_id,
+                     len(batch), sum(len(c.text) for c in batch))
+            try:
+                return batch, await llm("kg_extract", INSTRUCTIONS, payload, LLMKnowledge)
+            except Exception as exc:
+                failures.append(exc)
+                log.warning("llm_extract batch=%d failed: %s", n, type(exc).__name__)
+                return batch, None
+
+    results = await asyncio.gather(*(run(i, b) for i, b in enumerate(batches, 1)))
+    if batches and len(failures) == len(batches):
+        raise failures[0]
     concepts, relations, by_key = [], [], {}
-    for n, batch in enumerate(_batches(chunks), 1):
-        payload = {"chunks": [{"page": c.page, "section_id": c.section_id, "text": c.text} for c in batch]}
-        log.info("llm_extract batch=%d chunks=%d chars=%d", n, len(batch), sum(len(c.text) for c in batch))
-        data = await llm("kg_extract", INSTRUCTIONS, payload, LLMKnowledge)
+    for batch, data in results:
+        if data is None:
+            continue
         for c in data["concepts"]:
-            k = _phrase_key(c["name"])
-            if not k or k in by_key:
+            name = c["name"].strip()
+            name = name[:1].upper() + name[1:] if name.islower() else name
+            if not name or not all(is_clean_word(w.strip("()")) for w in name.split()) or len(concepts) >= MAX_LLM_CONCEPTS:
                 continue
-            home = _locate(c["name"], c["aliases"], c["page"], chunks)
+            k = _phrase_key(name)
+            aliases = [a.strip() for a in c["aliases"] if a.strip() and usable_text(a)]
+            definition, evidence, home = "", "", None
+            if c["definition"].strip() and c["evidence"].strip():
+                home = _verified(c["evidence"], c["page"], batch)
+                if home is not None and usable_text(c["definition"], 0.1):
+                    definition, evidence = c["definition"].strip(), squash(c["evidence"])
+                else:
+                    log.warning("llm definition dropped (evidence not verbatim): %s", name)
+                    home = None
             if home is None:
-                log.warning("llm concept dropped (not found in text): %s", c["name"])
+                home = _locate(name, aliases, c["page"], batch)
+            if home is None:
+                log.warning("llm concept dropped (not found in text): %s", name)
                 continue
-            by_key[k] = c["name"]
-            concepts.append({"name": c["name"], "aliases": [a for a in c["aliases"] if a.strip()],
-                             "definition": c["definition"], "page": home.page, "section_id": home.section_id})
+            entry = {"name": name, "aliases": aliases, "definition": definition, "evidence": evidence,
+                     "page": home.page, "section_id": home.section_id}
+            if k in by_key:  # same concept from another batch: keep the one that has a definition, merge aliases
+                old = concepts[by_key[k]]
+                old["aliases"] = list(dict.fromkeys(old["aliases"] + [a for a in aliases if a.lower() != old["name"].lower()]))
+                if not old["definition"] and definition:
+                    old.update(definition=definition, evidence=evidence, page=home.page, section_id=home.section_id)
+                continue
+            by_key[k] = len(concepts)
+            concepts.append(entry)
         for r in data["relations"]:
             sk, tk = _phrase_key(r["source"]), _phrase_key(r["target"])
             if sk not in by_key or tk not in by_key or sk == tk:
                 continue
-            ev = squash(r["evidence"])
-            home = next((c for c in chunks if c.page == r["page"] and ev in squash(c.text)), None) \
-                or next((c for c in chunks if ev in squash(c.text)), None)
+            home = _verified(r["evidence"], r["page"], batch)
             if home is None:
                 log.warning("llm relation dropped (evidence not verbatim): %s -> %s", r["source"], r["target"])
                 continue
-            relations.append({"source": by_key[sk], "target": by_key[tk], "type": r["type"], "evidence": ev,
-                              "page": home.page, "section_id": home.section_id})
+            relations.append({"source": concepts[by_key[sk]]["name"], "target": concepts[by_key[tk]]["name"],
+                              "type": r["type"], "evidence": squash(r["evidence"]), "page": home.page,
+                              "section_id": home.section_id})
+    log.info("llm_extract done batches=%d failed=%d concepts=%d relations=%d", len(batches), len(failures),
+             len(concepts), len(relations))
     return {"concepts": concepts, "relations": relations}
 
 

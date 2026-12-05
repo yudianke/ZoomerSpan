@@ -56,7 +56,11 @@ export type ConceptDetail = {
   document_id?: string;
   name: string;
   aliases: string[];
+  /** Empty when no sentence in the source qualified as a definition. */
   definition: string;
+  /** The source sentence the definition is based on, with its page. */
+  evidence?: string | null;
+  page?: number | null;
   relations: Relation[];
   appearances: Appearance[];
 };
