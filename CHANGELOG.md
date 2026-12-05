@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Page reader: server locate is only disabled on network/5xx errors (404 falls back to fuzzy match per quote), search hits highlight the whole text block instead of drifting character boxes, and the thumbnail strip stays windowed (about 3 pages beyond the viewport) even in an unbounded parent.
 
+### Changed
+
+- Cast art-style and genre labels are English (Manga (B&W), Manhwa / Webtoon (color), Western comic; Adventure, Mystery, School, Sci-fi, Fantasy).
+
 ### Added
 
 - Knowledge indexing is bounded (600k chars / 1500 chunks per document, logged) and no longer starves the server on huge uploads; concept definitions come only from definition sentences (never padded), and garbled PDF text (broken font encodings) is skipped.
