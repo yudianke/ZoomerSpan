@@ -28,6 +28,9 @@ def test_real_agent_exports_through_backend_with_fake_provider(settings, lesson,
         for panel in draft["panels"]:
             panel.pop("image_url")
             panel["concept_ids"] = [concept_id]
+            # "verified" is added by the story agent, never produced by the model.
+            panel["source"].pop("verified")
+            panel["sources"] = [panel["source"]]
         draft["quiz"]["concept_id"] = concept_id
         return draft
     passed = {"issues": [], "covered_concept_ids": [concept_id], "answer_correct": True}

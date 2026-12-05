@@ -11,7 +11,7 @@ const DEFAULT_ASPECT = 612 / 792;
 const PAD = 16;
 const MIN_ZOOM = 0.3; // relative to fit-width
 const MAX_ZOOM = 5;
-const SCALES = [1, 1.5, 2, 3, 4];
+const SCALES = [1, 1.5, 2, 3]; // backend accepts scale 0.5..3
 
 const DESKTOP = "(min-width: 768px)";
 const subscribeDesktop = (cb: () => void) => {
@@ -23,16 +23,16 @@ const subscribeDesktop = (cb: () => void) => {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 type Mode = "width" | "page" | "custom";
 
-export default function PageReader({ documentId, page, onPageChange, highlight, onFigureSelect, className = "" }: PageReaderProps) {
+export default function PageReader({ documentId, page, onPageChange, highlight, onFigureSelect, compact = false, className = "" }: PageReaderProps) {
   const [meta, setMeta] = useState<DocumentMeta | null>(null);
   const [docError, setDocError] = useState("");
   const [fetched, setFetched] = useState<{ key: string; data?: PageData; error?: string } | null>(null);
-  const [mode, setMode] = useState<Mode>("page");
+  const [mode, setMode] = useState<Mode>(compact ? "width" : "page");
   const [zoom, setZoom] = useState(1); // custom zoom, 1 = fit width
   const [vp, setVp] = useState({ w: 800, h: 600 });
   const isDesktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => false);
   const [thumbsPref, setThumbsOpen] = useState<boolean | null>(null); // null = follow screen size
-  const thumbsOpen = thumbsPref ?? isDesktop;
+  const thumbsOpen = !compact && (thumbsPref ?? isDesktop);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [notFound, setNotFound] = useState(false);
@@ -250,14 +250,14 @@ export default function PageReader({ documentId, page, onPageChange, highlight, 
   const followReference = useCallback(
     async (figId: string) => {
       console.info("[zs] page-reader follow reference", figId);
-      const hit = await findFigure(documentId, figId, page, count || 1);
+      const hit = await findFigure(documentId, figId, page, count || 1, meta?.figures);
       if (!hit) return console.warn("[zs] page-reader reference target not found", figId);
       setActive({ id: figId, page: hit.page });
       onFigureSelect?.(hit.figure, hit.page);
       if (hit.page !== page) onPageChange(hit.page);
       setTimeout(() => setActive((x) => (x?.id === figId ? null : x)), 3500);
     },
-    [documentId, page, count, onPageChange, onFigureSelect],
+    [documentId, page, count, meta, onPageChange, onFigureSelect],
   );
 
   const q = query.trim();
@@ -293,7 +293,7 @@ export default function PageReader({ documentId, page, onPageChange, highlight, 
     <div className={`flex h-full min-h-96 w-full flex-col overflow-hidden rounded-2xl border border-line bg-white ${className}`} data-testid="page-reader">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-white px-3 py-2">
-        <button type="button" className={`${btn} md:hidden`} onClick={() => setThumbsOpen(!thumbsOpen)} aria-pressed={thumbsOpen} aria-label="Toggle thumbnails">
+        <button type="button" className={`${btn} md:hidden ${compact ? "hidden" : ""}`} onClick={() => setThumbsOpen(!thumbsOpen)} aria-pressed={thumbsOpen} aria-label="Toggle thumbnails">
           Pages
         </button>
         <div className="flex items-center gap-1">
@@ -334,14 +334,16 @@ export default function PageReader({ documentId, page, onPageChange, highlight, 
             +
           </button>
           <button type="button" className={btn} onClick={() => changeZoom("width")} aria-pressed={mode === "width"}>
-            Fit width
+            {compact ? "Width" : "Fit width"}
           </button>
-          <button type="button" className={btn} onClick={() => changeZoom("page")} aria-pressed={mode === "page"}>
-            Fit page
-          </button>
+          {!compact && (
+            <button type="button" className={btn} onClick={() => changeZoom("page")} aria-pressed={mode === "page"}>
+              Fit page
+            </button>
+          )}
         </div>
         <form
-          className="ml-auto flex items-center gap-1"
+          className={`ml-auto items-center gap-1 ${compact ? "hidden" : "flex"}`}
           onSubmit={(e) => {
             e.preventDefault();
             void findMatch(1);
@@ -399,6 +401,7 @@ export default function PageReader({ documentId, page, onPageChange, highlight, 
           <div className="mx-auto w-fit">
             <PageView
               key={pageKey}
+              documentId={documentId}
               data={data}
               width={width}
               height={height}

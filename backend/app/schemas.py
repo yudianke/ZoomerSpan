@@ -1,4 +1,5 @@
 """v1 public DTOs and separate private generation DTOs. No ORM objects cross the API."""
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -12,10 +13,17 @@ class RequestModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Preferences(RequestModel):
+    genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
+    difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
+    regenerate: bool = False  # section generation only: ignore the cached chapter
+
+
 class GenerateRequest(RequestModel):
     document_id: UUID
     genre: Annotated[str, Field(min_length=1, max_length=80)] = "fantasy"
     difficulty: Annotated[str, Field(min_length=1, max_length=80)] = "beginner"
+    section_id: Identifier | None = None
 
 
 class AnswerRequest(RequestModel):
@@ -46,6 +54,86 @@ class Concept(BaseModel):
     explanation: Text
     source_page: Annotated[int, Field(ge=1, strict=True)]
     source_excerpt: Text
+    figure_ids: list[str] = []  # source figures/tables the excerpt refers to (see GET /api/figures/{id})
+
+
+class FigureOut(BaseModel):
+    id: str
+    page: int
+    type: Literal["figure", "table", "chart", "diagram", "exhibit"]
+    kind: Literal["raster", "vector", "caption_only"]
+    label: str | None = None
+    caption: str | None = None
+    bbox: list[float]  # [x0, y0, x1, y1] as fractions (0..1) of the page, origin top-left
+    width: int | None = None
+    height: int | None = None
+    url: str | None = None  # relative to the API origin; null for caption-only entries
+
+
+class SectionOut(BaseModel):
+    id: Identifier
+    title: str
+    level: int
+    page_start: int
+    page_end: int
+    word_count: int
+    figure_ids: list[str]
+    part: int = 1
+    parts: int = 1
+    order: int = 0
+    parent_id: str | None = None  # nearest enclosing section; level-1 sections are Modules, deeper ones Lessons
+    module_id: str | None = None  # id of the level-1 ancestor (itself for a Module)
+    kind: Literal["module", "lesson"] = "lesson"  # module = has child lessons
+    generation: Literal["none", "generating", "ready", "error"] = "none"
+    chapter_id: UUID | None = None
+
+
+class DocumentOut(BaseModel):
+    id: UUID
+    document_id: UUID
+    title: str
+    page_count: int
+    processed_page_count: int
+    truncated: bool
+    status: Literal["ready"] = "ready"
+    warnings: list[str] = []
+    outline_source: str | None = None
+    created_at: datetime | None = None
+    sections: list[SectionOut]
+    figures: list[FigureOut]
+
+
+class DocumentSummary(BaseModel):
+    id: UUID
+    title: str
+    page_count: int
+    created_at: datetime | None = None
+    section_count: int
+
+
+class BlockOut(BaseModel):
+    type: Literal["heading", "paragraph", "caption"]
+    text: str
+    bbox: list[float]
+    level: int | None = None
+    figure_id: str | None = None
+
+
+class ReferenceOut(BaseModel):
+    text: str
+    label: str
+    target_figure_id: str | None = None
+    context: str = ""
+
+
+class PageOut(BaseModel):
+    page: int
+    width: float | None = None  # PDF points
+    height: float | None = None
+    image_url: str | None = None
+    blocks: list[BlockOut]
+    figures: list[FigureOut]
+    references: list[ReferenceOut]
 
 
 class Character(BaseModel):
@@ -59,6 +147,23 @@ class Dialogue(BaseModel):
     text: Text
 
 
+class Source(BaseModel):
+    """Verbatim textbook quote a panel is built on; the reader links it back to the page."""
+    model_config = ConfigDict(extra="ignore")
+    page: int
+    section_id: str = ""
+    quote: str = ""
+    paragraph_id: str = ""
+    verified: bool = True
+
+
+class Segment(BaseModel):
+    id: str
+    title: str = ""
+    concept_ids: list[str] = []
+    panel_ids: list[str] = []
+
+
 class Panel(BaseModel):
     id: Identifier
     scene: Text
@@ -66,6 +171,11 @@ class Panel(BaseModel):
     image_url: str | None = None
     alt_text: Text
     concept_ids: list[Identifier] = Field(min_length=1)
+    # Learning-science fields: all optional so older drafts and clients keep working.
+    source: Source | None = None
+    sources: list[Source] = []
+    emphasis: list[str] = []
+    role: Literal["pretraining", "teach", "summary"] | None = None
 
 
 class Quiz(BaseModel):
@@ -88,9 +198,14 @@ class Chapter(BaseModel):
     characters: list[Character] = Field(min_length=1)
     panels: list[Panel] = Field(min_length=1, max_length=6)
     quiz: Quiz
+    segments: list[Segment] = []
+    story_summary: str | None = None
     validation: ValidationResult
     generation_mode: Literal["live", "demo"]
     visual_mode: Literal["live", "cached", "placeholder"]
+    section_id: str | None = None
+    source_pages: list[int] = []
+    figures: list[FigureOut] = []  # figures referenced by the concepts, in concept order
 
 
 class AnswerResponse(BaseModel):
@@ -128,6 +243,8 @@ class Draft(BaseModel):
     panels: list[PrivatePanel] = Field(min_length=1, max_length=6)
     quiz: PrivateQuiz
     visual_style: str = "manhwa"
+    segments: list[Segment] = []
+    story_summary: str | None = None
 
     @model_validator(mode="after")
     def unique_ids(self):
@@ -138,17 +255,36 @@ class Draft(BaseModel):
         return self
 
 
-def public_chapter(record: dict) -> Chapter:
-    """Explicit allowlist: never serialize a private draft or PrivateQuiz to a client."""
+def figure_out(figure: dict) -> FigureOut:
+    w, h = figure.get("page_width") or 1, figure.get("page_height") or 1
+    x0, y0, x1, y1 = figure["bbox"]
+    has_image = figure["kind"] != "caption_only"
+    return FigureOut(id=figure["id"], page=figure["page"], type=figure["type"], kind=figure["kind"], label=figure.get("label"),
+                     caption=figure.get("caption"), bbox=[round(x0 / w, 4), round(y0 / h, 4), round(x1 / w, 4), round(y1 / h, 4)],
+                     width=figure.get("width"), height=figure.get("height"),
+                     url=f"/api/figures/{figure['id']}" if has_image else None)
+
+
+def public_chapter(record: dict, figures: dict | None = None) -> Chapter:
+    """Explicit allowlist: never serialize a private draft or PrivateQuiz to a client.
+
+    `figures` maps figure id -> stored figure dict of the chapter's document."""
     draft = record["draft"]
+    figures = figures or {}
+    ids = list(dict.fromkeys(f for c in record["concepts"] for f in c.get("figure_ids", []) if f in figures))
     return Chapter(
+        section_id=record.get("section_id"), source_pages=sorted({c["source_page"] for c in record["concepts"]}),
+        figures=[figure_out(figures[f]) for f in ids],
         chapter_id=record["id"], document_id=record["document_id"],
         title=draft["title"], concepts=[Concept(**c) for c in record["concepts"]],
         characters=[Character(**c) for c in draft["characters"]],
         panels=[Panel(
             id=p["id"], scene=p["scene"], dialogue=[Dialogue(**d) for d in p["dialogue"]],
             image_url=p.get("image_url"), alt_text=p["alt_text"], concept_ids=p["concept_ids"],
+            source=p.get("source"), sources=p.get("sources") or [], emphasis=p.get("emphasis") or [],
+            role=p.get("role"),
         ) for p in draft["panels"]],
+        segments=draft.get("segments") or [], story_summary=draft.get("story_summary"),
         quiz=Quiz(id=draft["quiz"]["id"], concept_id=draft["quiz"]["concept_id"],
                   question=draft["quiz"]["question"], options=draft["quiz"]["options"]),
         validation=ValidationResult(**record["validation"]),
