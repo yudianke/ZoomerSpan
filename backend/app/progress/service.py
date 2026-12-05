@@ -42,7 +42,7 @@ class ProgressService:
 
     def _config(self, session, document_id: str) -> dict:
         row = session.get(DocConfig, document_id)
-        return {**rules.DEFAULT_CONFIG, **(row.config if row else {})}
+        return {**rules.default_config(), **(row.config if row else {})}
 
     def set_config(self, document_id: str, patch: dict) -> dict:
         structure = self._structure(document_id)
@@ -56,7 +56,7 @@ class ProgressService:
             s.add(row)
             s.flush()
             log.info("progress_config document=%s keys=%s", document_id, sorted(patch))
-            return {**rules.DEFAULT_CONFIG, **row.config}
+            return {**rules.default_config(), **row.config}
 
     def config(self, document_id: str) -> dict:
         self._structure(document_id)

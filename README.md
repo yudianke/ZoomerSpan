@@ -96,7 +96,7 @@ Default `APP_MODE=demo` requires **no API key** and never calls the AI or visual
 | `AGENT_CACHE_DIR` | `data/agent_cache` | Private unvalidated agent-result cache |
 | `AGENT_CACHE_ENABLED` | `true` | Enable replay for identical calls |
 | `AGENT_CACHE_NAMESPACE` | `v4-story-en` | Bump after any agent prompt/schema/model change (story prompt v4: all learner text in English, quotes verbatim; v3: output_language rules; v2: source quotes, emphasis, segments; also after changing the quiz prompts in `agents/quiz.py`) |
-| `QUIZ_PASS_THRESHOLD` | `0.7` | Section quiz pass mark (0-1) |
+| `QUIZ_PASS_THRESHOLD` | `0.7` | Section quiz pass mark (0-1); progress uses the same value (x100) unless a document overrides `pass_score` |
 
 ## Complete no-key demo
 
@@ -125,6 +125,10 @@ $right | ConvertTo-Json -Depth 20
 Both responses contain a complete `next_chapter`; use its own ID and quiz for further answers. `mastery` is only the latest 0/1 answer result per document/concept, not a validated ability score. The demo's images are `null`, visual mode is `placeholder`, and academic validation is honestly `not_run`. Render text/dialogue/alt text without images. A public sample for frontend development is [`chapter.public.json`](backend/app/services/fixtures/chapter.public.json).
 
 Uploads accept UTF-8 TXT or a text-based PDF up to **50 MiB** (`MAX_UPLOAD_MB`) and **600 pages** (`MAX_PDF_PAGES`); a whole textbook is extracted at upload (about 2 s for 232 pages) into pages, Module/Lesson sections, figures with captions and figure references. `page_count` is the original total and `truncated` flags a page or time limit. Scanned PDFs (no text layer) are rejected and garbled pages carry a low `text_quality`; there is no OCR. Generation is per section. This local single-learner MVP does not implement authentication.
+
+## Accounts (optional)
+
+Off by default: `AUTH_ENABLED=false` keeps the anonymous `X-Learner-Id` flow exactly as before, so local and personal use need nothing. Set `AUTH_ENABLED=true` in `backend/.env` to let learners sign up at `/signup` and log in at `/login` (email + password, Argon2 hashes, httpOnly `SameSite=Lax` session cookie, failed-login rate limit). Their shelf, progress and XP then follow the account across devices, and whatever the browser did anonymously is merged into the account at login (idempotent). Behind HTTPS also set `AUTH_COOKIE_SECURE=true`. Routes: `POST /api/auth/register|login|logout`, `GET /api/auth/me`.
 
 ## Backend tests
 
