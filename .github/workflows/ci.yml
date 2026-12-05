@@ -11,9 +11,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A newer run on the same ref replaces an older one, except on main where every merge keeps its own result.
+# A newer run on the same branch replaces an older one. On main every commit gets its own group, so runs are never
+# cancelled or dropped from the pending queue and each merge keeps its own result.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:

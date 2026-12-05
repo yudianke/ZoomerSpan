@@ -79,7 +79,7 @@ export default function Library() {
           return (
             <li key={d.id}>
               <Link href={`/doc/${d.id}`} className="group block">
-                <Cover title={d.title} className="transition group-hover:-translate-y-1 group-hover:shadow-xl" />
+                <Cover title={d.title} src={d.cover_url} color={d.cover_color} className="transition group-hover:-translate-y-1 group-hover:shadow-xl" />
                 <p className="mt-2 truncate font-bold group-hover:text-brand" title={d.title}>{d.title}</p>
                 <p className="text-sm text-muted">{t("library.meta", { pages: d.page_count, lessons: d.section_count })}</p>
                 <ProgressBar completed={done} total={d.section_count} label={t("library.progress", { title: d.title, done, total: d.section_count })} showCount={false} />
