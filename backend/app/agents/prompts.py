@@ -37,7 +37,16 @@ A fixed cast is given in `cast`. Use exactly those characters (no new ones) and 
 Write each character's dialogue in their personality and let them use their catchphrase now and then,
 but only where it fits. image_prompt names the characters in the picture by their cast name only."""
 
+LANGUAGE_RULES = """
+Write all learner-facing text (title, dialogue, captions, quiz question, options and explanation) in
+`output_language`. Never translate source quotes: every `source.quote` stays verbatim in the source
+language. If keep_terms_in_source_language is true, key terms and formulas keep their original wording
+the first time they appear, e.g. "梯度下降 (gradient descent)", and then either form may follow;
+`emphasis` entries are copied exactly from the dialogue as written. If it is false, translate terms.
+image_prompt stays in English."""
+
 REVIEW = f"""You are a strict academic reviewer. {GUARD}
+The draft may be written in another language than the pages; judge meaning, not language.
 Compare every educational claim in the draft (dialogue, quiz, explanation) with the source pages.
 Factual errors, unsupported claims, wrong formulas and wrong or ambiguous quiz answers are severity
 "error"; clarity problems are "warning". Give a concrete correction for each.

@@ -39,7 +39,8 @@ class Fake:
 class AgentTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.env = patch.dict(os.environ, {'AGENT_RAW_DIR': self.tmp.name, 'OPENAI_API_KEY': ''})
+        self.env = patch.dict(os.environ, {'AGENT_RAW_DIR': self.tmp.name, 'OPENAI_API_KEY': '', 'LLM_API_KEY': '',
+                                                 'LLM_BASE_URL': '', 'LLM_TEXT_MODEL': '', 'LLM_API_STYLE': ''})
         self.env.start()
 
     def tearDown(self):
@@ -145,6 +146,18 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         # Without pages, the verified concept excerpts are the citable text.
         offline = grounding.source_paragraphs(None, SAMPLE['knowledge'])
         self.assertEqual(offline[0]['text'], 'Green plants are producers')
+
+    async def test_story_and_quiz_carry_output_language(self):
+        api = Fake(CHAPTER)
+        await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=api, pages=PAGES,
+                               output_language='zh-CN', keep_terms_in_source_language=True)
+        payload = json.loads(api.calls[0]['input'])
+        self.assertEqual(payload['output_language'], 'zh-CN')
+        self.assertTrue(payload['keep_terms_in_source_language'])
+        self.assertIn('source.quote', json.dumps(api.calls[0]))
+        plain = Fake(CHAPTER)
+        await generate_chapter(SAMPLE['knowledge'], 'manga', 'beginner', client=plain, pages=PAGES)
+        self.assertNotIn('output_language', json.loads(plain.calls[0]['input']))
 
     async def test_validation_flags_quote_not_on_page(self):
         draft = copy.deepcopy(SAMPLE['chapter'])
