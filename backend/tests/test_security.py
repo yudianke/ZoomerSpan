@@ -147,3 +147,9 @@ def test_sec03_output_language_is_a_language_tag(client):
     assert client.post("/api/generate", json={"document_id": document_id, "output_language": evil}).status_code == 422
     assert client.get(f"/api/documents/{document_id}/sections/s1/generate", params={"output_language": evil}).status_code == 422
     assert client.post("/api/jobs/generate", json={"document_id": document_id, "output_language": "zh-CN"}).status_code == 200
+
+
+def test_sec07_wildcard_origin_is_refused_with_accounts(tmp_path):
+    with pytest.raises(ValueError, match="CORS_ORIGINS"):
+        Settings(auth_enabled=True, cors_origins=("*",), database_url=f"sqlite:///{tmp_path / 'a.db'}",
+                 media_dir=tmp_path / "m", assets_dir=tmp_path / "a", agent_cache_dir=tmp_path / "c")

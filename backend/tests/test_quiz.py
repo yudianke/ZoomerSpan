@@ -208,3 +208,48 @@ def test_generic_bank_for_other_concepts():
     mine = [q for q in bank if q["concept_id"] == "c9"]
     assert {q["type"] for q in mine} == {"truefalse", "short", "single"}
     assert all(q["section_id"] == "s2" and q["source_page"] == 3 for q in mine)
+
+
+def test_retry_rounds_never_repeat_questions_and_log_variants(client, lesson, caplog):
+    ch = setup(client, lesson)
+    bank = {q["id"]: q for q in bank_for(ch)}
+    seen = []
+    for rnd in range(4):
+        sid, ids = f"rt{rnd}", []
+        for _ in range(5):
+            item = nxt(client, ch, sid, max_questions=5, retry=True)["item"]
+            ids.append(item["id"])
+            q = bank.get(item["id"]) or private_variant(client, ch, item["id"])
+            grade(client, ch, item["id"], sid, **wrong_answer(q))
+        assert len(set(ids)) == 5
+        assert not set(ids) & set(seen), f"round {rnd} repeated {set(ids) & set(seen)}"
+        seen += ids
+    assert any("degraded_to_repeats=False" in r.getMessage() for r in caplog.records if "quiz retry" in r.getMessage())
+
+
+def private_variant(client, ch, qid):
+    from app.quiz.store import QuizStore
+    import json
+    raw = QuizStore(client.app.state.database).load_bank(ch["chapter_id"])
+    return next(q for q in json.loads(raw) if q["id"] == qid)
+
+
+def test_variants_for_generic_concepts_are_valid():
+    concepts = [{"id": f"c{i}", "name": f"Name {i}", "explanation": f"Explanation about topic number {i} with several useful words",
+                 "source_page": i, "source_excerpt": ex}
+                for i, ex in enumerate(["The mitochondria produce chemical energy through respiration.",
+                                        "Photosynthesis converts sunlight into glucose inside chloroplasts.",
+                                        "Ribosomes assemble proteins following messenger instructions."], 1)]
+    bank = bank_mod.build_bank(concepts)
+    v1, v2 = bank_mod.make_variants(bank, concepts, 1), bank_mod.make_variants(bank, concepts, 2)
+    ids = [q["id"] for q in bank + v1 + v2]
+    assert len(ids) == len(set(ids))
+    for q in v1:
+        if q["type"] == "single":
+            assert 0 <= q["correct_index"] < len(q["options"]) and len(set(q["options"])) == len(q["options"])
+    orig = {q["id"]: q for q in bank}
+    reshuffled = [q for q in v1 if q["id"].rsplit("-v", 1)[0] in orig and q["type"] == "single"]
+    for q in reshuffled:
+        base = orig[q["id"].rsplit("-v", 1)[0]]
+        assert q["options"][q["correct_index"]] == base["options"][base["correct_index"]]
+    assert any(q["id"].endswith("c") for q in v1)  # cloze with moved blank

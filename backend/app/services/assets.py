@@ -11,6 +11,7 @@ from pathlib import Path
 import pymupdf
 from PIL import Image
 
+from . import ocr
 from .errors import ServiceError
 from .pdf_extract import EXTRACTOR_VERSION
 
@@ -22,7 +23,8 @@ MAX_PAGE_PIXELS = 24_000_000  # a hostile MediaBox (up to 14400 pt a side) must 
 def asset_key(content: bytes, settings) -> str:
     """Cache key: file bytes plus every setting that changes extraction output."""
     digest = hashlib.sha256(content).hexdigest()[:40]
-    return f"{digest}-v{EXTRACTOR_VERSION}-p{settings.max_pdf_pages}-f{settings.max_figures}"
+    tag = ocr.config_tag(settings)
+    return f"{digest}-v{EXTRACTOR_VERSION}-p{settings.max_pdf_pages}-f{settings.max_figures}" + (f"-{tag}" if tag else "")
 
 
 def asset_dir(settings, key: str) -> Path:

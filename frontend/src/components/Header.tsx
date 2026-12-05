@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { ReadingSettings } from "./a11y";
 import LangSwitch from "@/i18n/LangSwitch";
 import { useT } from "@/i18n/useI18n";
 import ModeBadge from "./ModeBadge";
+import ReviewNavLink from "./review/ReviewNavLink";
 
 export default function Header() {
   const t = useT();
   return (
     <>
-      <div className="bg-ink text-sm text-white">
+      <aside aria-label="Mission" className="bg-ink text-sm text-white">
         <p className="wrap py-2">{t("site.sdg")}</p>
-      </div>
+      </aside>
       <header className="sticky top-0 z-30 border-b border-line bg-white">
         <div className="wrap flex h-18 items-center gap-6">
           <Link href="/" className="text-2xl text-brand">
@@ -20,10 +22,12 @@ export default function Header() {
           <nav aria-label={t("nav.main")} className="flex gap-5 text-muted">
             <Link href="/" className="font-bold hover:text-brand">{t("nav.library")}</Link>
             <Link href="/search" className="font-bold hover:text-brand">{t("nav.search")}</Link>
+            <ReviewNavLink />
           </nav>
           <div className="ml-auto flex items-center gap-3">
             <LangSwitch />
             <ModeBadge />
+            <ReadingSettings />
             <Link href="/library#upload" className="btn btn-primary max-sm:px-3">{t("nav.upload")}</Link>
           </div>
         </div>

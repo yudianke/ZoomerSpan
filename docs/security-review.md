@@ -40,7 +40,8 @@ Severity: **High** = exploitable by any visitor with real damage (cost, data, ou
 - Limits: counters are per process. Use one worker, or move them to Redis. Behind a reverse proxy set `TRUST_PROXY_HEADERS=true` (proxy must overwrite `X-Forwarded-For`), otherwise all users share the proxy's IP. When zs-auth lands, change `client_key()` to return the account id for signed-in users.
 - Tests: `test_sec02_*`.
 
-### SEC-10 High, Open (zs-auth): no authorization
+### SEC-10 High, Open (zs-auth): incomplete authorization
+- State after the accounts merge (`backend/app/auth`, `AUTH_ENABLED`, default off): the shelf (`GET /api/documents`) is filtered by owner and progress uses the account's learner id. Still open, all reproducible with a second account or no login: direct access by id (`GET /api/documents/{id}`, pages, page images, figures, `/graph`, `/locate`, `/cast`), `GET /api/search` and `/api/concepts` without `document_id`, `GET /api/jobs` (lists every job with its `result`) and cancel/retry by id, `PUT .../progress/config`, `/api/quiz/*` (`user_id` in the body), and `POST /api/answer`/chapter ids. Descriptions below are the original, pre-merge findings; the fix list still applies.
 - Where / repro (all on main, no credentials):
   - `GET /api/documents` (`main.py` `list_documents`) lists every uploaded document with title; `GET /api/documents/{id}`, `/pages/{n}`, `/pages/{n}/image`, `/api/figures/{id}`, `/api/documents/{id}/graph`, `/api/search` (no `document_id` searches everything) return another user's textbook text. `Document.owner_id` / `learner_id` columns exist but are never set or checked.
   - `GET /api/jobs` lists all jobs including `result` (full chapters); `POST /api/jobs/{id}/cancel|retry` work for any job id.
@@ -72,7 +73,7 @@ Severity: **High** = exploitable by any visitor with real damage (cost, data, ou
 
 ### SEC-07 Low, Fixed: CORS
 - `allow_origins` comes from `CORS_ORIGINS` (default `http://localhost:3000`), `allow_credentials=False`, methods GET/POST/PUT, headers `Content-Type`, `X-Learner-Id`, `X-Timezone`: correct. Gaps: `X-Search-Mode` (used by the search UI) was not exposed, so browsers hid it; `Retry-After` for the new 429s also needs exposing; `CORS_ORIGINS=*` was accepted silently.
-- Fix: `expose_headers=["X-Search-Mode", "Retry-After"]`; `Settings` refuses `*` when `APP_MODE=live` and warns otherwise. The security middleware sits inside CORS, so 413/429 responses carry CORS headers.
+- Fix: `expose_headers=["X-Search-Mode", "Retry-After"]`; `Settings` refuses `*` when `APP_MODE=live` or `AUTH_ENABLED=true` (the CORS layer has `allow_credentials=True` since the accounts merge, which would reflect any origin) and warns otherwise. The security middleware sits inside CORS, so 413/429 responses carry CORS headers.
 - Tests: `test_sec07_*`.
 
 ### SEC-08 Low, Fixed: hardening headers
@@ -82,7 +83,7 @@ Severity: **High** = exploitable by any visitor with real damage (cost, data, ou
 - `agents/llm.py:118` logged the full `LLM_BASE_URL`; a URL with `user:pass@` or `?key=` would leak. Now logs the host only. No code path logs an API key, prompt or source text (checked all `log.*` calls with `key|token|secret`).
 
 ### SEC-12 Low, Open: CSP and CSRF
-- No `Content-Security-Policy` (Next inline scripts need a nonce setup; do it after the demo). When zs-auth adds cookie sessions: `SameSite=Lax` + `HttpOnly` + `Secure`, require a custom header or `Origin` check on state-changing routes, keep `allow_credentials` off for wildcard origins. A bearer token in `Authorization` avoids CSRF; then add `Authorization` to `allow_headers`.
+- No `Content-Security-Policy` (Next inline scripts need a nonce setup; do it after the demo). When zs-auth adds cookie sessions: `SameSite=Lax` + `HttpOnly` + `Secure`, require a custom header or `Origin` check on state-changing routes, keep `allow_credentials` off for wildcard origins. The merged auth code already uses `HttpOnly`, `SameSite=Lax` and an `AUTH_COOKIE_SECURE` switch: set it to true on HTTPS. A bearer token in `Authorization` avoids CSRF; then add `Authorization` to `allow_headers`.
 
 ### SEC-14 Low, Accepted: prompt injection from textbook text
 - `agents/prompts.py` GUARD tells the model the JSON input is data. Output is parsed against strict Pydantic schemas (`schemas.py`, `agents/schemas.py`), citations are verified verbatim against the source pages (`pipeline.validate_concepts`, grounding), `image_url` is overwritten by the visual adapter, quizzes pass a second LLM review, and every field renders as React text. No model output is executed, used as a file path, URL, SQL or HTML. A hostile PDF can still skew the lesson content (wrong quiz answer, rude dialogue); the validator pass reduces it. Cast fields (user text, <= 400 chars) go into image prompts; ids are slugs.

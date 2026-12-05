@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, create_engine, event, inspect, select, text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, create_engine, event, inspect, or_, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -134,9 +134,19 @@ class Database:
             result["pages"] = self.pages(document_id) or result["pages"]
         return result
 
-    def documents(self) -> list[dict]:
+    def documents(self, visible_to: tuple[str | None, str | None] | None = None) -> list[dict]:
+        """`visible_to=(owner_id, learner_id)` limits the shelf to that caller plus unowned documents."""
+        query = select(Document).order_by(Document.created_at.desc())
+        if visible_to is not None:
+            owner, learner = visible_to
+            allowed = [Document.owner_id.is_(None) & Document.learner_id.is_(None)]
+            if owner:
+                allowed.append(Document.owner_id == owner)
+            if learner:
+                allowed.append(Document.owner_id.is_(None) & (Document.learner_id == learner))
+            query = query.where(or_(*allowed))
         with self.sessions() as session:
-            rows = session.scalars(select(Document).order_by(Document.created_at.desc())).all()
+            rows = session.scalars(query).all()
             return [{**{k: v for k, v in snapshot(row).items() if k not in ("pages", "figures")},
                      "section_count": len(row.sections or [])} for row in rows]
 
@@ -178,6 +188,19 @@ class Database:
         with self.sessions() as session:
             row = session.scalars(query.order_by(ChapterRecord.created_at.desc())).first()
             return snapshot(row) if row else None
+
+    def section_summaries(self, document_id: str, section_ids: list) -> list:
+        """Story summaries of already generated sections, in the order of section_ids (latest chapter wins)."""
+        if not section_ids:
+            return []
+        with self.sessions() as session:
+            rows = session.scalars(select(ChapterRecord).where(
+                ChapterRecord.document_id == document_id, ChapterRecord.section_id.in_(section_ids),
+                ChapterRecord.origin == "generate").order_by(ChapterRecord.created_at)).all()
+            latest = {r.section_id: r for r in rows}
+            return [{"section_id": sid, "title": latest[sid].draft.get("title", ""),
+                     "summary": latest[sid].draft.get("story_summary") or ""}
+                    for sid in section_ids if sid in latest and latest[sid].draft.get("story_summary")]
 
     def add_chapter(self, record: dict) -> dict:
         with self.sessions.begin() as session:
