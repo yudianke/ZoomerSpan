@@ -5,6 +5,8 @@ from pathlib import Path
 from .errors import ServiceError
 
 SOURCE_PATH = Path(__file__).resolve().parents[2] / "tests/fixtures/renewable_energy.txt"
+ART_DIR = Path(__file__).resolve().parent / "fixtures" / "renewable-energy"
+ART_URL = "/media/demo/renewable-energy"
 CHARACTERS = [
     {"id": "nova", "name": "Nova", "description": "Short dark hair, green jacket, silver compass."},
     {"id": "pip", "name": "Pip", "description": "Curly orange hair, blue cloak, round glasses."},
@@ -103,6 +105,17 @@ def chapter_draft(previous_chapter=None, feedback=None):
                  "options": options, "correct_index": correct, "explanation": explanation},
         "visual_style": "manhwa",
     }
+
+
+def initial_art(draft):
+    """Return bundled illustrations for the exact initial demo, including saved chapters."""
+    if draft.get("title") != "The Last Light":
+        return {}
+    expected = [(panel["id"], panel["scene"]) for panel in chapter_draft()["panels"]]
+    actual = [(panel["id"], panel["scene"]) for panel in draft["panels"]]
+    if actual != expected or not all((ART_DIR / f"{panel_id}.webp").is_file() for panel_id, _ in expected):
+        return {}
+    return {panel_id: f"{ART_URL}/{panel_id}.webp" for panel_id, _ in expected}
 
 
 # ---- Templated placeholder chapters for any document (demo mode, no API key) -------------------------------------

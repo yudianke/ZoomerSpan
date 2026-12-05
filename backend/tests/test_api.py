@@ -47,8 +47,12 @@ def test_demo_end_to_end_branches_mastery_and_restart(client, lesson, settings):
     assert_public(chapter)
     assert chapter["generation_mode"] == "demo"
     assert chapter["validation"]["status"] == "not_run"
-    assert chapter["visual_mode"] == "placeholder"
-    assert all(panel["image_url"] is None for panel in chapter["panels"])
+    assert chapter["visual_mode"] == "cached"
+    for panel in chapter["panels"]:
+        image = client.get(panel["image_url"])
+        assert image.status_code == 200
+        assert image.headers["content-type"] == "image/webp"
+        assert image.content[:4] == b"RIFF" and image.content[8:12] == b"WEBP"
 
     wrong = answer(client, chapter, 0)
     assert wrong.status_code == 200, wrong.text

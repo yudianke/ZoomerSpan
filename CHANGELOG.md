@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Renewable Energy demo opens with four offline comic panels, including in saved chapters, and document routes no longer trigger the instant-navigation diagnostic.
 - Quiz calls send the learner id (shared with progress and review) instead of the default `demo` user; reopening a lesson loads the latest generated chapter instead of 404ing on a different genre; generation labels (Story/Art/Fact check) only show with `?debug=1`; the audio capsule shrinks to an icon on phones.
 - Page reader: server locate is only disabled on network/5xx errors (404 falls back to fuzzy match per quote), search hits highlight the whole text block instead of drifting character boxes, and the thumbnail strip stays windowed (about 3 pages beyond the viewport) even in an unbounded parent.
 

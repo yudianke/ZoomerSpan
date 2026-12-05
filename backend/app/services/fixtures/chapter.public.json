@@ -34,7 +34,7 @@
           "text": "We need energy to light the bridge. Our solar crystal can help!"
         }
       ],
-      "image_url": null,
+      "image_url": "/media/demo/renewable-energy/p1.webp",
       "alt_text": "Nova and Pip reach an unlit lantern bridge at sunset.",
       "concept_ids": [
         "concept_1"
@@ -70,7 +70,7 @@
           "text": "Power tells us how quickly energy is transferred. This crystal delivers constant power of 200 W."
         }
       ],
-      "image_url": null,
+      "image_url": "/media/demo/renewable-energy/p2.webp",
       "alt_text": "Pip reads a 200 W label on a rooftop solar crystal.",
       "concept_ids": [
         "concept_1"
@@ -107,7 +107,7 @@
           "text": "Assuming no losses, energy equals power multiplied by time: E = P x t."
         }
       ],
-      "image_url": null,
+      "image_url": "/media/demo/renewable-energy/p3.webp",
       "alt_text": "Nova draws four hour tokens on a map.",
       "concept_ids": [
         "concept_1"
@@ -143,7 +143,7 @@
           "text": "Multiply watts by hours to get watt-hours. Can you calculate our total for four hours?"
         }
       ],
-      "image_url": null,
+      "image_url": "/media/demo/renewable-energy/p4.webp",
       "alt_text": "Four glowing tokens lead toward the bridge.",
       "concept_ids": [
         "concept_1"
@@ -214,7 +214,7 @@
     ]
   },
   "generation_mode": "demo",
-  "visual_mode": "placeholder",
+  "visual_mode": "cached",
   "section_id": "s1",
   "source_pages": [
     1

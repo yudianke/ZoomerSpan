@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
+from .services import demo
+
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$")]
 Text = Annotated[str, Field(min_length=1)]
 # genre/difficulty reach the LLM prompt and cache keys: a short slug, never free text (prompt-injection and cache-flood guard).
@@ -320,6 +322,8 @@ def public_chapter(record: dict, figures: dict | None = None) -> Chapter:
 
     `figures` maps figure id -> stored figure dict of the chapter's document."""
     draft = record["draft"]
+    visual_mode = record["visual_mode"]
+    bundled_images = demo.initial_art(draft) if record["generation_mode"] == "demo" and visual_mode == "placeholder" else {}
     figures = figures or {}
     ids = list(dict.fromkeys(f for c in record["concepts"] for f in c.get("figure_ids", []) if f in figures))
     return Chapter(
@@ -330,7 +334,7 @@ def public_chapter(record: dict, figures: dict | None = None) -> Chapter:
         characters=[Character(**c) for c in draft["characters"]],
         panels=[Panel(
             id=p["id"], scene=p["scene"], dialogue=[Dialogue(**d) for d in p["dialogue"]],
-            image_url=p.get("image_url"), alt_text=p["alt_text"], concept_ids=p["concept_ids"],
+            image_url=p.get("image_url") or bundled_images.get(p["id"]), alt_text=p["alt_text"], concept_ids=p["concept_ids"],
             source=p.get("source"), sources=p.get("sources") or [], emphasis=p.get("emphasis") or [],
             role=p.get("role"), arc_beat=p.get("arc_beat"),
         ) for p in draft["panels"]],
@@ -338,7 +342,7 @@ def public_chapter(record: dict, figures: dict | None = None) -> Chapter:
         quiz=Quiz(id=draft["quiz"]["id"], concept_id=draft["quiz"]["concept_id"],
                   question=draft["quiz"]["question"], options=draft["quiz"]["options"]),
         validation=ValidationResult(**record["validation"]),
-        generation_mode=record["generation_mode"], visual_mode=record["visual_mode"],
+        generation_mode=record["generation_mode"], visual_mode="cached" if bundled_images else visual_mode,
     )
 
 

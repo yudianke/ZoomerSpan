@@ -21,7 +21,7 @@ from .knowledge import install as install_knowledge
 from .schemas import (AnswerRequest, AnswerResponse, BlockOut, Chapter, DocumentOut, DocumentSummary, ErrorResponse,
                       GenerateRequest, HealthResponse, LocateResponse, PageOut, Preferences, ReferenceOut, SectionGenerateResponse, SectionOut, UploadResponse,
                       LANG_PATTERN, SLUG_PATTERN, StoryOut, figure_out, public_chapter)
-from .services import assets, hooks
+from .services import assets, demo, hooks
 from .services.documents import parse_document
 from .services import locate as locate_service
 from .services.knowledge_source import sections_chunk_source
@@ -76,6 +76,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
         app.include_router(review_router)
     except ImportError as error:
         log.warning("review disabled, missing dependency: %s", error)
+    if demo.ART_DIR.is_dir():
+        app.mount(demo.ART_URL, StaticFiles(directory=demo.ART_DIR), name="renewable-demo-art")
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")
 
     @app.exception_handler(ServiceError)
