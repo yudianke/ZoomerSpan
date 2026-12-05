@@ -91,7 +91,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(report['passed'])
         self.assertEqual(report['status'], 'failed')
         self.assertEqual(report['uncovered_concept_ids'], ['food_chains'])
-        self.assertEqual(len(report['correction_instructions']), 2)
+        self.assertEqual(len(report['correction_instructions']), 1)  # coverage is a warning, only the quiz is an error
+        self.assertTrue(any(i['location'] == 'coverage' and i['severity'] == 'warning' for i in report['issues']))
 
     async def test_wrong_answer_gets_remedial(self):
         api = Fake({'feedback': 'Try again.'}, CHAPTER)
