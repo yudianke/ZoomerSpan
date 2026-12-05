@@ -270,8 +270,11 @@ def extract_pdf(pdf, settings, file_hash=None):
             if ocr_results:
                 warnings.append(f"OCR applied to {len(ocr_results)} page(s) ({stats['scans']} scanned, {stats['garbled']} garbled text) via {name}.")
         else:
-            what = ("scanned or image-only" if stats["scans"] else "garbled-font")
-            warnings.append(f"{len(candidates)} page(s) are {what} and need OCR ({reason}); set OCR_PROVIDER to read them.")
+            if stats["scans"]:
+                warnings.append(f"{stats['scans']} page(s) have no text layer (scanned or image-only); enable OCR_PROVIDER=tesseract|llm to read them ({reason}).")
+            if stats["garbled"]:  # these keep their original text layer
+                warnings.append(f"{stats['garbled']} page(s) have garbled text (broken font encoding); the original text is kept. "
+                                f"Enable OCR_PROVIDER=tesseract|llm to fix it ({reason}).")
             log.warning("extract %s pages need ocr but it is unavailable: %s", len(candidates), reason)
 
     # Pass 1: raw blocks, drawings and image placements for each page.
