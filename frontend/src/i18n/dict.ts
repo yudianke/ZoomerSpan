@@ -163,6 +163,7 @@ export const en = {
   "job.wait": "Elapsed {time}. A full lesson usually takes 2 to 3 minutes. You can leave this page and come back; the job keeps running.",
   "job.finished": "The pictures are done.",
   "job.open": "Open the finished comic",
+  "reader.closeResult": "Close",
 } as const;
 
 export type Key = keyof typeof en;
@@ -330,4 +331,5 @@ export const zh: Record<Key, string> = {
   "job.wait": "已用时 {time}。一课通常需要 2 到 3 分钟。你可以离开本页稍后再回来，任务会继续运行。",
   "job.finished": "图片已全部画好。",
   "job.open": "打开完成版漫画",
+  "reader.closeResult": "关闭",
 };
