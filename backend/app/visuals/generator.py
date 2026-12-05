@@ -5,8 +5,9 @@ import hashlib
 import json
 import logging
 import os
+import time
 from pathlib import Path
-from .prompts import panel_prompt
+from .prompts import cast_panel_prompt, panel_prompt
 from .storage import DEFAULT_MEDIA_ROOT, DEMO_ROOT, atomic_write, identifier, optimize, placeholder
 
 log = logging.getLogger(__name__)
@@ -26,7 +27,21 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
     ids = [identifier(p['id']) for p in panels]
     if len(set(ids)) != len(ids):
         raise ValueError('Panel IDs must be unique')
-    prompts = [panel_prompt(draft, p) for p in panels]
+    cast = draft.get('cast') or None
+    refs = [[] for _ in panels]  # per panel: [(character_id, webp_bytes)] attached as reference images
+    if cast:
+        from .cast import GENRES
+        mood = GENRES.get(cast.get('genre'), {}).get('mood', '')
+        built = [cast_panel_prompt(draft, p, cast, mood) for p in panels]
+        prompts = [b[0] for b in built]
+        for i, (_, present) in enumerate(built):
+            for c in present:
+                try:
+                    refs[i].append((c['id'], Path(c['ref_path']).read_bytes()))
+                except (KeyError, TypeError, OSError):
+                    log.info('Cast reference missing for %s/%s', chapter_id, c.get('id'))
+    else:
+        prompts = [panel_prompt(draft, p) for p in panels]
     mode = os.getenv('VISUAL_MODE', 'auto')
     if mode not in ('auto', 'live', 'demo'):
         raise ValueError('VISUAL_MODE must be auto, live or demo')
@@ -46,9 +61,11 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
     images, statuses, errors = {}, {}, {}
     reference = None
     try:
-        for panel, prompt in zip(panels, prompts):
+        for panel, prompt, panel_refs in zip(panels, prompts, refs):
             pid = panel['id']
-            digest = hashlib.sha256((model + '\n' + prompt).encode()).hexdigest()
+            ref_key = ','.join(hashlib.sha256(b).hexdigest() for _, b in panel_refs)
+            # Cache key = model + prompt + hashes of the reference images (unchanged when no cast).
+            digest = hashlib.sha256((model + '\n' + prompt + ('\n' + ref_key if ref_key else '')).encode()).hexdigest()
             cache = root / '_cache' / (digest + '.webp')
             target = folder / (pid + '.webp')
             data = None
@@ -57,17 +74,26 @@ async def render_panels(draft, chapter_id, *, client=None, media_root=None):
                 try:
                     data = optimize(cache.read_bytes())
                     status = 'cached'
+                    log.info('Panel %s/%s cache hit key=%s refs=%d', chapter_id, pid, digest[:12], len(panel_refs))
                 except (OSError, ValueError):
                     log.warning('Unreadable visual cache: %s', digest)
             if data is None and client is not None and mode != 'demo':
                 try:
-                    log.info('Generating panel %s/%s', chapter_id, pid)
+                    log.info('Generating panel %s/%s refs=%d', chapter_id, pid, len(panel_refs))
                     args = dict(model=model, prompt=prompt, size='1024x1024', quality='low', output_format='webp')
-                    if reference is None:
+                    started = time.monotonic()
+                    if panel_refs:
+                        images = [(cid + '.webp', data_, 'image/webp') for cid, data_ in panel_refs]
+                        request = client.images.edit(image=images, **args)
+                    elif reference is None:
                         request = client.images.generate(**args)
                     else:
                         request = client.images.edit(image=('reference.webp', reference, 'image/webp'), **args)
                     response = await asyncio.wait_for(request, timeout=timeout)
+                    usage = getattr(response, 'usage', None)
+                    log.info('Panel %s/%s live ms=%d model=%s refs=%d usage=%s', chapter_id, pid,
+                             (time.monotonic() - started) * 1000, model, len(panel_refs),
+                             usage.model_dump() if hasattr(usage, 'model_dump') else usage)
                     # Paid response is preserved privately before parsing, outside /media.
                     raw_root = root.parent / 'visual_raw'
                     atomic_write(raw_root / (digest + '.json'), response.model_dump_json().encode())
