@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Background jobs (`/api/jobs`): generate a chapter in the background with step progress, panels as they finish, polling and SSE, cancel, retry with backoff and restart resume.
 - Knowledge search (`/search`), concept wiki (`/wiki/[conceptId]`) and zoomable concept map (`/graph/[documentId]`), plus `ConceptLink` / `ConceptChips` for the reader; uses the real knowledge API and falls back to sample data when it is unavailable (`NEXT_PUBLIC_KNOWLEDGE_MOCK=1/0` forces mock/real).
 - Visual engine with character references, web-sized panel storage, caching, labeled fallbacks, and four demo illustrations.
 

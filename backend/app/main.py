@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 
 from .config import Settings
 from .db import Database
+from . import jobs
 from .schemas import AnswerRequest, AnswerResponse, Chapter, ErrorResponse, GenerateRequest, HealthResponse, UploadResponse, public_chapter
 from .services.documents import MAX_UPLOAD_BYTES, parse_document
 from .services.errors import ServiceError
@@ -29,12 +30,15 @@ def create_app(settings=None, *, agents=None, renderer=None):
     @asynccontextmanager
     async def lifespan(app):
         await run_in_threadpool(database.initialize)
+        await app.state.jobs.start()
         yield
+        await app.state.jobs.stop()
         await run_in_threadpool(database.close)
 
     app = FastAPI(title="ZoomerSpan API", version="1.0.0", lifespan=lifespan,
                   responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415, 422, 500, 502, 503, 504)})
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
+    jobs.setup(app, database=database, pipeline=pipeline)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
                        allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")

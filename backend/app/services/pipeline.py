@@ -50,11 +50,23 @@ class Pipeline:
         self.agents = AgentGateway(settings, agents)
         self.visuals = VisualGateway(settings, renderer)
 
-    async def generate(self, document, genre, difficulty, previous=None, feedback=None):
+    async def generate(self, document, genre, difficulty, previous=None, feedback=None, progress=None):
+        """`progress(step, current=, total=, message=, partial=)` is optional and never affects the result."""
+        async def notify(step, **info):
+            if progress is None:
+                return
+            try:
+                await progress(step, **info)
+            except Exception as exc:  # reporting must not break generation
+                log.warning("pipeline progress_callback_failed step=%s error_type=%s", step, type(exc).__name__)
+
         chapter_id = str(uuid4())
         log.info("pipeline chapter=%s document=%s mode=%s input_ready", chapter_id, document["id"], self.settings.app_mode)
         prior_draft = previous["draft"] if previous else None
         if self.settings.app_mode == "demo":
+            await notify("extract", message="Using the bundled demo lesson")
+            await notify("story", message="Using the bundled demo chapter")
+            await notify("validate", message="Validation skipped in demo mode")
             if (genre, difficulty) != ("fantasy", "beginner"):
                 raise ServiceError(422, "Demo mode supports genre=fantasy and difficulty=beginner only.")
             concepts = demo.concepts_for(document["pages"])
@@ -62,12 +74,15 @@ class Pipeline:
             validation = {"status": "not_run", "notes": ["Demo fixture; live academic validation was not run."]}
             visual = {"images": {}, "visual_mode": "placeholder"}
         else:
+            await notify("extract", message="Extracting concepts")
             concepts = previous["concepts"] if previous else await self.agents.call("extract_knowledge", document["pages"])
             concepts = validate_concepts(concepts, document["pages"])
+            await notify("story", message="Writing the chapter")
             raw = await self.agents.call("generate_chapter", concepts, genre, difficulty,
                                          previous_chapter=prior_draft, feedback=feedback)
             draft = validate_draft(raw, concepts, prior_draft)
             for attempt in range(2):
+                await notify("validate", message="Checking accuracy" if attempt == 0 else "Re-checking after correction")
                 result = await self.agents.call("validate_chapter", document["pages"], concepts, draft)
                 try:
                     validation = ValidationResult.model_validate(result).model_dump(mode="json")
@@ -86,7 +101,16 @@ class Pipeline:
                                              previous_chapter=prior_draft, feedback=correction)
                 draft = validate_draft(raw, concepts, prior_draft)
             visual_draft = {**draft, "concepts": concepts, "genre": genre, "difficulty": difficulty}
-            visual = await self.visuals.render(visual_draft, chapter_id)
+            panel_ids = [panel["id"] for panel in draft["panels"]]
+            await notify("visuals", current=0, total=len(panel_ids), message="Drawing panels")
+            if progress is None:
+                visual = await self.visuals.render(visual_draft, chapter_id)
+            else:
+                from app.jobs.panels import PanelWatcher
+                async with PanelWatcher(self.settings.media_dir, chapter_id, panel_ids, notify) as watcher:
+                    visual = await self.visuals.render(visual_draft, chapter_id)
+                    await watcher.scan()
+                    await watcher.finish(visual["images"])
         for panel in draft["panels"]:
             panel["image_url"] = visual["images"].get(panel["id"])
         log.info("pipeline chapter=%s output_ready validation=%s", chapter_id, validation["status"])
