@@ -350,3 +350,31 @@ def test_chapter_cache_is_keyed_by_output_language(settings):
 def open_lesson_bytes():
     from pathlib import Path
     return (Path(__file__).parent / "fixtures/renewable_energy.txt").read_bytes()
+
+
+def test_knowledge_indexes_real_section_ids(client, settings):
+    settings.min_section_words = 10
+    doc = post_doc(client, build_textbook(pages=4, outline=True))
+    knowledge = client.app.state.knowledge
+    chunks = knowledge.chunk_source(doc["id"])
+    section_ids = {s["id"] for s in doc["sections"]}
+    assert chunks and {c.section_id for c in chunks} <= section_ids and not any(c.section_id.startswith("p") for c in chunks)
+    assert all(c.doc_id == doc["id"] and c.page >= 1 for c in chunks)
+    hits = client.get("/api/search", params={"q": "solar panel electricity", "document_id": doc["id"]}).json()
+    assert hits and hits[0]["section_id"] in section_ids
+
+
+def test_cancelled_job_shows_none_and_failed_job_shows_error(client, settings):
+    import asyncio
+    settings.min_section_words = 10
+    doc = post_doc(client, build_textbook(pages=4, outline=True))
+    manager = client.app.state.jobs
+    first, second = doc["sections"][1]["id"], doc["sections"][2]["id"]
+
+    store = manager.store
+    for sid, final in ((first, "cancelled"), (second, "failed")):  # rows written straight to a terminal state
+        payload = {"document_id": doc["id"], "section_id": sid, "genre": "fantasy", "difficulty": "beginner"}
+        job_id, _ = store.enqueue("generate_section", payload, f"{doc['id']}:{sid}:x", 1)
+        store.finish(job_id, final, error="boom" if final == "failed" else None)
+    status = {s["id"]: s["generation"] for s in client.get(f"/api/documents/{doc['id']}").json()["sections"]}
+    assert status[first] == "none" and status[second] == "error", status

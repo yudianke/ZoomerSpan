@@ -32,8 +32,14 @@ def bind_ids(extraction, document_id):
 
 
 def _readable(text):
-    letters = sum(c.isalpha() for c in text)
-    return letters >= 3 and letters >= 0.5 * len(text.replace(" ", "")) and text_quality(text) >= 0.6
+    """Looks like real words: mostly letters, no digit/letter soup ("QU4ST8ONS"), plausible vowels."""
+    squashed = text.replace(" ", "")
+    letters = sum(c.isalpha() for c in squashed)
+    if letters < 3 or letters < 0.8 * len(squashed) or text_quality(text) < 0.6:
+        return False
+    if re.search("[\u0100-\u024f]", text):  # Latin Extended-A/B in English/Afrikaans titles means a broken font map
+        return False
+    return not any(re.search(r"[A-Za-z]", w) and re.search(r"\d", w) for w in text.split())
 
 
 def _pdf_title(pdf, pages, toc, filename):
@@ -52,7 +58,7 @@ def _pdf_title(pdf, pages, toc, filename):
         if sized:
             return sized[0]["text"][:120]
         for block in first["blocks"]:
-            if _readable(block["text"]):
+            if len(block["text"]) <= 80 and _readable(block["text"]) and not block["text"].rstrip().endswith("?"):
                 return block["text"][:120]
     return Path(filename).stem.replace("_", " ").strip()[:120] or "Untitled document"
 
@@ -80,7 +86,7 @@ def parse_document(filename: str, content: bytes, settings, document_id: str) ->
                     raise ServiceError(422, "The PDF is encrypted, damaged beyond repair, or empty.")
                 repaired = bool(pdf.is_repaired)  # merged/exported PDFs often are: accept when pages and text can be read
                 if extraction is None:
-                    extraction = extract_pdf(pdf, settings)
+                    extraction = extract_pdf(pdf, settings, key.split("-")[0])
                     if not extraction["timed_out"]:
                         assets.store_extraction(settings, key, content, extraction)
                 pdf_title_source = pdf
@@ -92,7 +98,9 @@ def parse_document(filename: str, content: bytes, settings, document_id: str) ->
             log.warning("parse pdf_error=%s", type(exc).__name__)
             raise ServiceError(422, "The PDF could not be parsed.") from None
         if not any(p["text"].strip() for p in data["pages"]):
-            raise ServiceError(422, "This PDF has no text layer (scanned or image-only). OCR is not supported; upload a text-based PDF.")
+            tried = (extraction.get("ocr") or {}).get("provider")
+            raise ServiceError(422, "OCR could not read any text from this scanned PDF." if tried else
+                               "This PDF has no text layer (scanned or image-only). Set OCR_PROVIDER=llm or tesseract to enable OCR, or upload a text-based PDF.")
         if extraction.get("timed_out") and key:
             log.warning("parse extraction_timed_out key=%s", key)
         pages, figures, toc = data["pages"], data["figures"], data["toc"]

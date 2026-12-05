@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, create_engine, event, inspect, select, text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, create_engine, event, inspect, or_, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -57,6 +57,14 @@ class ChapterRecord(Base):
     origin: Mapped[str | None] = mapped_column(String, nullable=True)  # "generate" (cacheable) or "answer" (continuation)
     language: Mapped[str | None] = mapped_column(String, nullable=True)  # "auto" or "<lang>:<keep source terms 0|1>"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+class StoryBibleRecord(Base):
+    """Series-level story plan and progress, one row per document."""
+    __tablename__ = "story_bibles"
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), primary_key=True)
+    bible: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
 class Attempt(Base):
@@ -134,9 +142,19 @@ class Database:
             result["pages"] = self.pages(document_id) or result["pages"]
         return result
 
-    def documents(self) -> list[dict]:
+    def documents(self, visible_to: tuple[str | None, str | None] | None = None) -> list[dict]:
+        """`visible_to=(owner_id, learner_id)` limits the shelf to that caller plus unowned documents."""
+        query = select(Document).order_by(Document.created_at.desc())
+        if visible_to is not None:
+            owner, learner = visible_to
+            allowed = [Document.owner_id.is_(None) & Document.learner_id.is_(None)]
+            if owner:
+                allowed.append(Document.owner_id == owner)
+            if learner:
+                allowed.append(Document.owner_id.is_(None) & (Document.learner_id == learner))
+            query = query.where(or_(*allowed))
         with self.sessions() as session:
-            rows = session.scalars(select(Document).order_by(Document.created_at.desc())).all()
+            rows = session.scalars(query).all()
             return [{**{k: v for k, v in snapshot(row).items() if k not in ("pages", "figures")},
                      "section_count": len(row.sections or [])} for row in rows]
 
@@ -178,6 +196,19 @@ class Database:
         with self.sessions() as session:
             row = session.scalars(query.order_by(ChapterRecord.created_at.desc())).first()
             return snapshot(row) if row else None
+
+    def story_bible(self, document_id: str) -> dict | None:
+        with self.sessions() as session:
+            row = session.get(StoryBibleRecord, document_id)
+            return dict(row.bible) if row else None
+
+    def save_story_bible(self, document_id: str, bible: dict) -> None:
+        with self.sessions.begin() as session:
+            row = session.get(StoryBibleRecord, document_id)
+            if row is None:
+                session.add(StoryBibleRecord(document_id=document_id, bible=bible))
+            else:
+                row.bible, row.updated_at = bible, datetime.now(timezone.utc)
 
     def section_summaries(self, document_id: str, section_ids: list) -> list:
         """Story summaries of already generated sections, in the order of section_ids (latest chapter wins)."""

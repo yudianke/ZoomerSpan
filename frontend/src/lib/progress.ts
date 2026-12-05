@@ -60,17 +60,6 @@ export function updateProgress(docId: string, patch: (p: DocProgress) => DocProg
 
 // Streak is account-wide, not per document.
 const STREAK_KEY = "zs.streak.v1";
-export function touchStreak(): { days: number; last: string } {
-  const today = new Date().toISOString().slice(0, 10);
-  let s = { days: 0, last: "" };
-  try { s = JSON.parse(localStorage.getItem(STREAK_KEY) ?? "") ?? s; } catch { /* first visit */ }
-  if (s.last !== today) {
-    const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
-    s = { days: s.last === yesterday ? s.days + 1 : 1, last: today };
-    localStorage.setItem(STREAK_KEY, JSON.stringify(s));
-  }
-  return s;
-}
 export const readStreak = (): number => {
   try { return JSON.parse(localStorage.getItem(STREAK_KEY) ?? "").days ?? 0; } catch { return 0; }
 };
