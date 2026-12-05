@@ -1,0 +1,85 @@
+# One command: `docker compose up --build`  ->  web http://localhost:3000, API http://localhost:8000
+# Default is demo mode (no models, no keys). Pick another preset in .env or on the /settings page.
+# Local models in a container too:  docker compose --profile ollama up --build  (see README "Self-hosting").
+name: zoomerspan
+
+x-provider-env: &provider-env
+  PROVIDER_PRESET: ${PROVIDER_PRESET:-}
+  APP_MODE: ${APP_MODE:-}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_TEXT_MODEL: ${OPENAI_TEXT_MODEL:-}
+  LLM_API_STYLE: ${LLM_API_STYLE:-}
+  EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+  EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+  IMAGE_PROVIDER: ${IMAGE_PROVIDER:-}
+  OPENAI_IMAGE_MODEL: ${OPENAI_IMAGE_MODEL:-}
+  COMFYUI_URL: ${COMFYUI_URL:-}
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      <<: *provider-env
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      # Ports are published on BIND_ADDRESS only (127.0.0.1 by default). Requests arrive from the Docker
+      # bridge, so the settings API accepts private addresses; with ADMIN_TOKEN set a token is required anyway.
+      SETTINGS_ALLOW_PRIVATE: "true"
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+    volumes:
+      - zs-data:/app/backend/data    # SQLite, agent cache, raw responses, settings.json
+      - zs-media:/app/backend/media  # generated images
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # reach Ollama / LM Studio / ComfyUI running on the host
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-3000}:3000"
+    restart: unless-stopped
+
+  # Optional local LLM + embeddings: docker compose --profile ollama up
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    volumes:
+      - zs-ollama:/root/.ollama
+    restart: unless-stopped
+    # NVIDIA GPU: uncomment (needs the NVIDIA container toolkit).
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
+  # One-shot: pulls the chat and embedding models into the ollama volume, then exits.
+  ollama-pull:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    depends_on: [ollama]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      PULL_LLM: ${PULL_LLM:-qwen3:8b}
+      PULL_EMBEDDING: ${PULL_EMBEDDING:-qwen3-embedding:0.6b}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        ollama pull "$$PULL_LLM" && ollama pull "$$PULL_EMBEDDING"
+    restart: "no"
+
+volumes:
+  zs-data:
+  zs-media:
+  zs-ollama:

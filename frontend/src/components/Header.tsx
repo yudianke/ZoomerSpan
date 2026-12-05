@@ -15,6 +15,7 @@ export default function Header() {
           <nav aria-label="Main" className="flex gap-5 text-muted">
             <Link href="/" className="font-bold hover:text-brand">Library</Link>
             <Link href="/search" className="font-bold hover:text-brand">Search</Link>
+            <Link href="/settings" className="font-bold hover:text-brand">Settings</Link>
           </nav>
           <div className="ml-auto flex items-center gap-3">
             <ModeBadge />
