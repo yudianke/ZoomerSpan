@@ -16,6 +16,8 @@ import { DEFAULT_READER, patchSection, readDocProgress, updateProgress, useDocPr
 import type { AnswerResponse, Mastery, SectionChapter } from "@/lib/types";
 import ConceptChips from "@/components/knowledge/ConceptChips";
 import { Concepts, PanelCard } from "./ChapterView";
+import JobProgress from "./JobProgress";
+import { rememberJob, savedJob } from "@/lib/jobs";
 
 export default function ComicSection() {
   const { id, sid } = useParams<{ id: string; sid: string }>();
@@ -31,6 +33,19 @@ export default function ComicSection() {
   const [genError, setGenError] = useState("");
   const [prefs, setPrefs] = useState({ genre: "fantasy", difficulty: "beginner" });
   const [attempt, setAttempt] = useState(0);
+  const [jobId, setJobId] = useState<string | null>(() => (typeof localStorage === "undefined" ? null : savedJob(id, sid)));
+  const jobDone = useCallback((c: SectionChapter | null) => {
+    rememberJob(id, sid, null);
+    setJobId(null);
+    if (c) setChapter(c);
+    reload();
+  }, [id, sid, reload]);
+  const jobStopped = useCallback(() => {
+    rememberJob(id, sid, null);
+    setJobId(null);
+    setStatus(sid, "none");
+    reload();
+  }, [id, sid, reload, setStatus]);
 
   const status = section?.status ?? "none";
 
@@ -50,6 +65,7 @@ export default function ComicSection() {
     try {
       const result = await generateSection(id, sid, prefs);
       if (result.chapter) setChapter(result.chapter);
+      if (result.jobId) { rememberJob(id, sid, result.jobId); setJobId(result.jobId); }
       reload();
     } catch (e) {
       logError("generate failed", e);
@@ -89,7 +105,8 @@ export default function ComicSection() {
     return (
       <Page>
         <h1 className="text-3xl font-bold">{section.title}</h1>
-        <div role="status" className="card mt-4 p-6">
+        {jobId && <JobProgress jobId={jobId} onDone={jobDone} onStopped={jobStopped} />}
+        {!jobId && <div role="status" className="card mt-4 p-6">
           <p className="text-xl font-bold">Drawing your comic…</p>
           <p className="mt-1 text-muted">This takes a little while. You can leave this page; the lesson shows as ready in the contents when it is done.</p>
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-line"><div className="h-full w-1/3 rounded-full bg-brand motion-safe:animate-pulse" /></div>
@@ -97,7 +114,7 @@ export default function ComicSection() {
             <Link href={`/doc/${id}/read?page=${section.page_start}`} className="btn btn-outline">Read the original meanwhile</Link>
             <Link href={`/doc/${id}`} className="btn btn-outline">Back to the series</Link>
           </div>
-        </div>
+        </div>}
       </Page>
     );
   }

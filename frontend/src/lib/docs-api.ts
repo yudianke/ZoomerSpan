@@ -62,8 +62,10 @@ const isChapter = (x: unknown): x is SectionChapter => !!x && typeof x === "obje
 
 function toResult(body: unknown): GenerateResult {
   if (isChapter(body)) return { chapter: body, status: "ready" };
-  const status = (body as { status?: SectionStatus } | null)?.status;
-  return { chapter: null, status: status ?? "generating" };
+  const b = body as { status?: string; job_id?: string; chapter?: SectionChapter } | null;
+  if (b?.chapter && isChapter(b.chapter)) return { chapter: b.chapter, status: "ready" };
+  if (b?.status === "ready" || b?.status === "succeeded") return { chapter: null, status: "ready" };
+  return { chapter: null, status: "generating", jobId: b?.job_id };
 }
 
 /** Start generating one section. Resolves with the chapter when the backend answers synchronously, else a status. */
