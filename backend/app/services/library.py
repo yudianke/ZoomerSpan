@@ -40,7 +40,7 @@ class Library:
             job_status, job_id = jobs.get(sid, (None, None))
             if job_status in active or any(k[:2] == (document_id, sid) for k in self.running):
                 out[sid] = ("generating", ready.get(sid), job_id)
-            elif job_status in ("failed", "cancelled", "interrupted") and sid not in ready:
+            elif job_status in ("failed", "interrupted") and sid not in ready:  # a cancelled job is simply "none"
                 out[sid] = ("error", None, job_id)
             elif sid in ready:
                 out[sid] = ("ready", ready[sid], job_id)
