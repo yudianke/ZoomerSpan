@@ -38,6 +38,7 @@ Traditional learning material often struggles to hold attention, especially for 
 - **Genres by interest:** pick the kind of story you want to learn through
 - **Personalized storylines** that adapt to the learner
 - **Interactive questions** woven into the narrative
+- **Study audio:** a mini player for Spotify, YouTube or mp3 background music that ducks under read-aloud narration
 
 ## First milestone (proposed)
 
