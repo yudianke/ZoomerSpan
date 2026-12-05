@@ -1,25 +1,31 @@
+@import "@fontsource-variable/source-sans-3";
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #17131f;
-  --color-paper: #fdf8ec;
-  --color-sun: #ffd84d;
-  --color-punch: #d6246e;
-  --color-mint: #9ff0c8;
+  --color-ink: #0f1114;
+  --color-muted: #5b6780;
+  --color-brand: #0056d2;
+  --color-brand-dark: #00419e;
+  --color-navy: #00255d;
+  --color-sky: #f0f6ff;
+  --color-soft: #f5f7f8;
+  --color-line: #dae1ed;
+  --font-sans: "Source Sans 3 Variable", system-ui, sans-serif;
 }
 
 @layer base {
-  body { background: var(--color-paper); color: var(--color-ink); font-family: system-ui, sans-serif; }
-  button:not(:disabled) { cursor: pointer; }
-  html { scroll-behavior: smooth; }
+  body { background: white; color: var(--color-ink); }
+  button:not(:disabled), summary { cursor: pointer; }
+  html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
 }
 
 @layer components {
-  .display { font-family: Impact, "Arial Narrow", system-ui, sans-serif; letter-spacing: 0.02em; line-height: 1.1; }
-  .ink-box { border: 3px solid var(--color-ink); box-shadow: 6px 6px 0 var(--color-ink); }
-  .btn { border: 3px solid var(--color-ink); box-shadow: 3px 3px 0 var(--color-ink); padding: 0.6rem 1.2rem; font-weight: 800; }
-  .btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: none; }
-  .btn:disabled { opacity: 0.55; }
-  .bubble { border: 2px solid var(--color-ink); border-radius: 1.25rem; padding: 0.6rem 1rem; background: white; }
-  .halftone { background: radial-gradient(rgb(23 19 31 / 0.22) 22%, transparent 24%) 0 0 / 12px 12px, linear-gradient(135deg, #7ad7f0, #ffd84d); }
+  .wrap { margin-inline: auto; width: 100%; max-width: 72rem; padding-inline: 1.25rem; }
+  .card { border: 1px solid var(--color-line); border-radius: 1rem; background: white; }
+  .btn { display: inline-block; border: 1px solid var(--color-brand); border-radius: 0.5rem; padding: 0.7rem 1.4rem; font-weight: 700; text-align: center; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn-primary { background: var(--color-brand); color: white; }
+  .btn-primary:hover:not(:disabled) { background: var(--color-brand-dark); }
+  .btn-outline { background: white; color: var(--color-brand); }
+  .btn-outline:hover:not(:disabled) { background: var(--color-sky); }
 }

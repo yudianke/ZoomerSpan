@@ -35,23 +35,24 @@ export default function Setup({ busy, onGenerate, onOffline }: Props) {
   }
 
   return (
-    <section id="start" className="ink-box bg-white p-5 sm:p-8">
-      <h2 className="display text-3xl">Start your story</h2>
+    <section id="start" className="wrap mt-12">
+      <h2 className="text-3xl font-bold">Create your story</h2>
+      <div className="card mt-5 p-6 sm:p-8">
 
       <label
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => { e.preventDefault(); setDragging(false); pick(e.dataTransfer.files[0]); }}
-        className={`mt-4 block cursor-pointer border-3 border-dashed border-ink p-8 text-center focus-within:bg-sun/40 ${dragging ? "bg-sun" : "bg-paper"}`}
+        className={`block cursor-pointer rounded-xl border-2 border-dashed border-brand p-8 text-center focus-within:ring-2 focus-within:ring-brand ${dragging ? "bg-line" : "bg-sky"}`}
       >
         <input type="file" accept=".pdf,.txt" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
         <span className="block text-lg font-bold">{file ? file.name : "Drop a chapter here, or click to choose"}</span>
         <span className="mt-1 block text-sm">PDF or TXT, up to 5 MiB. Only the first five PDF pages are used.</span>
       </label>
-      <button type="button" onClick={useSample} className="mt-2 text-sm font-bold underline">
+      <button type="button" onClick={useSample} className="mt-2 text-sm font-bold text-brand underline">
         No file? Use the sample lesson (Renewable Energy)
       </button>
-      {problem && <p role="alert" className="mt-2 font-bold text-punch">{problem}</p>}
+      {problem && <p role="alert" className="mt-2 font-bold text-red-700">{problem}</p>}
 
       <Choice label="Genre" options={GENRES} value={genre} onChange={setGenre} />
       <Choice label="Difficulty" options={LEVELS} value={difficulty} onChange={setDifficulty} />
@@ -60,13 +61,14 @@ export default function Setup({ busy, onGenerate, onOffline }: Props) {
         type="button"
         disabled={!file || busy !== null}
         onClick={() => file && onGenerate(file, genre, difficulty)}
-        className="btn mt-6 w-full bg-punch text-xl text-white"
+        className="btn btn-primary mt-6 w-full text-lg"
       >
         {busy ?? "Generate My Story"}
       </button>
-      <button type="button" onClick={onOffline} className="mt-3 text-sm underline">
+      <button type="button" onClick={onOffline} className="mt-3 block text-sm text-muted underline">
         Backend offline? Read a bundled sample chapter
       </button>
+      </div>
     </section>
   );
 }
@@ -82,7 +84,7 @@ function Choice({ label, options, value, onChange }: { label: string; options: s
             type="button"
             aria-pressed={value === option}
             onClick={() => onChange(option)}
-            className={`border-3 border-ink px-4 py-1.5 capitalize ${value === option ? "bg-ink text-white" : "bg-white"}`}
+            className={`rounded-full border px-4 py-1.5 font-bold capitalize ${value === option ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-soft"}`}
           >
             {option}
           </button>
