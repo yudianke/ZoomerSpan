@@ -34,6 +34,14 @@ class Line(Strict):
     text: str
 
 
+class Source(Strict):
+    """Where in the textbook a panel's teaching comes from (the reader's "view source" link)."""
+    page: int
+    section_id: str
+    paragraph_id: str
+    quote: str
+
+
 class Panel(Strict):
     id: str
     scene: str
@@ -41,6 +49,17 @@ class Panel(Strict):
     alt_text: str
     dialogue: List[Line]
     concept_ids: List[str]
+    source: Source
+    sources: List[Source]
+    emphasis: List[str]
+    role: Literal['pretraining', 'teach', 'summary']
+
+
+class Segment(Strict):
+    id: str
+    title: str
+    concept_ids: List[str]
+    panel_ids: List[str]
 
 
 class Quiz(Strict):
@@ -56,6 +75,8 @@ class Chapter(Strict):
     title: str
     characters: List[Character]
     panels: List[Panel]
+    segments: List[Segment]
+    story_summary: str
     quiz: Quiz
 
 

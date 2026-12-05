@@ -1,4 +1,4 @@
-import { getDocument, getPage, pageImageUrl, type DocumentMeta, type PageData } from "@/lib/api/pages";
+import { getDocument, getPage, pageImageUrl, type DocumentMeta, type PageData, type PageFigure } from "@/lib/api/pages";
 
 // Module-level caches: in-flight promises are shared, so prefetch + view never double fetch.
 const MAX = 80;
@@ -58,7 +58,10 @@ export function prefetchAround(id: string, n: number, count: number, scale: numb
 }
 
 /** Find the page holding figure `figId`: current page, cached pages, then scan outward. */
-export async function findFigure(id: string, figId: string, from: number, count: number, limit = 40) {
+export async function findFigure(id: string, figId: string, from: number, count: number, known?: PageFigure[], limit = 40) {
+  // The document payload lists every figure with its page; fall back to scanning pages around `from`.
+  const listed = known?.find((f) => f.id === figId && f.page);
+  if (listed?.page) return { page: listed.page, figure: listed };
   for (let d = 0; d <= limit; d++) {
     for (const m of d === 0 ? [from] : [from + d, from - d]) {
       if (m < 1 || m > count) continue;

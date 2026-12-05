@@ -10,8 +10,8 @@ from app.providers import probe, store
 from app.providers.resolve import apply_environment, mask_secret, reset_applied, resolve
 
 SECRET = "sk-test-0123456789abcdef"
-MANAGED = ["APP_MODE", "PROVIDER_PRESET", "VISUAL_MODE", "ADMIN_TOKEN", "SETTINGS_ALLOW_PRIVATE", "OPENAI_BASE_URL", "OPENAI_API_KEY",
-           "OPENAI_TEXT_MODEL", "LLM_API_STYLE", "EMBEDDING_BASE_URL", "EMBEDDING_API_KEY", "EMBEDDING_MODEL",
+MANAGED = ["APP_MODE", "PROVIDER_PRESET", "VISUAL_MODE", "ADMIN_TOKEN", "SETTINGS_ALLOW_PRIVATE", "LLM_BASE_URL", "LLM_API_KEY", "LLM_TEXT_MODEL",
+           "LLM_RESPONSE_FORMAT", "OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_TEXT_MODEL", "LLM_API_STYLE", "EMBEDDING_BASE_URL", "EMBEDDING_API_KEY", "EMBEDDING_MODEL",
            "IMAGE_PROVIDER", "OPENAI_IMAGE_MODEL", "COMFYUI_URL"]
 
 
@@ -43,22 +43,22 @@ def field(view, provider, key):
 def test_default_is_demo_without_models():
     r = resolve({}, {})
     assert (r.preset, r.app_mode.value, r.visual_mode.value) == ("demo", "demo", "demo")
-    assert r.get("OPENAI_BASE_URL") == "" and r.get("EMBEDDING_BASE_URL") == ""
+    assert r.get("LLM_BASE_URL") == "" and r.get("EMBEDDING_BASE_URL") == ""
 
 
 def test_preset_defaults_then_file_then_env():
-    assert resolve({}, {"preset": "local"}).get("OPENAI_BASE_URL") == "http://localhost:11434/v1"
+    assert resolve({}, {"preset": "local"}).get("LLM_BASE_URL") == "http://localhost:11434/v1"
     file_data = {"preset": "local", "llm": {"base_url": "http://box:1234/v1", "model": "from-file"}}
-    r = resolve({"OPENAI_TEXT_MODEL": "from-env"}, file_data)
-    assert (r.fields["OPENAI_BASE_URL"].value, r.fields["OPENAI_BASE_URL"].source) == ("http://box:1234/v1", "file")
-    assert (r.fields["OPENAI_TEXT_MODEL"].value, r.fields["OPENAI_TEXT_MODEL"].source) == ("from-env", "env")
+    r = resolve({"LLM_TEXT_MODEL": "from-env"}, file_data)
+    assert (r.fields["LLM_BASE_URL"].value, r.fields["LLM_BASE_URL"].source) == ("http://box:1234/v1", "file")
+    assert (r.fields["LLM_TEXT_MODEL"].value, r.fields["LLM_TEXT_MODEL"].source) == ("from-env", "env")
     assert r.fields["LLM_API_STYLE"].source == "preset"
 
 
 def test_env_preset_beats_file_and_empty_env_counts_as_unset():
-    r = resolve({"PROVIDER_PRESET": "gateway", "OPENAI_API_KEY": ""}, {"preset": "local", "llm": {"api_key": "k"}})
+    r = resolve({"PROVIDER_PRESET": "gateway", "LLM_API_KEY": ""}, {"preset": "local", "llm": {"api_key": "k"}})
     assert (r.preset, r.preset_source) == ("gateway", "env")
-    assert r.fields["OPENAI_API_KEY"].source == "file"
+    assert r.fields["LLM_API_KEY"].source == "file"
 
 
 def test_legacy_app_mode_live_means_cloud_and_explicit_app_mode_wins():
@@ -69,23 +69,23 @@ def test_legacy_app_mode_live_means_cloud_and_explicit_app_mode_wins():
 
 
 def test_embedding_inherits_llm_in_hosted_presets_but_local_defaults_to_bm25():
-    cloud = resolve({"OPENAI_API_KEY": SECRET}, {"preset": "cloud"})
+    cloud = resolve({"LLM_API_KEY": SECRET}, {"preset": "cloud"})
     assert cloud.fields["EMBEDDING_BASE_URL"].source == "inherited"
     assert cloud.get("EMBEDDING_API_KEY") == SECRET
     assert resolve({}, {"preset": "local"}).get("EMBEDDING_BASE_URL") == ""
-    explicit_off = resolve({"OPENAI_API_KEY": SECRET}, {"preset": "cloud", "embedding": {"base_url": ""}})
+    explicit_off = resolve({"LLM_API_KEY": SECRET}, {"preset": "cloud", "embedding": {"base_url": ""}})
     assert explicit_off.get("EMBEDDING_BASE_URL") == ""
 
 
 def test_apply_environment_sets_missing_vars_only_and_cleans_up(monkeypatch):
-    monkeypatch.setenv("OPENAI_TEXT_MODEL", "real-env-model")
+    monkeypatch.setenv("LLM_TEXT_MODEL", "real-env-model")
     apply_environment({"preset": "local"})
     import os
-    assert os.environ["OPENAI_TEXT_MODEL"] == "real-env-model"
-    assert os.environ["OPENAI_BASE_URL"] == "http://localhost:11434/v1" and os.environ["APP_MODE"] == "live"
+    assert os.environ["LLM_TEXT_MODEL"] == "real-env-model"
+    assert os.environ["LLM_BASE_URL"] == "http://localhost:11434/v1" and os.environ["APP_MODE"] == "live"
     apply_environment({"preset": "demo"})
-    assert "OPENAI_BASE_URL" not in os.environ and os.environ["APP_MODE"] == "demo"
-    assert os.environ["OPENAI_TEXT_MODEL"] == "real-env-model"
+    assert "LLM_BASE_URL" not in os.environ and os.environ["APP_MODE"] == "demo"
+    assert os.environ["LLM_TEXT_MODEL"] == "real-env-model"
 
 
 def test_settings_from_env_uses_settings_file(monkeypatch, tmp_path):
@@ -128,7 +128,7 @@ def test_get_lists_presets_and_fields(api):
     assert view["preset"] == "demo" and view["app_mode"] == "demo" and view["access"] == "local"
     assert [p["id"] for p in view["presets"]] == ["cloud", "gateway", "local", "demo"]
     assert field(view, "image", "comfyui_url")["env"] == "COMFYUI_URL"
-    assert all("OPENAI_API_KEY" not in p["defaults"] for p in view["presets"])
+    assert all("LLM_API_KEY" not in p["defaults"] for p in view["presets"])
 
 
 def test_put_switches_preset_updates_runtime_mode_and_env(api):
@@ -136,7 +136,7 @@ def test_put_switches_preset_updates_runtime_mode_and_env(api):
     view = api.put("/api/settings", json={"preset": "local", "llm": {"model": "qwen3:4b"}}).json()
     assert view["app_mode"] == "live" and api.app.state.settings.app_mode == "live"
     assert field(view, "llm", "model")["value"] == "qwen3:4b" and field(view, "llm", "model")["saved"]
-    assert os.environ["OPENAI_TEXT_MODEL"] == "qwen3:4b"
+    assert os.environ["LLM_TEXT_MODEL"] == "qwen3:4b"
     view = api.put("/api/settings", json={"llm": {"model": None}}).json()
     assert field(view, "llm", "model")["value"] == "qwen3:8b" and not field(view, "llm", "model")["saved"]
     view = api.put("/api/settings", json={"preset": "demo"}).json()
@@ -144,7 +144,7 @@ def test_put_switches_preset_updates_runtime_mode_and_env(api):
 
 
 def test_env_locked_field_is_reported(api, monkeypatch):
-    monkeypatch.setenv("OPENAI_TEXT_MODEL", "pinned")
+    monkeypatch.setenv("LLM_TEXT_MODEL", "pinned")
     api.put("/api/settings", json={"preset": "local", "llm": {"model": "ignored"}})
     model = field(api.get("/api/settings").json(), "llm", "model")
     assert (model["value"], model["source"], model["locked"]) == ("pinned", "env", True)
@@ -248,3 +248,26 @@ def test_test_endpoint_warns_when_model_missing_and_demo_skips(api, monkeypatch)
     assert results["llm"]["status"] == "warning" and "ollama pull qwen3:8b" in results["llm"]["detail"]
     assert set(results) == {"llm", "image"}
     assert api.post("/api/settings/test", json={"targets": ["x"]}).status_code == 422
+
+
+# --- older variable names and the image endpoint ---------------------------------------------------
+
+def test_legacy_openai_variables_are_honoured_as_environment():
+    r = resolve({"OPENAI_API_KEY": SECRET, "OPENAI_TEXT_MODEL": "old-model", "OPENAI_BASE_URL": "http://old/v1"},
+                {"preset": "gateway", "llm": {"model": "ignored"}})
+    assert (r.get("LLM_API_KEY"), r.fields["LLM_API_KEY"].source) == (SECRET, "env")
+    assert (r.get("LLM_TEXT_MODEL"), r.fields["LLM_TEXT_MODEL"].source) == ("old-model", "env")
+    assert r.get("LLM_BASE_URL") == "http://old/v1"
+    assert resolve({"LLM_TEXT_MODEL": "new", "OPENAI_TEXT_MODEL": "old"}, {}).get("LLM_TEXT_MODEL") == "new"
+
+
+def test_image_module_gets_the_llm_endpoint_in_hosted_presets_only():
+    import os
+    r = resolve({}, {"preset": "gateway", "llm": {"base_url": "https://gw/v1", "api_key": SECRET}})
+    assert r.derived["OPENAI_BASE_URL"].value == "https://gw/v1" and r.derived["OPENAI_API_KEY"].value == SECRET
+    assert resolve({}, {"preset": "local"}).derived == {}  # ComfyUI: nothing leaks into OPENAI_*
+    assert resolve({"OPENAI_API_KEY": "real"}, {"preset": "cloud"}).derived["OPENAI_API_KEY"].source == "env"
+    apply_environment({"preset": "gateway", "llm": {"api_key": SECRET}})
+    assert os.environ["OPENAI_API_KEY"] == SECRET
+    apply_environment({"preset": "local"})
+    assert "OPENAI_API_KEY" not in os.environ and os.environ["LLM_API_KEY"] == "local"

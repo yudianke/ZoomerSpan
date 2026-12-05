@@ -9,20 +9,23 @@ import Quiz from "@/components/Quiz";
 import ProgressBar from "@/components/work/ProgressBar";
 import { answerQuiz, generateSection, getSectionChapter } from "@/lib/docs-api";
 import { awardModuleClear, BADGES, buildModules, deriveProgress, lessonsOf, recordQuiz, recordRead, skipQuiz, unlockHint, type Award } from "@/lib/learning";
+import { useProgressView } from "@/lib/useProgressView";
+import { sendSection } from "@/lib/progress-api";
 import { log, logError } from "@/lib/log";
-import { DEFAULT_READER, patchSection, readDocProgress, readStreak, updateProgress, useDocProgress, type ReaderSettings } from "@/lib/progress";
+import { DEFAULT_READER, patchSection, readDocProgress, updateProgress, useDocProgress, type ReaderSettings } from "@/lib/progress";
 import type { AnswerResponse, Mastery, SectionChapter } from "@/lib/types";
 import ConceptChips from "@/components/knowledge/ConceptChips";
 import { Concepts, PanelCard } from "./ChapterView";
+import JobProgress from "./JobProgress";
+import { rememberJob, savedJob } from "@/lib/jobs";
 
 export default function ComicSection() {
   const { id, sid } = useParams<{ id: string; sid: string }>();
   const { doc, reload, setStatus } = useDoc();
-  const p = useDocProgress(id);
   const section = doc.sections.find((s) => s.id === sid);
   const mods = useMemo(() => buildModules(doc), [doc]);
   const lessons = useMemo(() => lessonsOf(mods), [mods]);
-  const view = useMemo(() => deriveProgress(doc, p, readStreak()), [doc, p]);
+  const view = useProgressView(doc, id);
   const state = view.sections[sid]?.status;
 
   const [chapter, setChapter] = useState<SectionChapter | null>(null);
@@ -30,8 +33,22 @@ export default function ComicSection() {
   const [genError, setGenError] = useState("");
   const [prefs, setPrefs] = useState({ genre: "fantasy", difficulty: "beginner" });
   const [attempt, setAttempt] = useState(0);
+  const [jobId, setJobId] = useState<string | null>(() => (typeof localStorage === "undefined" ? null : savedJob(id, sid)));
+  const jobDone = useCallback((c: SectionChapter | null) => {
+    rememberJob(id, sid, null);
+    setJobId(null);
+    if (c) setChapter(c);
+    reload();
+  }, [id, sid, reload]);
+  const jobStopped = useCallback(() => {
+    rememberJob(id, sid, null);
+    setJobId(null);
+    setStatus(sid, "none");
+    reload();
+  }, [id, sid, reload, setStatus]);
 
-  const status = section?.status ?? "none";
+  const [pending, setPending] = useState(false);
+  const status = pending ? "generating" : (section?.status ?? "none");
 
   // Fetch the cached chapter once the section is ready.
   useEffect(() => {
@@ -46,14 +63,18 @@ export default function ComicSection() {
   async function start() {
     setGenError("");
     setStatus(sid, "generating");
+    setPending(true);
     try {
       const result = await generateSection(id, sid, prefs);
       if (result.chapter) setChapter(result.chapter);
+      if (result.jobId) { rememberJob(id, sid, result.jobId); setJobId(result.jobId); }
       reload();
     } catch (e) {
       logError("generate failed", e);
       setStatus(sid, "error");
       setGenError(e instanceof Error ? e.message : "Generation failed.");
+    } finally {
+      setPending(false);
     }
   }
 
@@ -64,7 +85,7 @@ export default function ComicSection() {
     return (
       <Page>
         <h1 className="text-3xl font-bold">🔒 {section.title}</h1>
-        <p className="mt-2 text-lg">{unlockHint(doc, mods, sid)}</p>
+        <p className="mt-2 text-lg">{view.hints[sid] ?? unlockHint(doc, mods, sid)}</p>
         <p className="mt-1 text-sm text-muted">You are in Challenge mode. Switch to Free mode on the series page to skip around.</p>
       </Page>
     );
@@ -88,7 +109,8 @@ export default function ComicSection() {
     return (
       <Page>
         <h1 className="text-3xl font-bold">{section.title}</h1>
-        <div role="status" className="card mt-4 p-6">
+        {jobId && <JobProgress jobId={jobId} onDone={jobDone} onStopped={jobStopped} />}
+        {!jobId && <div role="status" className="card mt-4 p-6">
           <p className="text-xl font-bold">Drawing your comic…</p>
           <p className="mt-1 text-muted">This takes a little while. You can leave this page; the lesson shows as ready in the contents when it is done.</p>
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-line"><div className="h-full w-1/3 rounded-full bg-brand motion-safe:animate-pulse" /></div>
@@ -96,7 +118,7 @@ export default function ComicSection() {
             <Link href={`/doc/${id}/read?page=${section.page_start}`} className="btn btn-outline">Read the original meanwhile</Link>
             <Link href={`/doc/${id}`} className="btn btn-outline">Back to the series</Link>
           </div>
-        </div>
+        </div>}
       </Page>
     );
   }
@@ -196,6 +218,7 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
   // Reaching the end page completes the reading half of the lesson.
   useEffect(() => {
     if (cur >= total && (saved?.readPct ?? 0) < 1) {
+      void sendSection(docId, sid, { read_pct: 100, time_spent_sec: Math.round((Date.now() - started.current) / 1000) });
       const a = recordRead(docId, sid, false, (saved?.spentMs ?? 0) + Date.now() - started.current);
       setAwardInfo((x) => ({ ...x, xp: x.xp + a.xp, badges: [...x.badges, ...a.badges] }));
     }
@@ -223,7 +246,7 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
 
   const prev = lessons[lessonIndex - 1];
   const next = lessons[lessonIndex + 1];
-  const view = deriveProgress(doc, p, readStreak());
+  const view = useProgressView(doc, docId);
   const nextLocked = next ? view.sections[next.id]?.status === "locked" : false;
   const passed = !!saved?.quiz?.correct;
 
@@ -234,9 +257,11 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
       const r = await answerQuiz(chapter.chapter_id, chapter.quiz.id, index);
       setResult(r);
       setMastery(r.mastery);
+      const server = await sendSection(docId, sid, { quiz_score: r.correct ? 100 : 0, quiz_passed: r.correct, has_quiz: true, concepts: chapter.concepts.map((c) => c.name) });
       const a = recordQuiz(docId, sid, r.correct, passed);
-      let cleared: string | undefined;
-      if (r.correct) {
+      if (server?.xp_gained !== undefined) a.xp = server.xp_gained;
+      let cleared: string | undefined = server?.module_result ? mods.find((m) => m.lessons.some((l) => l.id === sid))?.title : undefined;
+      if (r.correct && !server) {
         const mod = mods.find((m) => m.lessons.some((l) => l.id === sid));
         const after = deriveProgress(doc, readDocProgress(docId), 0);
         if (mod && mod.lessons.every((l) => after.sections[l.id].status === "completed") && !(readDocProgress(docId)?.badges ?? []).includes(`module-clear:${mod.id}`)) {

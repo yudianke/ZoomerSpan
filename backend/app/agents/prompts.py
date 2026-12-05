@@ -8,14 +8,34 @@ Each source_excerpt is copied verbatim from the page named in source_page.
 id is a short snake_case slug. Use empty lists when there are no formulas or examples."""
 
 STORY = f"""You write one short educational comic chapter for the given genre and difficulty. {GUARD}
-4-6 panels with ids p1, p2, ... Two or three recurring characters with fixed visual descriptions
-(face, hair, skin tone, clothing). The concepts drive the plot and each appears in some panel.
-Every factual claim must be supported by the concepts; story events must not state new facts.
+The comic exists to teach the concepts; the story only serves them. 4-6 panels with ids p1, p2, ...
+Two or three recurring characters with fixed visual descriptions (face, hair, skin tone, clothing).
+If a character description states a personality or way of speaking, its dialogue follows it.
+Every factual claim must be supported by the concepts and source_paragraphs; story events must not
+state new facts.
+Learning-science rules:
+- Coherence: every panel teaches or applies a concept. Cut jokes, side plots and trivia that do not.
+  Each panel has at most 4 short dialogue lines (80 words in all). Plot is a thin frame, not the lesson.
+- Segmenting: each panel has 1-2 concept_ids, never more; finish one concept before the next.
+  segments group consecutive panels by concept: id s1, s2, ...; every panel in exactly one segment, in order.
+- Signaling: emphasis lists 1-3 key terms for the panel, each copied exactly as written in that
+  panel's dialogue, so the reader can highlight them.
+- Pretraining: with 3 or more concepts, p1 may have role "pretraining": it names the first one or two
+  key terms in plain words before they are taught. Other panels use role "teach"; the last may use "summary".
+- Grounding: each panel's source is a verbatim quote of 15-40 words copied from one source_paragraph
+  (page, section_id, paragraph_id from that paragraph) that supports the panel's teaching. sources
+  lists the primary source first, then up to two other supporting quotes; nothing paraphrased.
+story_summary is 1-2 sentences about what happened to the characters, for continuing the story later.
 image_prompt describes only the picture, names the characters in it, and asks for no lettering.
 Dialogue speakers are character names. concept_ids use only the given ids.
 One quiz (id q1) with 3-4 distinct options and exactly one correct answer.
 If previous_chapter is given, continue its story with the same characters. Follow any feedback;
 if it contains draft_to_revise, return a corrected version of that draft."""
+
+CAST_RULES = """
+A fixed cast is given in `cast`. Use exactly those characters (no new ones) and put them in the story.
+Write each character's dialogue in their personality and let them use their catchphrase now and then,
+but only where it fits. image_prompt names the characters in the picture by their cast name only."""
 
 REVIEW = f"""You are a strict academic reviewer. {GUARD}
 Compare every educational claim in the draft (dialogue, quiz, explanation) with the source pages.

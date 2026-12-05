@@ -4,8 +4,8 @@ import os
 from collections.abc import MutableMapping
 from dataclasses import dataclass, field
 
-from .catalog import (APP_MODE_ENV, FIELDS, INHERIT_EMBEDDING, INHERITED, PRESET_DEFAULTS, PRESET_ENV, PRESETS,
-                      VISUAL_MODE_ENV, Field)
+from .catalog import (APP_MODE_ENV, FIELDS, IMAGE_ENDPOINT, INHERIT_EMBEDDING, INHERITED, LEGACY, PRESET_DEFAULTS, PRESET_ENV,
+                      PRESETS, VISUAL_MODE_ENV, Field)
 
 log = logging.getLogger("app.providers.resolve")
 
@@ -26,6 +26,7 @@ class Resolved:
     app_mode: Value
     fields: dict[str, Value] = field(default_factory=dict)  # keyed by env name
     visual_mode: Value | None = None
+    derived: dict[str, Value] = field(default_factory=dict)  # OPENAI_* for the image module
 
     def get(self, env: str) -> str:
         return self.fields[env].value
@@ -70,6 +71,8 @@ def resolve(environ=None, file_data: dict | None = None) -> Resolved:
     for env, spec in by_env.items():
         if (external := _external(environ, env)) is not None:
             result.fields[env] = Value(external, "env")
+        elif (legacy := LEGACY.get(env)) and (old := _external(environ, legacy)) is not None:
+            result.fields[env] = Value(old, "env")  # older variable name, still honoured by the text agents
         elif spec.key in file_data.get(spec.provider, {}):
             result.fields[env] = Value(file_data[spec.provider][spec.key], "file")
         elif env in defaults:
@@ -81,6 +84,13 @@ def resolve(environ=None, file_data: dict | None = None) -> Resolved:
         for env, parent in INHERITED.items():
             if result.fields[env].source == "unset" and result.fields[parent].value:
                 result.fields[env] = Value(result.fields[parent].value, "inherited")
+    # The OpenAI image path reads OPENAI_API_KEY / OPENAI_BASE_URL: give it the LLM endpoint unless set for real.
+    if preset != "demo" and result.get("IMAGE_PROVIDER") in ("", "openai"):
+        for env, parent in IMAGE_ENDPOINT.items():
+            if (external := _external(environ, env)) is not None:
+                result.derived[env] = Value(external, "env")
+            elif result.fields[parent].value:
+                result.derived[env] = Value(result.fields[parent].value, "inherited")
     if (mode := _external(environ, VISUAL_MODE_ENV)) is not None:
         result.visual_mode = Value(mode, "env")
     elif preset == "demo":
@@ -97,9 +107,10 @@ def apply_environment(file_data: dict | None = None, environ: MutableMapping | N
     resolved = resolve(target, file_data)
     wanted: dict[str, Value] = dict(resolved.fields)
     wanted[APP_MODE_ENV] = resolved.app_mode
+    wanted.update(resolved.derived)
     if resolved.visual_mode:
         wanted[VISUAL_MODE_ENV] = resolved.visual_mode
-    for name in [*wanted, VISUAL_MODE_ENV]:
+    for name in {*wanted, VISUAL_MODE_ENV, *IMAGE_ENDPOINT}:
         item = wanted.get(name)
         if item is not None and item.source == "env":
             continue

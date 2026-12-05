@@ -51,7 +51,7 @@ def build_view(resolved: Resolved, file_data: dict) -> dict:
         "preset": resolved.preset, "preset_source": resolved.preset_source,
         "app_mode": resolved.app_mode.value, "app_mode_source": resolved.app_mode.source,
         "presets": [{"id": p, "description": PRESET_INFO[p],
-                     "defaults": {e: v for e, v in PRESET_DEFAULTS[p].items() if e != "OPENAI_API_KEY"}} for p in PRESETS],
+                     "defaults": {e: v for e, v in PRESET_DEFAULTS[p].items() if e != "LLM_API_KEY"}} for p in PRESETS],
         "providers": providers,
         "access": "token" if os.environ.get("ADMIN_TOKEN") else "local",
     }

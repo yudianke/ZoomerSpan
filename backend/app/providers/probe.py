@@ -64,13 +64,13 @@ async def _models(client, base: str, key: str, model: str, what: str) -> dict:
 
 
 async def _llm(client, r: Resolved) -> dict:
-    base = r.get("OPENAI_BASE_URL")
+    base = r.get("LLM_BASE_URL")
     if r.preset == "demo" or r.app_mode.value == "demo":
         return _skipped("demo mode: no model calls")
     if not base:
         return _result("error", None, "no base URL configured")
-    result = await _models(client, base, r.get("OPENAI_API_KEY"), r.get("OPENAI_TEXT_MODEL"), "llm")
-    result["model"] = r.get("OPENAI_TEXT_MODEL")
+    result = await _models(client, base, r.get("LLM_API_KEY"), r.get("LLM_TEXT_MODEL"), "llm")
+    result["model"] = r.get("LLM_TEXT_MODEL")
     return result
 
 
@@ -118,10 +118,10 @@ async def _image(client, r: Resolved) -> dict:
             return _result("error", started, "reachable, but /system_stats did not return JSON (is this ComfyUI?)")
         return _result("ok", started, "ComfyUI " + (version or "reachable") + (f", device: {', '.join(devices)}" if devices else ""),
                        provider="comfyui")
-    base = r.get("OPENAI_BASE_URL")
+    base = r.get("LLM_BASE_URL")
     if not base:
         return _result("error", None, "no base URL configured (images use the LLM endpoint)")
-    result = await _models(client, base, r.get("OPENAI_API_KEY"), r.get("OPENAI_IMAGE_MODEL"), "image")
+    result = await _models(client, base, r.get("LLM_API_KEY"), r.get("OPENAI_IMAGE_MODEL"), "image")
     result["provider"] = "openai"
     return result
 
