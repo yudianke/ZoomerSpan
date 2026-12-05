@@ -1,16 +1,14 @@
 import logging
-import re
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..services.errors import ServiceError
+from ..auth.deps import get_current_learner
 from .service import ProgressService
 
 log = logging.getLogger("app.progress")
 router = APIRouter(prefix="/api", tags=["progress"])
-LEARNER_RE = re.compile(r"^[A-Za-z0-9_-]{6,80}$")
 Pct = Annotated[float, Field(ge=0, le=100)]
 
 
@@ -50,22 +48,14 @@ def service(request: Request) -> ProgressService:
     return state.progress
 
 
-def learner(value: str | None) -> str:
-    if not value:
-        return "anonymous"
-    if not LEARNER_RE.match(value):
-        raise ServiceError(422, "X-Learner-Id must be 6-80 characters of letters, digits, '_' or '-'.")
-    return value
-
-
 @router.get("/documents/{document_id}/progress")
-def get_progress(document_id: str, request: Request, x_learner_id: str | None = Header(None), x_timezone: str | None = Header(None)):
-    return service(request).progress(learner(x_learner_id), document_id, x_timezone)
+def get_progress(document_id: str, request: Request, learner_id: str = Depends(get_current_learner), x_timezone: str | None = Header(None)):
+    return service(request).progress(learner_id, document_id, x_timezone)
 
 
 @router.put("/documents/{document_id}/progress/mode")
-def put_mode(document_id: str, body: ModeBody, request: Request, x_learner_id: str | None = Header(None), x_timezone: str | None = Header(None)):
-    return service(request).set_mode(learner(x_learner_id), document_id, body.mode, x_timezone)
+def put_mode(document_id: str, body: ModeBody, request: Request, learner_id: str = Depends(get_current_learner), x_timezone: str | None = Header(None)):
+    return service(request).set_mode(learner_id, document_id, body.mode, x_timezone)
 
 
 @router.get("/documents/{document_id}/progress/config")
@@ -80,15 +70,15 @@ def put_config(document_id: str, body: ConfigBody, request: Request):
 
 @router.post("/documents/{document_id}/sections/{section_id}/progress")
 def post_section_progress(document_id: str, section_id: str, body: SectionProgressBody, request: Request,
-                          x_learner_id: str | None = Header(None), x_timezone: str | None = Header(None)):
-    return service(request).record(learner(x_learner_id), document_id, section_id, body.model_dump(), x_timezone)
+                          learner_id: str = Depends(get_current_learner), x_timezone: str | None = Header(None)):
+    return service(request).record(learner_id, document_id, section_id, body.model_dump(), x_timezone)
 
 
 @router.get("/documents/{document_id}/modules/{module_id}/result")
-def get_module_result(document_id: str, module_id: str, request: Request, x_learner_id: str | None = Header(None)):
-    return service(request).module_result(learner(x_learner_id), document_id, module_id)
+def get_module_result(document_id: str, module_id: str, request: Request, learner_id: str = Depends(get_current_learner)):
+    return service(request).module_result(learner_id, document_id, module_id)
 
 
 @router.get("/me/stats")
-def get_stats(request: Request, x_learner_id: str | None = Header(None), x_timezone: str | None = Header(None)):
-    return service(request).stats(learner(x_learner_id), x_timezone)
+def get_stats(request: Request, learner_id: str = Depends(get_current_learner), x_timezone: str | None = Header(None)):
+    return service(request).stats(learner_id, x_timezone)
