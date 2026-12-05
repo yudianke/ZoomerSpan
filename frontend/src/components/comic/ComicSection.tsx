@@ -6,14 +6,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Choice, { GENRES, LEVELS } from "@/components/Choice";
 import { useDoc } from "@/components/doc/DocContext";
 import Quiz from "@/components/Quiz";
+import type { QuizCompletion } from "@/lib/api/quiz";
 import ProgressBar from "@/components/work/ProgressBar";
-import { answerQuiz, generateSection, getSectionChapter } from "@/lib/docs-api";
+import { generateSection, getSectionChapter } from "@/lib/docs-api";
 import { awardModuleClear, BADGES, buildModules, deriveProgress, lessonsOf, recordQuiz, recordRead, skipQuiz, unlockHint, type Award } from "@/lib/learning";
 import { useProgressView } from "@/lib/useProgressView";
 import { sendSection } from "@/lib/progress-api";
 import { log, logError } from "@/lib/log";
 import { DEFAULT_READER, patchSection, readDocProgress, updateProgress, useDocProgress, type ReaderSettings } from "@/lib/progress";
-import type { AnswerResponse, Mastery, SectionChapter } from "@/lib/types";
+import type { Mastery, SectionChapter } from "@/lib/types";
 import ConceptChips from "@/components/knowledge/ConceptChips";
 import { CitationPeek, type Citation } from "@/components/page-reader";
 import { Concepts, PanelCard } from "./ChapterView";
@@ -164,15 +165,14 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
   const mode = p?.mode ?? "free";
   const saved = p?.sections[sid];
 
-  const [chapter, setChapter] = useState(initial);
+  const [chapter] = useState(initial);
   const total = chapter.panels.length; // pages: 0..total-1 panels, `total` = end page
   const [cur, setCur] = useState(() => Math.min(total, Math.max(0, saved?.panel ?? 0)));
   const [menu, setMenu] = useState(false);
   const [peek, setPeek] = useState<Citation | null>(null);
   const [guide, setGuide] = useState(() => !settings.guideSeen && settings.view === "paged" && settings.taps);
-  const [result, setResult] = useState<AnswerResponse | null>(null);
+  const [quizDone, setQuizDone] = useState(false);
   const [mastery, setMastery] = useState<Mastery>({});
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [awardInfo, setAwardInfo] = useState<Award & { cleared?: string; minutes?: number }>({ xp: 0, badges: [] });
   const started = useRef(0);
@@ -252,18 +252,19 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
   const nextLocked = next ? view.sections[next.id]?.status === "locked" : false;
   const passed = !!saved?.quiz?.correct;
 
-  async function submit(index: number) {
-    setBusy(true);
+  // Section quiz finished one attempt: report to the progress API, award XP, and unlock on pass.
+  async function onQuizComplete(r: QuizCompletion) {
     setError("");
+    log("quiz complete", sid, r.score, r.passed, "attempt", r.attempts);
+    setQuizDone(true);
+    setMastery(Object.fromEntries(r.concepts.map((c) => [c.id, c.correct ? 1 : 0] as const)));
     try {
-      const r = await answerQuiz(chapter.chapter_id, chapter.quiz.id, index);
-      setResult(r);
-      setMastery(r.mastery);
-      const server = await sendSection(docId, sid, { quiz_score: r.correct ? 100 : 0, quiz_passed: r.correct, has_quiz: true, concepts: chapter.concepts.map((c) => c.name) });
-      const a = recordQuiz(docId, sid, r.correct, passed);
+      const names = r.concepts.filter((c) => c.correct).map((c) => c.name);
+      const server = await sendSection(docId, sid, { quiz_score: r.score, quiz_passed: r.passed, has_quiz: true, concepts: names.length || !r.passed ? names : chapter.concepts.map((c) => c.name) });
+      const a = recordQuiz(docId, sid, r.passed, passed);
       if (server?.xp_gained !== undefined) a.xp = server.xp_gained;
       let cleared: string | undefined = server?.module_result ? mods.find((m) => m.lessons.some((l) => l.id === sid))?.title : undefined;
-      if (r.correct && !server) {
+      if (r.passed && !server) {
         const mod = mods.find((m) => m.lessons.some((l) => l.id === sid));
         const after = deriveProgress(doc, readDocProgress(docId), 0);
         if (mod && mod.lessons.every((l) => after.sections[l.id].status === "completed") && !(readDocProgress(docId)?.badges ?? []).includes(`module-clear:${mod.id}`)) {
@@ -275,25 +276,20 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
       }
       setAwardInfo((x) => ({ xp: x.xp + a.xp, badges: [...x.badges, ...a.badges], cleared: cleared ?? x.cleared, minutes: Math.max(1, Math.round(((saved?.spentMs ?? 0) + Date.now() - started.current) / 60000)) }));
     } catch (e) {
-      logError("answer failed", e);
-      setError(e instanceof Error ? e.message : "Could not grade your answer.");
-    } finally {
-      setBusy(false);
+      logError("quiz progress failed", e);
+      setError(e instanceof Error ? e.message : "Could not save your quiz result.");
     }
   }
 
-  function onContinue() {
-    if (!result) return;
-    if (result.correct) {
-      router.push(next && !nextLocked ? `/doc/${docId}/section/${next.id}` : `/doc/${docId}`);
-    } else {
-      log("remedial chapter", result.next_chapter.chapter_id);
-      setChapter({ ...result.next_chapter, section_id: sid });
-      setResult(null);
-      setCur(0);
-      scrolled.current = false;
-      document.getElementById("reader-scroll")?.scrollTo({ top: 0 });
-    }
+  function skipQuizNow() {
+    skipQuiz(docId, sid);
+    router.push(next ? `/doc/${docId}/section/${next.id}` : `/doc/${docId}`);
+  }
+
+  // "Back to the comic panel" from a wrong answer: jump to the panel by its id.
+  function openPanel(panelId: string) {
+    const i = chapter.panels.findIndex((p) => p.id === panelId);
+    if (i >= 0) goto(i);
   }
 
   const tap = (dir: 1 | -1) => (settings.invert ? -dir : dir);
@@ -309,19 +305,15 @@ function Immersive({ docId, sid, chapter: initial, lessonIndex }: { docId: strin
       <div className="text-ink">
         <Quiz
           key={chapter.chapter_id}
-          quiz={chapter.quiz}
-          result={result}
-          busy={busy}
-          offline={false}
-          onSubmit={submit}
-          onContinue={onContinue}
+          chapterId={chapter.chapter_id}
+          mode={mode === "mandatory" ? "gated" : "free"}
+          onComplete={onQuizComplete}
+          onSkip={skipQuizNow}
+          onOpenPanel={openPanel}
         />
       </div>
-      {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 font-bold text-red-800">{error} You can submit again.</p>}
-      {mode === "free" && !result && !passed && (
-        <p className="text-center"><button type="button" onClick={() => { skipQuiz(docId, sid); router.push(next ? `/doc/${docId}/section/${next.id}` : `/doc/${docId}`); }} className="font-bold text-white underline">Skip the quiz (Free mode)</button></p>
-      )}
-      {(result || passed) && (
+      {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 font-bold text-red-800">{error}</p>}
+      {(quizDone || passed) && (
         <div role="status" className="card border-2 border-brand p-6 text-ink">
           <h3 className="text-2xl font-bold">{awardInfo.cleared ? `🎉 Module cleared: ${awardInfo.cleared}` : passed ? "Lesson completed" : "Keep going"}</h3>
           <ul className="mt-2 space-y-1">

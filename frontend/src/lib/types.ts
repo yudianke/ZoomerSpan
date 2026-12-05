@@ -28,6 +28,15 @@ export type Chapter = {
 export type Mastery = Record<string, 0 | 1>;
 export type AnswerResponse = { correct: boolean; feedback: string; mastery: Mastery; next_chapter: Chapter };
 
+// Optional fields added by the quiz overhaul to /api/answer (old backends omit them).
+export type AnswerSource = {
+  concept_id?: string | null;
+  explanation?: string | null;
+  source_page?: number | null;
+  section_id?: string | null;
+  source_excerpt?: string | null;
+  panel_id?: string | null;
+};
 // ---- Document library (contract: GET/POST /api/documents...) ----
 export type SectionStatus = "none" | "generating" | "ready" | "error";
 export type Section = {
