@@ -12,6 +12,8 @@ from starlette.exceptions import HTTPException
 from .config import Settings
 from .db import Database
 from . import jobs
+from .knowledge import install as install_knowledge
+from .progress import router as progress_router
 from .schemas import AnswerRequest, AnswerResponse, Chapter, ErrorResponse, GenerateRequest, HealthResponse, UploadResponse, public_chapter
 from .services.documents import MAX_UPLOAD_BYTES, parse_document
 from .services.errors import ServiceError
@@ -40,7 +42,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     app.state.database, app.state.pipeline, app.state.settings = database, pipeline, settings
     jobs.setup(app, database=database, pipeline=pipeline)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+                       allow_credentials=False, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Learner-Id", "X-Timezone"])
+    app.include_router(progress_router)
     app.mount("/media", StaticFiles(directory=settings.media_dir, follow_symlink=False), name="media")
 
     @app.exception_handler(ServiceError)
@@ -61,6 +64,8 @@ def create_app(settings=None, *, agents=None, renderer=None):
     async def unexpected_error(_, error):
         log.error("request_failed error_type=%s", type(error).__name__)
         return JSONResponse(status_code=500, content={"detail": "An internal error occurred. Please retry."})
+
+    install_knowledge(app)
 
     @app.get("/api/health", response_model=HealthResponse)
     async def health():
