@@ -1,7 +1,6 @@
 """Cover selection (cover page / blank first page / text only), the cover endpoint, its cache and the backfill."""
 import io
-import json
-import time
+import threading
 
 import pymupdf
 import pytest
@@ -9,7 +8,6 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from app.backfill_covers import backfill
-from app.config import Settings
 from app.db import Database
 from app.main import create_app
 from app.services import cover
@@ -178,15 +176,20 @@ def test_backfill_script_fills_every_document(shelf, settings):
     assert all(shelf.get("/api/documents").json())  # still serves
 
 
-def test_slow_render_times_out_with_504(tmp_path, monkeypatch):
-    settings = Settings(database_url=f"sqlite:///{tmp_path / 'app.db'}", media_dir=tmp_path / "media", agent_cache_enabled=False,
-                        agent_cache_dir=tmp_path / "cache", assets_dir=tmp_path / "assets", cover_timeout_seconds=0.2)
+def test_slow_render_times_out_with_504(settings, monkeypatch):
+    """Deterministic: the render blocks on an Event (no real elapsed-time dependence), and the upload, which also
+    generates a cover, runs with the normal timeout; only the later GET sees the short one."""
     with TestClient(create_app(settings)) as client:
-        doc = upload_pdf(client, build("cover", "text"))
+        doc = upload_pdf(client, build("cover", "text"))  # cover generated here, with the default (long) timeout
         for path in settings.assets_dir.glob("*/cover.*"):
             path.unlink()
-        monkeypatch.setattr(cover, "choose_cover", lambda pdf: time.sleep(1.0))
-        response = client.get(doc["cover_url"])
+        release = threading.Event()
+        monkeypatch.setattr(cover, "choose_cover", lambda pdf: release.wait(30))
+        monkeypatch.setattr(settings, "cover_timeout_seconds", 0.05)
+        try:
+            response = client.get(doc["cover_url"])
+        finally:
+            release.set()  # let the worker thread finish so nothing outlives the test
         assert response.status_code == 504 and "detail" in response.json()
 
 
