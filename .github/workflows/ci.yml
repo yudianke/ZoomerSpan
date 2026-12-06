@@ -2,11 +2,15 @@
 # - No branch protection / required checks exist; nobody has to wait for this workflow to push or merge.
 # - The e2e and docker jobs have `continue-on-error: true`, so their failures show as warnings, not a red run.
 # - It needs no secrets: the backend runs with APP_MODE=demo and fake clients.
-# Pushes to main always run every job; other branches only run the parts whose files changed.
+# Pushes to main always run every job; pull requests only run the parts whose files changed.
+# Feature branches are covered by their pull request run: a `push:` trigger on every branch ran the same SHA twice, and
+# when a PR was merged seconds after the push (branch auto-deleted) the push run's paths-filter step failed with
+# `fatal: couldn't find remote ref <branch>`, leaving a red run next to the green PR run.
 name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:

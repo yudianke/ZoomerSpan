@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- CI runs on pushes to `main` and on pull requests only: a feature-branch `push` run duplicated the PR run on the same SHA and went red (`fatal: couldn't find remote ref <branch>` in the paths-filter step) whenever the PR was merged seconds after the push and its branch auto-deleted.
 - The Module cleared screen appears only after the lesson quiz is passed (in free mode the backend completes a module when its last lesson is read; that result now waits for the quiz), and it can be closed with a Close button or Esc, with focus returning to the quiz.
 - Series page and reader crashed with "This page couldn't load" when `NEXT_PUBLIC_API_URL` was empty (same-origin deployment): media URLs now resolve through one helper that falls back to `window.location.origin`; series, reader and lesson pages also got a local error boundary ("This section couldn't load") so one broken block no longer takes down the page.
 - A slow panel no longer discards the whole chapter's art: timeouts are per panel, drawn panels are kept, only missing ones get SVG sketches; chapters report `visual_mode: partial` and every panel carries its own `visual_mode`.
