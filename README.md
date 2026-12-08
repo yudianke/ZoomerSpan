@@ -4,6 +4,8 @@
 
 [![CI](https://github.com/yudianke/ZoomerSpan/actions/workflows/ci.yml/badge.svg)](https://github.com/yudianke/ZoomerSpan/actions/workflows/ci.yml)
 
+## Hackathon 2026.12.5 aff with openai nyu
+
 **Turn textbooks into adventures.**
 
 **Docs:** [Product guide](docs/product.md) · [Architecture](docs/architecture.md) · [API reference](docs/api.md) · [Design system](docs/design/design-system.md) · [Screen mockups](docs/design/index.html) (open in a browser)
